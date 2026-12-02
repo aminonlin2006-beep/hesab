@@ -1,0 +1,25 @@
+[Unit]
+Description=Hesabb Django application
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=root
+Group=www-data
+WorkingDirectory=/srv/hesabb
+EnvironmentFile=/srv/hesabb/.env
+Environment=DJANGO_SETTINGS_MODULE=config.settings.postgres
+ExecStart=/srv/hesabb/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 2 --threads 2 --max-requests 500 --max-requests-jitter 50 --timeout 60
+Restart=on-failure
+RestartSec=3
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/srv/hesabb
+
+[Install]
+WantedBy=multi-user.target

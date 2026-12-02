@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}عملیات خزانه (دریافت، پرداخت، هزینه، انتقال) — حساب{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  {% if "post_document" in user_permissions %}
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+           x-data="{ txType: '{{ form_values.tx_type }}' }">
+    <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت تراکنش خزانه‌داری</h1>
+    <p class="mb-4 text-xs text-slate-500">پشتیبانی از دریافت، پرداخت، هزینه (نقدی و تعهدی)، انتقال وجه، تسویه کارت‌خوان، برداشت/آورده مالک، استرداد و سند وجه آزاد.</p>
+
+    {% if error_message %}
+    <div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{{ error_message }}</div>
+    {% endif %}
+
+    {% if preflight %}
+    <div class="mb-4">{% include "treasury/partials/tx_preflight_box.html" %}</div>
+    {% endif %}
+
+    <form method="post" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {% csrf_token %}
+      <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+      <div>
+        <label class="mb-1 block text-xs font-medium">نوع عملیات</label>
+        <select name="tx_type" x-model="txType" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+          {% for val, lbl in tx_type_choices %}
+          <option value="{{ val }}">{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-medium">تاریخ مؤثر (شمسی)</label>
+        <input type="text" name="effective_date_jalali" value="{{ form_values.effective_date_jalali }}" dir="ltr" required
+               class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-medium">مبلغ (ریال)</label>
+        <input type="text" name="amount_rial" value="{{ form_values.amount_rial }}" dir="ltr" required
+               class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-medium">روش</label>
+        <select name="method" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+          <option value="cash" {% if form_values.method == 'cash' %}selected{% endif %}>نقد</option>
+          <option value="pos" {% if form_values.method == 'pos' %}selected{% endif %}>کارت‌خوان</option>
+          <option value="bank_transfer" {% if form_values.method == 'bank_transfer' %}selected{% endif %}>انتقال بانکی</option>
+          <option value="other" {% if form_values.method == 'other' %}selected{% endif %}>سایر</option>
+        </select>
+      </div>
+
+      <div x-show="txType !== 'expense_accrued'">
+        <label class="mb-1 block text-xs font-medium">صندوق / بانک مبدأ یا اصلی</label>
+        <select name="financial_account_id" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+          <option value="">انتخاب...</option>
+          {% for fa in financial_accounts %}
+          <option value="{{ fa.id }}" {% if form_values.financial_account_id|stringformat:"s" == fa.id|stringformat:"s" %}selected{% endif %}>{{ fa.name }} ({{ fa.get_account_type_display }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div x-show="txType === 'transfer'">
+        <label class="mb-1 block text-xs font-medium">حساب مقصد انتقال (P-12)</label>
+        <select name="destination_financial_account_id" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+          <option value="">انتخاب...</option>
+          {% for fa in financial_accounts %}
+          <option value="{{ fa.id }}">{{ fa.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div x-show="txType === 'transfer'">
+        <label class="mb-1 block text-xs font-medium">کارمزد انتقال (ریال)</label>
+        <input type="text" name="fee_rial" value="{{ form_values.fee_rial }}" dir="ltr"
+               class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
+      </div>
+
+      <div x-show="['receipt', 'payment', 'expense_accrued', 'customer_refund', 'vendor_refund'].includes(txType)">
+        <label class="mb-1 block text-xs font-medium">طرف‌حساب</label>
+        <select name="party_id" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+          <option value="">—</option>
+          {% for p in parties %}
+          <option value="{{ p.id }}" {% if form_values.party_id|stringformat:"s" == p.id|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div x-show="['expense_cash', 'expense_accrued', 'free_cash_entry'].includes(txType)">
+        <label class="mb-1 block text-xs font-medium">حساب مقابل (هزینه ۶۱xx یا آزاد غیرکنترلی)</label>
+        <select name="contra_account_code" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+          <option value="">انتخاب حساب...</option>
+          {% for acc in contra_accounts %}
+          <option value="{{ acc.code }}" {% if form_values.contra_account_code == acc.code %}selected{% endif %}>{{ acc.code }} - {{ acc.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div x-show="txType === 'free_cash_entry'">
+        <label class="mb-1 block text-xs font-medium">جهت سند وجه آزاد (P-24)</label>
+        <select name="free_direction" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+          <option value="out">خروج وجه (پرداخت)</option>
+          <option value="in">ورود وجه (دریافت)</option>
+        </select>
+      </div>
+
+      <div class="sm:col-span-2">
+        <label class="mb-1 block text-xs font-medium">شرح</label>
+        <input type="text" name="description" value="{{ form_values.description }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
+      </div>
+
+      <div class="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-2">
+        <label class="flex items-center gap-2 text-xs text-amber-800">
+          <input type="checkbox" name="confirm_warnings" value="true">
+          تأیید هشدار مانده منفی (در صورت فعال‌بودن allow_with_warning)
+        </label>
+        <div class="flex gap-2">
+          <button type="submit" name="action" value="preflight" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700">پیش‌بررسی (Preflight)</button>
+          <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">ثبت و قطعی‌سازی</button>
+        </div>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <h2 class="mb-3 text-base font-bold text-slate-900">فهرست تراکنش‌های خزانه</h2>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr>
+            <th class="px-3 py-2">نوع</th>
+            <th class="px-3 py-2">شماره</th>
+            <th class="px-3 py-2">تاریخ</th>
+            <th class="px-3 py-2">صندوق/بانک</th>
+            <th class="px-3 py-2">طرف‌حساب / حساب</th>
+            <th class="px-3 py-2">مبلغ</th>
+            <th class="px-3 py-2">وضعیت</th>
+            <th class="px-3 py-2">جزئیات</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for t in transactions %}
+          <tr>
+            <td class="px-3 py-2 text-xs">{{ t.get_tx_type_display }}</td>
+            <td class="px-3 py-2 font-mono text-xs">{{ t.number|fa_digits }}</td>
+            <td class="px-3 py-2 text-xs">{{ t.effective_date|fa_jalali }}</td>
+            <td class="px-3 py-2 text-xs">{{ t.financial_account.name|default:"—" }}</td>
+            <td class="px-3 py-2 text-xs">{% if t.party %}{{ t.party.name }}{% elif t.contra_account %}{{ t.contra_account.name }}{% else %}—{% endif %}</td>
+            <td class="px-3 py-2 text-xs font-medium">{{ t.amount_rial|fa_money:business.display_currency }}</td>
+            <td class="px-3 py-2 text-xs">{{ t.get_status_display }}</td>
+            <td class="px-3 py-2 text-xs"><a href="{% url 'treasury:tx_detail' t.id %}" class="text-teal-700 hover:underline">مشاهده / تخصیص</a></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">تراکنشی ثبت نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

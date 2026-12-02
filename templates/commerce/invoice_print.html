@@ -1,0 +1,48 @@
+{% load static hesabb_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>صورتحساب داخلی — {{ invoice.number|default:"پیش‌نویس" }}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="bg-white p-6 text-slate-900">
+  <div class="mx-auto max-w-3xl rounded-xl border border-slate-300 p-6">
+    <div class="mb-4 flex items-center justify-between border-b pb-3">
+      <div>
+        <h1 class="text-lg font-bold">{{ business.name }}</h1>
+        <p class="text-xs text-slate-600">{{ invoice.get_invoice_type_display }} شماره {% if invoice.number %}{{ invoice.number|fa_digits }}{% else %}پیش‌نویس{% endif %} | تاریخ: {{ invoice.effective_date|fa_jalali }}</p>
+      </div>
+      <span class="rounded-full border border-amber-400 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900">
+        صورتحساب داخلی — غیرمالیاتی
+      </span>
+    </div>
+    <p class="mb-4 text-sm">طرف‌حساب: <strong>{{ invoice.party.name }}</strong></p>
+    <table class="w-full border-collapse border border-slate-300 text-right text-xs">
+      <thead class="bg-slate-100">
+        <tr>
+          <th class="border border-slate-300 px-2 py-1.5">ردیف</th>
+          <th class="border border-slate-300 px-2 py-1.5">شرح</th>
+          <th class="border border-slate-300 px-2 py-1.5">تعداد</th>
+          <th class="border border-slate-300 px-2 py-1.5">فی</th>
+          <th class="border border-slate-300 px-2 py-1.5">مبلغ خالص</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ln in lines %}
+        <tr>
+          <td class="border border-slate-300 px-2 py-1.5">{{ ln.line_no|fa_digits }}</td>
+          <td class="border border-slate-300 px-2 py-1.5">{% if ln.item %}{{ ln.item.name }}{% else %}{{ ln.expense_account.name }}{% endif %}</td>
+          <td class="border border-slate-300 px-2 py-1.5">{{ ln.qty_milli|fa_qty }}</td>
+          <td class="border border-slate-300 px-2 py-1.5">{{ ln.unit_price_rial|fa_money:business.display_currency }}</td>
+          <td class="border border-slate-300 px-2 py-1.5">{{ ln.net_amount_rial|fa_money:business.display_currency }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="mt-4 text-left text-sm font-bold">
+      جمع کل قابل پرداخت: {{ invoice.net_total_rial|fa_money:business.display_currency }}
+    </div>
+  </div>
+</body>
+</html>

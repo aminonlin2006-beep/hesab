@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}ثبت فاکتور — حساب{% endblock %}
+
+{% block content %}
+<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+     x-data="{
+       invType: '{{ form_values.invoice_type }}',
+       rows: [{ item: '', expense: '', qty: '1', price: '0', discount: '0', description: '' }],
+       addRow() { this.rows.push({ item: '', expense: '', qty: '1', price: '0', discount: '0', description: '' }); },
+       removeRow(i) { if (this.rows.length > 1) this.rows.splice(i, 1); }
+     }">
+  <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت فاکتور فروش / خرید</h1>
+  <p class="mb-4 text-xs text-slate-500">همه جمع‌ها، تخفیف کلی و هزینه مستقیم فروشنده در سرور محاسبه می‌شوند.</p>
+
+  {% if error_message %}
+  <div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{{ error_message }}</div>
+  {% endif %}
+
+  <form method="post" class="space-y-4">
+    {% csrf_token %}
+    <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <label class="mb-1 block text-xs font-medium">نوع فاکتور</label>
+        <select name="invoice_type" x-model="invType" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          <option value="sales">فاکتور فروش</option>
+          <option value="purchase">فاکتور خرید</option>
+        </select>
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-medium">طرف‌حساب</label>
+        <select name="party_id" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          {% for p in parties %}
+          <option value="{{ p.id }}" {% if form_values.party_id|stringformat:"s" == p.id|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-medium">تاریخ مؤثر (شمسی)</label>
+        <input type="text" name="effective_date_jalali" value="{{ form_values.effective_date_jalali }}" dir="ltr" required
+               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-medium">تخفیف کلی فاکتور (ریال)</label>
+        <input type="text" name="invoice_discount_rial" value="{{ form_values.invoice_discount_rial }}" dir="ltr"
+               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </div>
+      <div x-show="invType === 'purchase'">
+        <label class="mb-1 block text-xs font-medium">هزینه مستقیم فروشنده (ریال - D-02)</label>
+        <input type="text" name="direct_cost_rial" value="{{ form_values.direct_cost_rial }}" dir="ltr"
+               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </div>
+      <div class="sm:col-span-2 lg:col-span-3">
+        <label class="mb-1 block text-xs font-medium">شرح</label>
+        <input type="text" name="description" value="{{ form_values.description }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-right text-xs">
+        <thead class="bg-slate-50 text-slate-600">
+          <tr>
+            <th class="px-2 py-2">کالا / خدمت</th>
+            <th class="px-2 py-2" x-show="invType === 'purchase'">حساب هزینه (۶۱xx)</th>
+            <th class="px-2 py-2">تعداد</th>
+            <th class="px-2 py-2">قیمت واحد (ریال)</th>
+            <th class="px-2 py-2">تخفیف ردیف (ریال)</th>
+            <th class="px-2 py-2">شرح</th>
+            <th class="px-2 py-2">حذف</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <template x-for="(row, idx) in rows" :key="idx">
+            <tr>
+              <td class="px-2 py-2">
+                <select name="line_item" x-model="row.item" class="min-w-36 rounded border bg-white px-2 py-1.5">
+                  <option value="">انتخاب کالا/خدمت...</option>
+                  {% for it in items %}
+                  <option value="{{ it.id }}">{{ it.code }} - {{ it.name }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td class="px-2 py-2" x-show="invType === 'purchase'">
+                <select name="line_expense_account" x-model="row.expense" class="min-w-32 rounded border bg-white px-2 py-1.5">
+                  <option value="">— (کالا)</option>
+                  {% for acc in expense_accounts %}
+                  <option value="{{ acc.code }}">{{ acc.code }} - {{ acc.name }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td class="px-2 py-2"><input type="text" name="line_qty" x-model="row.qty" dir="ltr" class="w-20 rounded border px-2 py-1.5"></td>
+              <td class="px-2 py-2"><input type="text" name="line_price" x-model="row.price" dir="ltr" class="w-28 rounded border px-2 py-1.5"></td>
+              <td class="px-2 py-2"><input type="text" name="line_discount" x-model="row.discount" dir="ltr" class="w-24 rounded border px-2 py-1.5"></td>
+              <td class="px-2 py-2"><input type="text" name="line_description" x-model="row.description" class="w-28 rounded border px-2 py-1.5"></td>
+              <td class="px-2 py-2"><button type="button" @click="removeRow(idx)" class="text-rose-600 hover:underline">حذف</button></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <button type="button" @click="addRow()" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">+ افزودن ردیف</button>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" name="action" value="draft" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700">ذخیره پیش‌نویس (Preflight)</button>
+        <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">قطعی‌سازی مستقیم</button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

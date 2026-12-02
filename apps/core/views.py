@@ -1,0 +1,278 @@
+"""Core views: login, logout, business selector, dashboard, settings, and read-only audit list."""
+
+from __future__ import annotations
+
+from django.contrib import messages
+from django.contrib.auth import login as auth_login
+from django.contrib.auth import logout as auth_logout
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied, ValidationError
+from apps.core.auth_security import (
+    audit_login_failure,
+    audit_login_success,
+    login_is_locked,
+    revoke_user_sessions,
+)
+from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from apps.core.context_processors import (
+    ACTIVE_BUSINESS_SESSION_KEY,
+    get_request_business,
+)
+from apps.core.forms import BusinessSettingsForm, HesabbAuthenticationForm
+from apps.core.models import AuditEvent, Business, BusinessMembership, SettingChange
+from apps.core.permissions import PERM_MANAGE_SETTINGS, PERM_VIEW_REPORTS
+from apps.core.services import (
+    extract_client_ip,
+    record_audit_event,
+    require_business_permission,
+    update_business_settings,
+)
+
+
+@require_http_methods(["GET", "POST"])
+def login_view(request: HttpRequest) -> HttpResponse:
+    if request.user.is_authenticated:
+        return redirect("core:dashboard")
+
+    form = HesabbAuthenticationForm(request, data=request.POST or None)
+    if request.method == "POST":
+        ip_addr = extract_client_ip(request)
+        attempted_username = (request.POST.get("username") or "").strip()
+        if login_is_locked(attempted_username, ip_addr):
+            audit_login_failure(attempted_username, ip_addr, locked=True)
+            form.add_error(None, "تلاش‌های ورود بیش از حد بوده است؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.")
+        elif form.is_valid():
+            user = form.get_user()
+            auth_login(request, user)
+            audit_login_success(user, ip_addr)
+            next_url = request.POST.get("next") or request.GET.get("next")
+            return redirect(next_url or "core:dashboard")
+        else:
+            audit_login_failure(attempted_username, ip_addr)
+            if login_is_locked(attempted_username, ip_addr):
+                form.add_error(None, "تلاش‌های ورود بیش از حد بوده است؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.")
+
+    return render(request, "core/login.html", {"form": form})
+
+
+@login_required
+@require_POST
+def logout_view(request: HttpRequest) -> HttpResponse:
+    business, _ = get_request_business(request)
+    record_audit_event(
+        event_type="logout",
+        status=AuditEvent.STATUS_SUCCESS,
+        business=business,
+        actor=request.user,
+        resource_type="User",
+        resource_id=str(request.user.pk),
+        ip_address=extract_client_ip(request),
+    )
+    auth_logout(request)
+    return redirect("core:login")
+
+
+@login_required
+@require_GET
+def session_security_view(request: HttpRequest) -> HttpResponse:
+    return render(request, "core/session_security.html")
+
+
+@login_required
+@require_POST
+def revoke_sessions_view(request: HttpRequest) -> HttpResponse:
+    business, _ = get_request_business(request)
+    raw_target_id = (request.POST.get("user_id") or "").strip()
+    target = request.user
+    if raw_target_id and (not raw_target_id.isdecimal() or raw_target_id != str(request.user.pk)):
+        if business is None:
+            return HttpResponseBadRequest("کسب‌وکار فعال مشخص نیست.")
+        require_business_permission(
+            request.user,
+            business,
+            "manage_users",
+            resource_type="UserSession",
+            resource_id=raw_target_id,
+            ip_address=extract_client_ip(request),
+            action_label="revoke_user_sessions",
+        )
+        target_membership = BusinessMembership.objects.filter(
+            business=business, user_id=raw_target_id, is_active=True
+        ).select_related("user").first()
+        target = target_membership.user if target_membership else None
+        if target is None:
+            return HttpResponseBadRequest("کاربر فعال این کسب‌وکار یافت نشد.")
+    revoked = revoke_user_sessions(target)
+    record_audit_event(
+        event_type="sessions_revoked",
+        status=AuditEvent.STATUS_SUCCESS,
+        business=business,
+        actor=request.user,
+        resource_type="User",
+        resource_id=str(target.pk),
+        details={"revoked_session_count": revoked, "self_service": target.pk == request.user.pk},
+        ip_address=extract_client_ip(request),
+    )
+    if target.pk == request.user.pk:
+        auth_logout(request)
+        messages.success(request, "همه نشست‌های شما لغو شدند.")
+        return redirect("core:login")
+    messages.success(request, f"نشست‌های کاربر لغو شدند ({revoked}).")
+    return redirect("core:settings")
+
+
+@login_required
+@require_GET
+def dashboard_view(request: HttpRequest) -> HttpResponse:
+    business, membership = get_request_business(request)
+    recent_audits = []
+    if business is not None:
+        recent_audits = list(
+            AuditEvent.objects.filter(business=business)
+            .select_related("actor")[:10]
+        )
+    return render(
+        request,
+        "core/dashboard.html",
+        {
+            "business": business,
+            "membership": membership,
+            "recent_audits": recent_audits,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def business_select_view(request: HttpRequest) -> HttpResponse:
+    if request.user.is_superuser:
+        businesses = Business.objects.filter(is_active=True).order_by("name")
+    else:
+        biz_ids = BusinessMembership.objects.filter(
+            user=request.user, is_active=True, business__is_active=True
+        ).values_list("business_id", flat=True)
+        businesses = Business.objects.filter(id__in=biz_ids).order_by("name")
+
+    if request.method == "POST":
+        raw_id = request.POST.get("business_id", "")
+        if not raw_id.isdigit():
+            return HttpResponseBadRequest("شناسه کسب‌وکار نامعتبر است.")
+        target = businesses.filter(pk=int(raw_id)).first()
+        if target is None:
+            record_audit_event(
+                event_type="business_switch_denied",
+                status=AuditEvent.STATUS_REJECTED,
+                actor=request.user,
+                resource_type="Business",
+                resource_id=raw_id,
+                ip_address=extract_client_ip(request),
+            )
+            raise PermissionDenied("دسترسی به این کسب‌وکار مجاز نیست.")
+        request.session[ACTIVE_BUSINESS_SESSION_KEY] = target.id
+        messages.success(request, f"کسب‌وکار فعال به «{target.name}» تغییر یافت.")
+        return redirect("core:dashboard")
+
+    return render(
+        request,
+        "core/business_select.html",
+        {"businesses": businesses},
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def business_settings_view(request: HttpRequest) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user,
+        business,
+        PERM_MANAGE_SETTINGS,
+        resource_type="Business",
+        resource_id=str(business.pk),
+        ip_address=ip_addr,
+        action_label="access_business_settings",
+    )
+
+    if request.method == "POST":
+        form = BusinessSettingsForm(request.POST)
+        if form.is_valid():
+            try:
+                changes = update_business_settings(
+                    business=business,
+                    actor=request.user,
+                    updates=form.to_updates_dict(),
+                    reason=form.cleaned_data["reason"],
+                    ip_address=ip_addr,
+                )
+            except ValidationError as exc:
+                form.add_error(None, exc.message if hasattr(exc, "message") else str(exc))
+            else:
+                if changes:
+                    messages.success(request, "تنظیمات با موفقیت ثبت و در تاریخچه ذخیره شد.")
+                else:
+                    messages.info(request, "هیچ تغییری در مقادیر تنظیمات وجود نداشت.")
+                form = BusinessSettingsForm(
+                    initial=BusinessSettingsForm.initial_from_business(business)
+                )
+    else:
+        form = BusinessSettingsForm(
+            initial=BusinessSettingsForm.initial_from_business(business)
+        )
+
+    history = SettingChange.objects.filter(business=business).select_related("actor")[:30]
+    return render(
+        request,
+        "core/settings.html",
+        {
+            "business": business,
+            "form": form,
+            "history": history,
+        },
+    )
+
+
+@login_required
+@require_GET
+def audit_list_view(request: HttpRequest) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="AuditEvent",
+        ip_address=extract_client_ip(request),
+        action_label="view_audit_log",
+    )
+
+    events = AuditEvent.objects.filter(business=business).select_related("actor")
+    status_filter = (request.GET.get("status") or "").strip()
+    event_type_filter = (request.GET.get("event_type") or "").strip()
+    if status_filter in {AuditEvent.STATUS_SUCCESS, AuditEvent.STATUS_REJECTED}:
+        events = events.filter(status=status_filter)
+    if event_type_filter:
+        events = events.filter(event_type__icontains=event_type_filter)
+
+    events = events[:100]
+    context = {
+        "business": business,
+        "events": events,
+        "status_filter": status_filter,
+        "event_type_filter": event_type_filter,
+    }
+    if getattr(request, "htmx", False):
+        return render(request, "core/partials/audit_table.html", context)
+    return render(request, "core/audit_list.html", context)
+
+
+def permission_denied_view(request: HttpRequest, exception=None) -> HttpResponse:
+    return render(request, "core/403.html", status=403)

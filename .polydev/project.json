@@ -1,0 +1,13 @@
+{
+  "name": "پروژه 1",
+  "templateId": "empty",
+  "agent": {
+    "profile": "light",
+    "planApproval": true,
+    "askUser": true
+  },
+  "ai": {
+    "provider": "hooiu6z4n1",
+    "model": "gpt-6-luna"
+  }
+}

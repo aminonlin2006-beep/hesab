@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}داشبورد — حساب{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div>
+        <h1 class="text-xl font-bold text-slate-900">
+          {% if business %}{{ business.name }}{% else %}کسب‌وکاری انتخاب نشده است{% endif %}
+        </h1>
+        {% if business %}
+        <p class="mt-1 text-sm text-slate-600">
+          واحد نمایش: <span class="font-medium">{{ business.get_display_currency_display }}</span>
+          | سیاست موجودی منفی: <span class="font-medium">{{ business.get_negative_inventory_policy_display }}</span>
+          | تاریخ قفل: <span class="font-medium">{{ business.lock_date|fa_jalali }}</span>
+        </p>
+        {% endif %}
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="{% url 'core:business_select' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">تغییر کسب‌وکار</a>
+        {% if "manage_settings" in user_permissions %}
+        <a href="{% url 'core:settings' %}" class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800">تنظیمات</a>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  {% if business %}
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="mb-4 flex items-center justify-between">
+      <h2 class="text-base font-bold text-slate-900">آخرین رویدادهای ممیزی</h2>
+      <a href="{% url 'core:audit_list' %}" class="text-sm font-medium text-teal-700 hover:underline">مشاهده همه</a>
+    </div>
+    {% include "core/partials/audit_table.html" with events=recent_audits %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

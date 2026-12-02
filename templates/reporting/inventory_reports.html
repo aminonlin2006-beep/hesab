@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}گزارش‌های انبار | حساب{% endblock %}
+{% block content %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+  <h1 class="text-xl font-bold text-slate-900">گزارش‌های موجودی، کسری منفی و بازسازی انبار</h1>
+  <div class="flex gap-2 text-xs">
+    <a href="?fiscal_year={{ fy.id }}&export=csv" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی CSV</a>
+    <a href="?fiscal_year={{ fy.id }}&export=xlsx" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی XLSX</a>
+  </div>
+</div>
+
+{% with report=status_rep %}{% include "reporting/_report_header.html" %}{% endwith %}
+
+{% if status_rep %}
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+  <h2 class="mb-2 font-bold text-slate-900">موجودی فعلی انبارها</h2>
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
+      <thead class="bg-slate-50">
+        <tr>
+          <th class="px-3 py-2 text-right">کد کالا</th>
+          <th class="px-3 py-2 text-right">نام کالا</th>
+          <th class="px-3 py-2 text-right">انبار</th>
+          <th class="px-3 py-2 text-right">تعداد</th>
+          {% if can_view_profit %}
+          <th class="px-3 py-2 text-right">میانگین موزون (واحد پایه)</th>
+          <th class="px-3 py-2 text-right">ارزش کل</th>
+          {% endif %}
+          <th class="px-3 py-2 text-right">مقدار منفی پوشش‌نیافته</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for row in status_rep.rows %}
+        <tr class="{% if row.is_negative %}bg-rose-50{% endif %}">
+          <td class="px-3 py-2">{{ row.item.code|fa_digits }}</td>
+          <td class="px-3 py-2 font-medium">{{ row.item.name }}</td>
+          <td class="px-3 py-2">{{ row.warehouse.name }}</td>
+          <td class="px-3 py-2 font-semibold">{{ row.qty_milli|fa_qty }} {{ row.item.base_unit }}</td>
+          {% if can_view_profit %}
+          <td class="px-3 py-2">{{ row.avg_unit_cost_rial|fa_money:status_rep.display_currency }}</td>
+          <td class="px-3 py-2 font-semibold">{{ row.value_rial|fa_money:status_rep.display_currency }}</td>
+          {% endif %}
+          <td class="px-3 py-2">{% if row.uncovered_negative_qty_milli > 0 %}<span class="font-bold text-rose-700">{{ row.uncovered_negative_qty_milli|fa_qty }}</span>{% else %}۰{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if neg_rep %}
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+  <h2 class="mb-2 font-bold text-slate-900">فهرست موجودی منفی / ردیف‌های با بهای موقت</h2>
+  {% if neg_rep.negative_balances %}
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
+      <thead class="bg-rose-50">
+        <tr>
+          <th class="px-3 py-2 text-right">کالا</th>
+          <th class="px-3 py-2 text-right">انبار</th>
+          <th class="px-3 py-2 text-right">موجودی منفی</th>
+          <th class="px-3 py-2 text-right">ارزش موقت</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for nb in neg_rep.negative_balances %}
+        <tr>
+          <td class="px-3 py-2">{{ nb.item.code|fa_digits }} - {{ nb.item.name }}</td>
+          <td class="px-3 py-2">{{ nb.warehouse.name }}</td>
+          <td class="px-3 py-2 font-bold text-rose-700">{{ nb.uncovered_negative_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2">{{ nb.uncovered_negative_value_rial|fa_money:neg_rep.display_currency }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-sm text-emerald-700">موجودی منفی پوشش‌نیافته‌ای وجود ندارد.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if rebuild_rep %}
+<div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+  <div class="mb-3 flex items-center justify-between">
+    <h2 class="font-bold text-slate-900">گزارش تطبیق و بازسازی گردش انبار (rebuild_stock_balance)</h2>
+    <span class="rounded-full px-3 py-1 text-xs font-semibold {% if rebuild_rep.all_matched %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+      {% if rebuild_rep.all_matched %}همه کالاها بدون مغایرت{% else %}مغایرت مشاهده شد{% endif %}
+    </span>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
+      <thead class="bg-slate-50">
+        <tr>
+          <th class="px-3 py-2 text-right">کالا</th>
+          <th class="px-3 py-2 text-right">مقدار ذخیره</th>
+          <th class="px-3 py-2 text-right">مقدار بازسازی</th>
+          <th class="px-3 py-2 text-right">اختلاف مقدار</th>
+          {% if can_view_profit %}
+          <th class="px-3 py-2 text-right">اختلاف ارزش</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for row in rebuild_rep.rows %}
+        <tr>
+          <td class="px-3 py-2">{{ row.item.code|fa_digits }} - {{ row.item.name }}</td>
+          <td class="px-3 py-2">{{ row.stored_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2">{{ row.rebuilt_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2 font-semibold">{{ row.qty_diff|fa_qty }}</td>
+          {% if can_view_profit %}
+          <td class="px-3 py-2 font-semibold">{{ row.value_diff|fa_money:rebuild_rep.display_currency }}</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

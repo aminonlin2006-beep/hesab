@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}شمارش و تعدیل انبار (P-15 / P-16) — حساب{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت شمارش و تعدیل انبار (P-15 / P-16)</h1>
+    <p class="mb-4 text-xs text-slate-500">کسری شمارش به حساب ۵۱۰۲ و اضافی شمارش (پس از پوشش موجودی منفی در برابر ۵۱۰۱) به ۵۱۰۲ ثبت می‌شود.</p>
+
+    {% if "post_document" in user_permissions and item_rows %}
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <label class="mb-1 block text-xs font-medium">تاریخ شمارش (شمسی)</label>
+          <input type="text" name="effective_date_jalali" value="{{ default_date }}" dir="ltr" required
+                 class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="mb-1 block text-xs font-medium">شرح</label>
+          <input type="text" name="description" value="شمارش دوره‌ای انبار" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-right text-xs">
+          <thead class="bg-slate-50 text-slate-600">
+            <tr>
+              <th class="px-3 py-2">کالا</th>
+              <th class="px-3 py-2">موجودی سیستم</th>
+              <th class="px-3 py-2">موجودی شمارش‌شده</th>
+              <th class="px-3 py-2">ارزش واحد (اختیاری در میانگین صفر)</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for row in item_rows %}
+            <tr>
+              <td class="px-3 py-2 font-medium">
+                <input type="hidden" name="item_id" value="{{ row.item.id }}">
+                {{ row.item.code|fa_digits }} - {{ row.item.name }}
+              </td>
+              <td class="px-3 py-2">{% if row.balance %}{{ row.balance.qty_milli|fa_qty }}{% else %}۰{% endif %} {{ row.item.base_unit }}</td>
+              <td class="px-3 py-2">
+                <input type="text" name="counted_qty" dir="ltr" placeholder="خالی = بدون تغییر" class="w-32 rounded border border-slate-300 px-2 py-1">
+              </td>
+              <td class="px-3 py-2">
+                <input type="text" name="unit_valuation" dir="ltr" placeholder="ریال" class="w-32 rounded border border-slate-300 px-2 py-1">
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <button type="submit" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">
+        ثبت و قطعی‌سازی شمارش
+      </button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <h2 class="mb-3 text-base font-bold text-slate-900">فهرست اسناد شمارش</h2>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr>
+            <th class="px-3 py-2">شماره</th>
+            <th class="px-3 py-2">تاریخ</th>
+            <th class="px-3 py-2">شرح</th>
+            <th class="px-3 py-2">وضعیت</th>
+            <th class="px-3 py-2">مشاهده</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for sc in counts %}
+          <tr>
+            <td class="px-3 py-2 text-xs font-mono">{{ sc.number|fa_digits }}</td>
+            <td class="px-3 py-2 text-xs">{{ sc.effective_date|fa_jalali }}</td>
+            <td class="px-3 py-2">{{ sc.description }}</td>
+            <td class="px-3 py-2 text-xs">{{ sc.get_status_display }}</td>
+            <td class="px-3 py-2 text-xs">
+              <a href="{% url 'inventory:stock_count_detail' sc.id %}" class="text-teal-700 hover:underline">جزئیات</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="px-3 py-5 text-center text-slate-500">سند شمارشی ثبت نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

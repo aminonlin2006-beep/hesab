@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}گزارش‌های مدیریتی سود و ترازنامه | حساب{% endblock %}
+{% block content %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+  <h1 class="text-xl font-bold text-slate-900">گزارش‌های مدیریتی: سود ناخالص، سود و زیان ساده و ترازنامه</h1>
+  <div class="flex gap-2 text-xs">
+    <a href="?fiscal_year={{ fy.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&group_by={{ group_by }}&export=csv" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی CSV سود ناخالص</a>
+    <a href="?fiscal_year={{ fy.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&group_by={{ group_by }}&export=xlsx" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی XLSX سود ناخالص</a>
+  </div>
+</div>
+
+{% with report=gp_rep unofficial_banner=gp_rep.unofficial_banner %}{% include "reporting/_report_header.html" %}{% endwith %}
+
+{% if gp_rep and gp_rep.has_provisional_profit_warning %}
+<div class="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-900">
+  ⚠️ {{ gp_rep.provisional_warning_message }}
+</div>
+{% endif %}
+
+{% if gp_rep %}
+<div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+  <div class="rounded-xl border border-slate-200 bg-white p-4">
+    <div class="text-xs text-slate-500">فروش خالص (مدیریتی)</div>
+    <div class="mt-1 text-lg font-bold text-slate-900">{{ gp_rep.total_net_sales|fa_money:gp_rep.display_currency }}</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-4">
+    <div class="text-xs text-slate-500">بهای تمام‌شده (COGS)</div>
+    <div class="mt-1 text-lg font-bold text-slate-900">{{ gp_rep.total_cogs|fa_money:gp_rep.display_currency }}</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-4">
+    <div class="text-xs text-slate-500">سود ناخالص</div>
+    <div class="mt-1 text-lg font-bold {% if gp_rep.total_gross_profit < 0 %}text-rose-700{% else %}text-emerald-700{% endif %}">
+      {{ gp_rep.total_gross_profit|fa_money:gp_rep.display_currency }}
+    </div>
+  </div>
+</div>
+
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+  <h2 class="mb-3 font-bold text-slate-900">سود ناخالص به تفکیک کالا/خدمت</h2>
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
+      <thead class="bg-slate-50">
+        <tr>
+          <th class="px-3 py-2 text-right">کد</th>
+          <th class="px-3 py-2 text-right">عنوان</th>
+          <th class="px-3 py-2 text-right">تعداد خالص</th>
+          <th class="px-3 py-2 text-right">فروش خالص</th>
+          <th class="px-3 py-2 text-right">بهای تمام‌شده</th>
+          <th class="px-3 py-2 text-right">سود ناخالص</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for row in gp_rep.item_rows %}
+        <tr>
+          <td class="px-3 py-2">{{ row.code|fa_digits }}</td>
+          <td class="px-3 py-2 font-medium">{{ row.name }}</td>
+          <td class="px-3 py-2">{{ row.net_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2">{{ row.net_sales|fa_money:gp_rep.display_currency }}</td>
+          <td class="px-3 py-2">{{ row.cogs|fa_money:gp_rep.display_currency }}</td>
+          <td class="px-3 py-2 font-bold">{{ row.gross_profit|fa_money:gp_rep.display_currency }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if inc_rep %}
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+  <h2 class="mb-3 font-bold text-slate-900">صورت سود و زیان ساده (بدون سند بستن P-19)</h2>
+  <div class="space-y-2 text-sm">
+    <div class="flex justify-between border-b border-slate-100 py-1"><span>جمع درآمدهای عملیاتی و غیرعملیاتی</span><span class="font-bold">{{ inc_rep.total_revenue|fa_money:inc_rep.display_currency }}</span></div>
+    <div class="flex justify-between border-b border-slate-100 py-1"><span>جمع بهای تمام‌شده و تعدیل انبار (گروه ۵)</span><span class="font-bold">{{ inc_rep.total_cogs|fa_money:inc_rep.display_currency }}</span></div>
+    <div class="flex justify-between border-b border-slate-200 py-1 font-semibold text-teal-800"><span>سود ناخالص</span><span>{{ inc_rep.gross_profit|fa_money:inc_rep.display_currency }}</span></div>
+    <div class="flex justify-between border-b border-slate-100 py-1"><span>جمع هزینه‌های عملیاتی (گروه ۶)</span><span class="font-bold">{{ inc_rep.total_operating_expenses|fa_money:inc_rep.display_currency }}</span></div>
+    <div class="flex justify-between py-2 text-base font-bold {% if inc_rep.net_profit < 0 %}text-rose-700{% else %}text-emerald-700{% endif %}">
+      <span>سود (زیان) خالص دوره</span><span>{{ inc_rep.net_profit|fa_money:inc_rep.display_currency }}</span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if bs_rep %}
+<div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+  <div class="mb-3 flex items-center justify-between">
+    <h2 class="font-bold text-slate-900">ترازنامه ساده (تا تاریخ {{ bs_rep.as_of_date|fa_jalali }})</h2>
+    <span class="rounded-full px-3 py-1 text-xs font-semibold {% if bs_rep.is_balanced %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+      {% if bs_rep.is_balanced %}تراز (دارایی = بدهی + حقوق مالکانه){% else %}عدم تراز{% endif %}
+    </span>
+  </div>
+  <div class="grid grid-cols-1 gap-6 md:grid-cols-2 text-sm">
+    <div>
+      <h3 class="mb-2 font-bold text-slate-800">دارایی‌ها (گروه ۱)</h3>
+      {% for r in bs_rep.asset_rows %}
+      <div class="flex justify-between border-b border-slate-100 py-1"><span>{{ r.code|fa_digits }} - {{ r.name }}</span><span>{{ r.amount|fa_money:bs_rep.display_currency }}</span></div>
+      {% endfor %}
+      <div class="mt-2 flex justify-between font-bold text-slate-900"><span>جمع دارایی‌ها</span><span>{{ bs_rep.total_assets|fa_money:bs_rep.display_currency }}</span></div>
+    </div>
+    <div>
+      <h3 class="mb-2 font-bold text-slate-800">بدهی‌ها (گروه ۲) و حقوق مالکانه (گروه ۳)</h3>
+      {% for r in bs_rep.liability_rows %}
+      <div class="flex justify-between border-b border-slate-100 py-1"><span>{{ r.code|fa_digits }} - {{ r.name }}</span><span>{{ r.amount|fa_money:bs_rep.display_currency }}</span></div>
+      {% endfor %}
+      {% for r in bs_rep.equity_rows %}
+      <div class="flex justify-between border-b border-slate-100 py-1"><span>{{ r.code|fa_digits }} - {{ r.name }}</span><span>{{ r.amount|fa_money:bs_rep.display_currency }}</span></div>
+      {% endfor %}
+      <div class="flex justify-between border-b border-slate-100 py-1 text-teal-800"><span>سود (زیان) بسته‌نشده دوره جاری</span><span>{{ bs_rep.unclosed_net_profit|fa_money:bs_rep.display_currency }}</span></div>
+      <div class="mt-2 flex justify-between font-bold text-slate-900"><span>جمع بدهی‌ها و حقوق مالکانه</span><span>{{ bs_rep.total_liabilities_and_equity|fa_money:bs_rep.display_currency }}</span></div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

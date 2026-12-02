@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}عدم دسترسی (۴۰۳) — حساب{% endblock %}
+
+{% block content %}
+<div class="mx-auto mt-10 max-w-md rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-sm">
+  <div class="mb-2 text-3xl font-bold text-rose-700">۴۰۳</div>
+  <h1 class="mb-2 text-lg font-bold text-slate-900">عدم دسترسی به عملیات درخواستی</h1>
+  <p class="mb-5 text-sm text-slate-600">شما مجوز لازم برای انجام این عملیات را ندارید و تلاش ردشده در گزارش ممیزی ثبت شد.</p>
+  <a href="{% url 'core:dashboard' %}" class="inline-block rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
+    بازگشت به داشبورد
+  </a>
+</div>
+{% endblock %}

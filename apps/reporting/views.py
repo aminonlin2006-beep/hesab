@@ -1,0 +1,792 @@
+"""Views for Stage 6 Reporting Hub, KPI Dashboard, Exports, Safe Staged Imports, and Portable ZIP."""
+
+from __future__ import annotations
+
+import json
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_GET, require_http_methods
+
+import datetime
+from apps.commerce.models import Party
+from apps.core.context_processors import get_request_business
+from apps.core.models import Business
+from apps.core.permissions import (
+    PERM_ADD_ACCOUNT,
+    PERM_FULL_EXPORT,
+    PERM_LOCK_AND_CLOSE,
+    PERM_MANUAL_JOURNAL,
+    PERM_VIEW_PROFIT_COST,
+    PERM_VIEW_REPORTS,
+)
+from apps.core.services import (
+    extract_client_ip,
+    has_business_permission,
+    require_business_permission,
+)
+from apps.core.types import format_jalali, jalali_to_gregorian
+from apps.ledger.models import FiscalYear
+from apps.ledger.services import create_fiscal_year
+from apps.reporting.closing import (
+    close_fiscal_year,
+    preview_close_fiscal_year,
+    reopen_fiscal_year,
+)
+from apps.reporting.exporters import build_portable_export_zip, export_report_bytes
+from apps.reporting.importers import commit_import_batch, stage_import_file
+from apps.reporting.models import ImportBatch
+from apps.reporting.reconciliation import control_reconciliation_report
+from apps.reporting.services import (
+    cash_bank_summary_report,
+    dashboard_kpis,
+    gross_profit_report,
+    inventory_rebuild_report,
+    inventory_status_report,
+    negative_provisional_stock_report,
+    open_invoices_report,
+    party_aging_report,
+    party_balances_report,
+    party_statement_report,
+    sales_purchase_report,
+    simple_balance_sheet_report,
+    simple_income_statement_report,
+    unallocated_advances_report,
+)
+
+
+def _active_business_or_redirect(request: HttpRequest) -> Business | None:
+    business, _ = get_request_business(request)
+    return business
+
+
+def _resolve_fy_and_dates(request: HttpRequest, business: Business):
+    fiscal_years = list(FiscalYear.objects.filter(business=business).order_by("-start_date"))
+    fy = None
+    fy_id = request.GET.get("fiscal_year")
+    if fy_id and fy_id.isdigit():
+        fy = next((f for f in fiscal_years if f.id == int(fy_id)), None)
+    if fy is None:
+        fy = next((f for f in fiscal_years if f.status == FiscalYear.STATUS_OPEN), None) or (
+            fiscal_years[0] if fiscal_years else None
+        )
+
+    date_from = None
+    date_to = None
+    error = ""
+    raw_from = (request.GET.get("date_from") or "").strip()
+    raw_to = (request.GET.get("date_to") or "").strip()
+    try:
+        if raw_from:
+            date_from = jalali_to_gregorian(raw_from)
+        if raw_to:
+            date_to = jalali_to_gregorian(raw_to)
+    except ValueError:
+        error = "فرمت تاریخ شمسی نامعتبر است (مثال: 1403/01/01)."
+    return fiscal_years, fy, date_from, date_to, error, raw_from, raw_to
+
+
+@login_required
+@require_GET
+def dashboard_view(request: HttpRequest) -> HttpResponse:
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="Dashboard", ip_address=ip_addr
+    )
+    can_view_profit = has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST)
+    can_full_export = has_business_permission(request.user, business, PERM_FULL_EXPORT)
+
+    fiscal_years = list(FiscalYear.objects.filter(business=business).order_by("-start_date"))
+    fy = next((f for f in fiscal_years if f.status == FiscalYear.STATUS_OPEN), None) or (
+        fiscal_years[0] if fiscal_years else None
+    )
+    kpis = None
+    if fy is not None:
+        kpis = dashboard_kpis(fiscal_year=fy, include_profit=can_view_profit)
+
+    return render(
+        request,
+        "reporting/dashboard.html",
+        {
+            "business": business,
+            "fy": fy,
+            "kpis": kpis,
+            "can_view_profit": can_view_profit,
+            "can_full_export": can_full_export,
+        },
+    )
+
+
+@login_required
+@require_GET
+def report_hub_view(request: HttpRequest) -> HttpResponse:
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="ReportHub",
+        ip_address=extract_client_ip(request),
+    )
+    return render(
+        request,
+        "reporting/hub.html",
+        {
+            "business": business,
+            "can_view_profit": has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST),
+            "can_full_export": has_business_permission(request.user, business, PERM_FULL_EXPORT),
+            "can_import": has_business_permission(request.user, business, PERM_ADD_ACCOUNT),
+        },
+    )
+
+
+@login_required
+@require_GET
+def party_reports_view(request: HttpRequest) -> HttpResponse:
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="PartyReport", ip_address=ip_addr
+    )
+    fiscal_years, fy, date_from, date_to, error, raw_from, raw_to = _resolve_fy_and_dates(request, business)
+    parties = list(Party.objects.filter(business=business).order_by("-is_system", "name"))
+    selected_party = None
+    party_id = request.GET.get("party_id")
+    if party_id and party_id.isdigit():
+        selected_party = next((p for p in parties if p.id == int(party_id)), None)
+    if selected_party is None and parties:
+        selected_party = parties[0]
+
+    balances = statement = open_invs = advances = aging = None
+    if fy and not error:
+        try:
+            balances = party_balances_report(fiscal_year=fy, as_of_date=date_to)
+            open_invs = open_invoices_report(fiscal_year=fy)
+            advances = unallocated_advances_report(fiscal_year=fy)
+            aging = party_aging_report(fiscal_year=fy, as_of_date=date_to)
+            if selected_party is not None:
+                statement = party_statement_report(
+                    fiscal_year=fy, party=selected_party, date_from=date_from, date_to=date_to
+                )
+        except ValidationError as exc:
+            error = exc.message if hasattr(exc, "message") else str(exc)
+
+    export_fmt = request.GET.get("export")
+    if export_fmt in ("csv", "xlsx") and balances is not None:
+        section = request.GET.get("section", "balances")
+        if section == "statement" and statement is not None:
+            headers = ["تاریخ", "نوع سند", "شماره", "شرح", "بدهکار", "بستانکار", "مانده دریافتنی", "مانده پرداختنی"]
+            rows = [
+                [
+                    format_jalali(r["effective_date"], persian_digits=False),
+                    r["doc_label"],
+                    r["doc_number"],
+                    r["description"],
+                    r["debit"],
+                    r["credit"],
+                    r["running_ar"],
+                    r["running_ap"],
+                ]
+                for r in statement["rows"]
+            ]
+        else:
+            headers = ["طرف‌حساب", "مانده دریافتنی (1104)", "مانده پرداختنی (2101)", "خالص"]
+            rows = [
+                [r["party"].name, r["ar_balance"], r["ap_balance"], r["net_balance"]]
+                for r in balances["rows"]
+            ]
+        payload, content_type, ext = export_report_bytes(
+            business=business,
+            actor=request.user,
+            report_key=f"party_{section}",
+            file_format=export_fmt,
+            headers=headers,
+            rows=rows,
+            ip_address=ip_addr,
+        )
+        resp = HttpResponse(payload, content_type=content_type)
+        resp["Content-Disposition"] = f'attachment; filename="party_{section}.{ext}"'
+        return resp
+
+    return render(
+        request,
+        "reporting/party_reports.html",
+        {
+            "business": business,
+            "fiscal_years": fiscal_years,
+            "fy": fy,
+            "parties": parties,
+            "selected_party": selected_party,
+            "raw_from": raw_from,
+            "raw_to": raw_to,
+            "error": error,
+            "balances": balances,
+            "statement": statement,
+            "open_invs": open_invs,
+            "advances": advances,
+            "aging": aging,
+        },
+    )
+
+
+@login_required
+@require_GET
+def sales_purchase_report_view(request: HttpRequest) -> HttpResponse:
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="SalesPurchaseReport", ip_address=ip_addr
+    )
+    can_view_profit = has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST)
+    fiscal_years, fy, date_from, date_to, error, raw_from, raw_to = _resolve_fy_and_dates(request, business)
+    report = None
+    if fy and not error:
+        try:
+            report = sales_purchase_report(fiscal_year=fy, date_from=date_from, date_to=date_to)
+        except ValidationError as exc:
+            error = exc.message if hasattr(exc, "message") else str(exc)
+
+    export_fmt = request.GET.get("export")
+    if export_fmt in ("csv", "xlsx") and report is not None:
+        headers = ["تاریخ", "نوع", "شماره", "طرف‌حساب", "جمع ناخالص", "تخفیف کل", "جمع خالص"]
+        rows = [
+            [
+                format_jalali(r["invoice"].effective_date, persian_digits=False),
+                r["invoice"].get_invoice_type_display(),
+                r["invoice"].number or "",
+                r["invoice"].party.name,
+                r["invoice"].gross_total_rial,
+                r["total_discount_rial"],
+                r["invoice"].net_total_rial,
+            ]
+            for r in report["invoices"]
+        ]
+        payload, content_type, ext = export_report_bytes(
+            business=business,
+            actor=request.user,
+            report_key="sales_purchase",
+            file_format=export_fmt,
+            headers=headers,
+            rows=rows,
+            ip_address=ip_addr,
+        )
+        resp = HttpResponse(payload, content_type=content_type)
+        resp["Content-Disposition"] = f'attachment; filename="sales_purchase.{ext}"'
+        return resp
+
+    return render(
+        request,
+        "reporting/sales_purchase.html",
+        {
+            "business": business,
+            "fiscal_years": fiscal_years,
+            "fy": fy,
+            "raw_from": raw_from,
+            "raw_to": raw_to,
+            "error": error,
+            "report": report,
+            "can_view_profit": can_view_profit,
+        },
+    )
+
+
+@login_required
+@require_GET
+def inventory_reports_view(request: HttpRequest) -> HttpResponse:
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="InventoryReport", ip_address=ip_addr
+    )
+    can_view_profit = has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST)
+    fiscal_years, fy, _, _, error, _, _ = _resolve_fy_and_dates(request, business)
+
+    status_rep = neg_rep = rebuild_rep = None
+    if fy and not error:
+        status_rep = inventory_status_report(fiscal_year=fy)
+        neg_rep = negative_provisional_stock_report(fiscal_year=fy)
+        rebuild_rep = inventory_rebuild_report(fiscal_year=fy)
+
+    export_fmt = request.GET.get("export")
+    if export_fmt in ("csv", "xlsx") and status_rep is not None:
+        if can_view_profit:
+            headers = ["کد کالا", "نام کالا", "انبار", "واحد پایه", "موجودی (هزارم)", "میانگین موزون (ریال)", "ارزش (ریال)", "کسری منفی"]
+            rows = [
+                [
+                    r["item"].code,
+                    r["item"].name,
+                    r["warehouse"].name,
+                    r["item"].base_unit,
+                    r["qty_milli"],
+                    r["avg_unit_cost_rial"],
+                    r["value_rial"],
+                    r["uncovered_negative_qty_milli"],
+                ]
+                for r in status_rep["rows"]
+            ]
+        else:
+            headers = ["کد کالا", "نام کالا", "انبار", "واحد پایه", "موجودی (هزارم)", "کسری منفی"]
+            rows = [
+                [
+                    r["item"].code,
+                    r["item"].name,
+                    r["warehouse"].name,
+                    r["item"].base_unit,
+                    r["qty_milli"],
+                    r["uncovered_negative_qty_milli"],
+                ]
+                for r in status_rep["rows"]
+            ]
+        payload, content_type, ext = export_report_bytes(
+            business=business,
+            actor=request.user,
+            report_key="inventory_status",
+            file_format=export_fmt,
+            headers=headers,
+            rows=rows,
+            ip_address=ip_addr,
+        )
+        resp = HttpResponse(payload, content_type=content_type)
+        resp["Content-Disposition"] = f'attachment; filename="inventory_status.{ext}"'
+        return resp
+
+    return render(
+        request,
+        "reporting/inventory_reports.html",
+        {
+            "business": business,
+            "fiscal_years": fiscal_years,
+            "fy": fy,
+            "error": error,
+            "status_rep": status_rep,
+            "neg_rep": neg_rep,
+            "rebuild_rep": rebuild_rep,
+            "can_view_profit": can_view_profit,
+        },
+    )
+
+
+@login_required
+@require_GET
+def cash_bank_report_view(request: HttpRequest) -> HttpResponse:
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="CashBankReport", ip_address=ip_addr
+    )
+    fiscal_years, fy, date_from, date_to, error, raw_from, raw_to = _resolve_fy_and_dates(request, business)
+    report = None
+    if fy and not error:
+        try:
+            report = cash_bank_summary_report(fiscal_year=fy, date_from=date_from, date_to=date_to)
+        except ValidationError as exc:
+            error = exc.message if hasattr(exc, "message") else str(exc)
+
+    export_fmt = request.GET.get("export")
+    if export_fmt in ("csv", "xlsx") and report is not None:
+        headers = ["نوع", "عنوان", "ورودی دوره", "خروجی دوره", "مانده قطعی", "وجوه در راه", "وضعیت منفی"]
+        rows = [
+            [
+                r["account"].get_account_type_display(),
+                r["account"].name,
+                r["period_inflow"],
+                r["period_outflow"],
+                r["settled_balance"],
+                r["in_transit_balance"],
+                "منفی" if r["is_negative"] else "عادی",
+            ]
+            for r in report["rows"]
+        ]
+        payload, content_type, ext = export_report_bytes(
+            business=business,
+            actor=request.user,
+            report_key="cash_bank_summary",
+            file_format=export_fmt,
+            headers=headers,
+            rows=rows,
+            ip_address=ip_addr,
+        )
+        resp = HttpResponse(payload, content_type=content_type)
+        resp["Content-Disposition"] = f'attachment; filename="cash_bank_summary.{ext}"'
+        return resp
+
+    return render(
+        request,
+        "reporting/cash_bank.html",
+        {
+            "business": business,
+            "fiscal_years": fiscal_years,
+            "fy": fy,
+            "raw_from": raw_from,
+            "raw_to": raw_to,
+            "error": error,
+            "report": report,
+        },
+    )
+
+
+@login_required
+@require_GET
+def management_reports_view(request: HttpRequest) -> HttpResponse:
+    """Gross Profit, Simple Income Statement, and Balance Sheet (strictly blocked 403 for operators)."""
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_PROFIT_COST,
+        resource_type="ManagementReport",
+        ip_address=ip_addr,
+        action_label="view_management_profit_reports",
+    )
+
+    fiscal_years, fy, date_from, date_to, error, raw_from, raw_to = _resolve_fy_and_dates(request, business)
+    group_by = request.GET.get("group_by", "month")
+    gp_rep = inc_rep = bs_rep = None
+    if fy and not error:
+        try:
+            gp_rep = gross_profit_report(
+                fiscal_year=fy, date_from=date_from, date_to=date_to, group_by=group_by
+            )
+            inc_rep = simple_income_statement_report(
+                fiscal_year=fy, date_from=date_from, date_to=date_to
+            )
+            bs_rep = simple_balance_sheet_report(fiscal_year=fy, as_of_date=date_to)
+        except ValidationError as exc:
+            error = exc.message if hasattr(exc, "message") else str(exc)
+
+    export_fmt = request.GET.get("export")
+    if export_fmt in ("csv", "xlsx") and gp_rep is not None:
+        headers = ["کد کالا/خدمت", "عنوان", "نوع", "تعداد خالص (هزارم)", "فروش خالص", "بهای تمام‌شده", "سود ناخالص"]
+        rows = [
+            [
+                r["code"],
+                r["name"],
+                r["item_type"],
+                r["net_qty_milli"],
+                r["net_sales"],
+                r["cogs"],
+                r["gross_profit"],
+            ]
+            for r in gp_rep["item_rows"]
+        ]
+        payload, content_type, ext = export_report_bytes(
+            business=business,
+            actor=request.user,
+            report_key="gross_profit",
+            file_format=export_fmt,
+            headers=headers,
+            rows=rows,
+            requires_profit_perm=True,
+            ip_address=ip_addr,
+        )
+        resp = HttpResponse(payload, content_type=content_type)
+        resp["Content-Disposition"] = f'attachment; filename="gross_profit.{ext}"'
+        return resp
+
+    return render(
+        request,
+        "reporting/management_reports.html",
+        {
+            "business": business,
+            "fiscal_years": fiscal_years,
+            "fy": fy,
+            "raw_from": raw_from,
+            "raw_to": raw_to,
+            "group_by": group_by,
+            "error": error,
+            "gp_rep": gp_rep,
+            "inc_rep": inc_rep,
+            "bs_rep": bs_rep,
+        },
+    )
+
+
+@login_required
+@require_GET
+def reconciliation_report_view(request: HttpRequest) -> HttpResponse:
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="ReconciliationReport", ip_address=ip_addr
+    )
+    fiscal_years, fy, _, _, error, _, _ = _resolve_fy_and_dates(request, business)
+    report = control_reconciliation_report(fiscal_year=fy) if fy else None
+
+    export_fmt = request.GET.get("export")
+    if export_fmt in ("csv", "xlsx") and report is not None:
+        headers = ["کد حساب", "نام حساب کنترلی", "مانده دفتر کل", "مانده معین/تفصیلی", "اختلاف", "وضعیت"]
+        rows = [
+            [
+                it.code,
+                it.name,
+                it.ledger_balance,
+                it.subledger_balance,
+                it.diff,
+                "تراز" if it.is_reconciled else "مغایرت",
+            ]
+            for it in report["items"]
+        ]
+        payload, content_type, ext = export_report_bytes(
+            business=business,
+            actor=request.user,
+            report_key="control_reconciliation",
+            file_format=export_fmt,
+            headers=headers,
+            rows=rows,
+            ip_address=ip_addr,
+        )
+        resp = HttpResponse(payload, content_type=content_type)
+        resp["Content-Disposition"] = f'attachment; filename="control_reconciliation.{ext}"'
+        return resp
+
+    return render(
+        request,
+        "reporting/reconciliation.html",
+        {
+            "business": business,
+            "fiscal_years": fiscal_years,
+            "fy": fy,
+            "error": error,
+            "report": report,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def import_workflow_view(request: HttpRequest) -> HttpResponse:
+    """Safe staged import workflow: upload -> preview -> confirm."""
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user,
+        business,
+        PERM_ADD_ACCOUNT,
+        resource_type="ImportBatch",
+        ip_address=ip_addr,
+        action_label="view_imports",
+    )
+
+    can_opening = has_business_permission(request.user, business, PERM_MANUAL_JOURNAL)
+    selected_batch = None
+    batch_id = request.GET.get("batch_id") or request.POST.get("batch_id")
+    if batch_id and str(batch_id).isdigit():
+        selected_batch = get_object_or_404(ImportBatch, pk=int(batch_id), business=business)
+
+    error_message = ""
+    if request.method == "POST":
+        action = request.POST.get("action", "stage")
+        if action == "stage":
+            import_type = request.POST.get("import_type", ImportBatch.TYPE_PARTIES)
+            uploaded = request.FILES.get("import_file")
+            raw_map = (request.POST.get("column_mapping_json") or "").strip()
+            explicit_map = None
+            try:
+                if raw_map:
+                    explicit_map = json.loads(raw_map)
+                if uploaded is None:
+                    raise ValidationError("انتخاب فایل CSV یا اکسل (.xlsx) الزامی است.")
+                selected_batch = stage_import_file(
+                    business=business,
+                    import_type=import_type,
+                    file_name=uploaded.name,
+                    file_bytes=uploaded.read(),
+                    actor=request.user,
+                    column_mapping=explicit_map,
+                    ip_address=ip_addr,
+                )
+                messages.success(request, "فایل با موفقیت پیش‌نمایش و بررسی شد (هنوز تغییری در داده‌ها اعمال نشده است).")
+            except (ValidationError, json.JSONDecodeError, ValueError) as exc:
+                error_message = exc.message if hasattr(exc, "message") else str(exc)
+        elif action == "commit":
+            if selected_batch is None:
+                error_message = "دسته پیش‌نمایش یافت نشد."
+            else:
+                try:
+                    selected_batch = commit_import_batch(
+                        batch=selected_batch,
+                        actor=request.user,
+                        ip_address=ip_addr,
+                    )
+                    messages.success(request, "داده‌های تاییدشده با موفقیت در سیستم ثبت شدند.")
+                except ValidationError as exc:
+                    error_message = exc.message if hasattr(exc, "message") else str(exc)
+
+    batches = list(
+        ImportBatch.objects.filter(business=business).select_related("created_by")[:20]
+    )
+    return render(
+        request,
+        "reporting/imports.html",
+        {
+            "business": business,
+            "batches": batches,
+            "selected_batch": selected_batch,
+            "can_opening": can_opening,
+            "error_message": error_message,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def portable_export_view(request: HttpRequest) -> HttpResponse:
+    """Full Portable Business Export page & ZIP download (strictly blocked 403 for operators)."""
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user,
+        business,
+        PERM_FULL_EXPORT,
+        resource_type="PortableExport",
+        resource_id=str(business.pk),
+        ip_address=ip_addr,
+        action_label="portable_export_page",
+    )
+
+    if request.method == "POST" or request.GET.get("download") == "1":
+        zip_bytes = build_portable_export_zip(
+            business=business, actor=request.user, ip_address=ip_addr
+        )
+        resp = HttpResponse(zip_bytes, content_type="application/zip")
+        resp["Content-Disposition"] = f'attachment; filename="hesabb_export_{business.id}.zip"'
+        return resp
+
+    return render(
+        request,
+        "reporting/portable_export.html",
+        {
+            "business": business,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def fiscal_year_close_view(request: HttpRequest, fy_id: int) -> HttpResponse:
+    """Section 13 Pre-Close Checklist, P-19/P-20 Close, and Manager Reopen UI."""
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user,
+        business,
+        PERM_LOCK_AND_CLOSE,
+        resource_type="FiscalYear",
+        resource_id=str(fy_id),
+        ip_address=ip_addr,
+        action_label="fiscal_year_close_view",
+    )
+
+    fy = get_object_or_404(FiscalYear, pk=fy_id, business=business)
+    expected_next_start = fy.end_date + datetime.timedelta(days=1)
+    candidate_next_fys = list(
+        FiscalYear.objects.filter(business=business, start_date=expected_next_start).order_by("id")
+    )
+
+    error_message = ""
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        try:
+            if action == "create_next_fy":
+                next_name = (request.POST.get("next_name") or "").strip()
+                raw_end = (request.POST.get("next_end_date_jalali") or "").strip()
+                next_end = jalali_to_gregorian(raw_end)
+                create_fiscal_year(
+                    business=business,
+                    name=next_name,
+                    start_date=expected_next_start,
+                    end_date=next_end,
+                    actor=request.user,
+                    ip_address=ip_addr,
+                )
+                messages.success(request, f"سال مالی بعدی «{next_name}» ایجاد شد.")
+                return redirect("reporting:fiscal_year_close", fy_id=fy.id)
+            elif action == "close":
+                next_id = request.POST.get("next_fiscal_year_id")
+                next_fy = None
+                if next_id and next_id.isdigit():
+                    next_fy = FiscalYear.objects.filter(business=business, pk=int(next_id)).first()
+                res = close_fiscal_year(
+                    business=business,
+                    fiscal_year=fy,
+                    next_fiscal_year=next_fy,
+                    confirm_warnings=(request.POST.get("confirm_warnings") == "1"),
+                    actor=request.user,
+                    ip_address=ip_addr,
+                )
+                messages.success(
+                    request,
+                    f"سال مالی «{fy.name}» با موفقیت بسته شد و اسناد P-19 و P-20 ثبت شدند (نسل {res['generation']}).",
+                )
+                return redirect("reporting:fiscal_year_close", fy_id=fy.id)
+            elif action == "reopen":
+                reason = request.POST.get("reason", "")
+                reopen_fiscal_year(
+                    business=business,
+                    fiscal_year=fy,
+                    reason=reason,
+                    actor=request.user,
+                    ip_address=ip_addr,
+                )
+                messages.success(request, f"سال مالی «{fy.name}» مجدداً باز شد و اسناد P-19/P-20 معکوس شدند.")
+                return redirect("reporting:fiscal_year_close", fy_id=fy.id)
+        except (ValidationError, ValueError) as exc:
+            error_message = exc.message if hasattr(exc, "message") else str(exc)
+
+    fy.refresh_from_db()
+    checklist = preview_close_fiscal_year(
+        business=business, fiscal_year=fy, actor=request.user, ip_address=ip_addr
+    )
+    next_fy = checklist["next_fiscal_year"]
+
+    return render(
+        request,
+        "reporting/fiscal_year_close.html",
+        {
+            "business": business,
+            "fy": fy,
+            "next_fy": next_fy,
+            "expected_next_start": expected_next_start,
+            "candidate_next_fys": candidate_next_fys,
+            "checklist": checklist,
+            "error_message": error_message,
+        },
+    )

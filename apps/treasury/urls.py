@@ -1,0 +1,18 @@
+from django.urls import path
+
+from apps.treasury import views
+
+app_name = "treasury"
+
+urlpatterns = [
+    path("accounts/", views.financial_account_list_view, name="account_list"),
+    path("accounts/<int:account_id>/turnover/", views.financial_account_turnover_view, name="account_turnover"),
+    path("opening/", views.opening_balance_view, name="opening_balance"),
+    path("transactions/", views.cash_tx_list_view, name="tx_list"),
+    path("transactions/preflight/", views.cash_tx_preflight_view, name="tx_preflight"),
+    path("transactions/<int:tx_id>/", views.cash_tx_detail_view, name="tx_detail"),
+    path("transactions/<int:tx_id>/allocate/", views.cash_tx_allocate_view, name="tx_allocate"),
+    path("transactions/<int:tx_id>/reverse/", views.cash_tx_reverse_view, name="tx_reverse"),
+    path("allocations/<int:alloc_id>/release/", views.allocation_release_view, name="allocation_release"),
+    path("cash-sale/", views.cash_sale_create_view, name="cash_sale"),
+]

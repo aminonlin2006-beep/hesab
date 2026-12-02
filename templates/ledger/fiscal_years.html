@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}سال‌های مالی و قفل تاریخ — حساب{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <h1 class="mb-4 text-lg font-bold text-slate-900">سال‌های مالی</h1>
+
+    {% if "lock_and_close" in user_permissions %}
+    <form method="post" class="mb-6 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create_fy">
+      <h2 class="text-sm font-bold text-slate-800">تعریف سال مالی جدید</h2>
+      {% if fy_form.non_field_errors %}
+      <div class="rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{{ fy_form.non_field_errors }}</div>
+      {% endif %}
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <label class="mb-1 block text-xs font-medium">{{ fy_form.name.label }}</label>
+          <input type="text" name="name" value="{{ fy_form.name.value|default:'' }}" required
+                 class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium">{{ fy_form.start_date_jalali.label }}</label>
+          <input type="text" name="start_date_jalali" value="{{ fy_form.start_date_jalali.value|default:'' }}" dir="ltr" required
+                 placeholder="۱۴۰۵/۰۱/۰۱"
+                 class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+          {% if fy_form.start_date_jalali.errors %}<p class="text-xs text-rose-600">{{ fy_form.start_date_jalali.errors|join:" " }}</p>{% endif %}
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium">{{ fy_form.end_date_jalali.label }}</label>
+          <input type="text" name="end_date_jalali" value="{{ fy_form.end_date_jalali.value|default:'' }}" dir="ltr" required
+                 placeholder="۱۴۰۵/۱۲/۲۹"
+                 class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+          {% if fy_form.end_date_jalali.errors %}<p class="text-xs text-rose-600">{{ fy_form.end_date_jalali.errors|join:" " }}</p>{% endif %}
+        </div>
+      </div>
+      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
+        ایجاد سال مالی
+      </button>
+    </form>
+    {% endif %}
+
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr>
+            <th class="px-3 py-2">عنوان</th>
+            <th class="px-3 py-2">شروع</th>
+            <th class="px-3 py-2">پایان</th>
+            <th class="px-3 py-2">وضعیت</th>
+            {% if "lock_and_close" in user_permissions %}
+            <th class="px-3 py-2">بستن / بازگشایی</th>
+            {% endif %}
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for fy in fiscal_years %}
+          <tr>
+            <td class="px-3 py-2 font-medium">{{ fy.name }}</td>
+            <td class="px-3 py-2 text-xs">{{ fy.start_date|fa_jalali }}</td>
+            <td class="px-3 py-2 text-xs">{{ fy.end_date|fa_jalali }}</td>
+            <td class="px-3 py-2 text-xs">
+              <span class="rounded-full px-2 py-0.5 {% if fy.status == 'open' %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                {{ fy.get_status_display }}
+              </span>
+            </td>
+            {% if "lock_and_close" in user_permissions %}
+            <td class="px-3 py-2 text-xs">
+              <a href="{% url 'reporting:fiscal_year_close' fy.id %}" class="font-medium text-teal-700 hover:underline">
+                {% if fy.status == 'open' %}بستن سال (P-19/P-20){% else %}وضعیت / بازگشایی{% endif %}
+              </a>
+            </td>
+            {% endif %}
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="px-3 py-5 text-center text-slate-500">سال مالی تعریف نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <h2 class="mb-2 text-lg font-bold text-slate-900">قفل تاریخ اسناد (Lock Date)</h2>
+    <p class="mb-4 text-xs text-slate-500">
+      قفل فعلی: <span class="font-semibold text-slate-800">{{ business.lock_date|fa_jalali }}</span>
+      — اسناد با تاریخ مؤثر تا و شامل این تاریخ پذیرفته نمی‌شوند.
+    </p>
+    {% if "lock_and_close" in user_permissions %}
+    <form method="post" class="space-y-3">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="set_lock_date">
+      {% if lock_form.non_field_errors %}
+      <div class="rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{{ lock_form.non_field_errors }}</div>
+      {% endif %}
+      <div>
+        <label class="mb-1 block text-xs font-medium">{{ lock_form.lock_date_jalali.label }}</label>
+        <input type="text" name="lock_date_jalali" value="{{ lock_form.lock_date_jalali.value|default:'' }}" dir="ltr"
+               placeholder="۱۴۰۵/۰۶/۳۱"
+               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        {% if lock_form.lock_date_jalali.errors %}<p class="text-xs text-rose-600">{{ lock_form.lock_date_jalali.errors|join:" " }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-medium">{{ lock_form.reason.label }}</label>
+        <textarea name="reason" rows="2" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">{{ lock_form.reason.value|default:'' }}</textarea>
+        {% if lock_form.reason.errors %}<p class="text-xs text-rose-600">{{ lock_form.reason.errors|join:" " }}</p>{% endif %}
+      </div>
+      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
+        ثبت تاریخ قفل
+      </button>
+    </form>
+    {% else %}
+    <p class="text-sm text-slate-600">تغییر تاریخ قفل فقط برای مدیر مجاز است.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

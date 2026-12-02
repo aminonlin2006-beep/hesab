@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}انتخاب کسب‌وکار — حساب{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+  <h1 class="mb-4 text-lg font-bold text-slate-900">انتخاب کسب‌وکار فعال</h1>
+  {% if businesses %}
+  <div class="space-y-3">
+    {% for biz in businesses %}
+    <form method="post" class="flex items-center justify-between gap-3 rounded-xl border p-4 {% if active_business and active_business.id == biz.id %}border-teal-600 bg-teal-50/50{% else %}border-slate-200{% endif %}">
+      {% csrf_token %}
+      <input type="hidden" name="business_id" value="{{ biz.id }}">
+      <div>
+        <div class="font-semibold text-slate-900">{{ biz.name }}</div>
+        <div class="text-xs text-slate-500">شناسه: {{ biz.code }}</div>
+      </div>
+      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
+        {% if active_business and active_business.id == biz.id %}فعال{% else %}انتخاب{% endif %}
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-sm text-slate-600">هنوز کسب‌وکاری به حساب کاربری شما متصل نشده است.</p>
+  {% endif %}
+</div>
+{% endblock %}

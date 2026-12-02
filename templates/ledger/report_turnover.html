@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}گردش حساب (دفتر کل) — حساب{% endblock %}
+
+{% block content %}
+<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-lg font-bold text-slate-900">گردش و مانده حساب</h1>
+      {% if report %}
+      <p class="text-xs text-slate-500">
+        {{ report.account.code|fa_digits }} - {{ report.account.name }} | {{ report.date_from|fa_jalali }} تا {{ report.date_to|fa_jalali }} | {{ report.status_scope }}
+      </p>
+      {% endif %}
+    </div>
+    <form method="get" class="flex flex-wrap items-center gap-2 text-sm">
+      <select name="fiscal_year" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">
+        {% for f in fiscal_years %}
+        <option value="{{ f.id }}" {% if fy and fy.id == f.id %}selected{% endif %}>{{ f.name }}</option>
+        {% endfor %}
+      </select>
+      <select name="account_id" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">
+        {% for a in accounts %}
+        <option value="{{ a.id }}" {% if selected_account and selected_account.id == a.id %}selected{% endif %}>{{ a.code }} - {{ a.name }}</option>
+        {% endfor %}
+      </select>
+      <input type="text" name="date_from" value="{{ request.GET.date_from }}" placeholder="از تاریخ" dir="ltr" class="w-28 rounded-lg border border-slate-300 px-2 py-1.5">
+      <input type="text" name="date_to" value="{{ request.GET.date_to }}" placeholder="تا تاریخ" dir="ltr" class="w-28 rounded-lg border border-slate-300 px-2 py-1.5">
+      <button type="submit" class="rounded-lg bg-teal-700 px-3 py-1.5 text-white">نمایش</button>
+    </form>
+  </div>
+
+  {% if error %}
+  <div class="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{{ error }}</div>
+  {% elif report %}
+  <div class="mb-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+    <div class="rounded-lg bg-slate-50 p-3">مانده اول دوره (بد): <span class="font-bold">{{ report.opening_debit|fa_money:report.display_currency }}</span></div>
+    <div class="rounded-lg bg-slate-50 p-3">مانده اول دوره (بس): <span class="font-bold">{{ report.opening_credit|fa_money:report.display_currency }}</span></div>
+    <div class="rounded-lg bg-teal-50 p-3">مانده پایان دوره (بد): <span class="font-bold">{{ report.ending_debit|fa_money:report.display_currency }}</span></div>
+    <div class="rounded-lg bg-teal-50 p-3">مانده پایان دوره (بس): <span class="font-bold">{{ report.ending_credit|fa_money:report.display_currency }}</span></div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+      <thead class="bg-slate-50 text-xs text-slate-600">
+        <tr>
+          <th class="px-3 py-2">سند</th>
+          <th class="px-3 py-2">تاریخ</th>
+          <th class="px-3 py-2">شرح</th>
+          <th class="px-3 py-2">بدهکار</th>
+          <th class="px-3 py-2">بستانکار</th>
+          <th class="px-3 py-2">مانده بد</th>
+          <th class="px-3 py-2">مانده بس</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for row in report.rows %}
+        <tr>
+          <td class="px-3 py-2 text-xs">{{ row.entry_number|fa_digits }}</td>
+          <td class="px-3 py-2 text-xs">{{ row.effective_date|fa_jalali }}</td>
+          <td class="px-3 py-2 text-xs">{{ row.description }}</td>
+          <td class="px-3 py-2 text-xs">{% if row.debit %}{{ row.debit|fa_money:report.display_currency }}{% else %}—{% endif %}</td>
+          <td class="px-3 py-2 text-xs">{% if row.credit %}{{ row.credit|fa_money:report.display_currency }}{% else %}—{% endif %}</td>
+          <td class="px-3 py-2 text-xs">{{ row.running_debit|fa_money:report.display_currency }}</td>
+          <td class="px-3 py-2 text-xs">{{ row.running_credit|fa_money:report.display_currency }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="px-3 py-6 text-center text-slate-500">گردشی برای این حساب ثبت نشده است.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}بستن و بازگشایی سال مالی | حساب{% endblock %}
+{% block content %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+  <div>
+    <h1 class="text-xl font-bold text-slate-900">بستن و بازگشایی سال مالی: {{ fy.name }}</h1>
+    <p class="text-xs text-slate-600">
+      بازه: {{ fy.start_date|fa_jalali }} تا {{ fy.end_date|fa_jalali }} |
+      وضعیت فعلی: <strong>{{ fy.get_status_display }}</strong> |
+      قفل اسناد کسب‌وکار: {{ business.lock_date|fa_jalali }}
+    </p>
+  </div>
+  <a href="{% url 'ledger:fiscal_years' %}" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">بازگشت به سال‌های مالی</a>
+</div>
+
+{% if error_message %}
+<div class="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ error_message }}</div>
+{% endif %}
+
+{% if fy.status == "closed" %}
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+  <h2 class="mb-2 text-base font-bold text-slate-900">وضعیت سال مالی بسته</h2>
+  <div class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+    <div class="rounded-lg bg-slate-50 p-3">
+      <div class="text-xs text-slate-500">سند بستن حساب‌ها (P-19)</div>
+      <div class="mt-1 font-bold">{% if fy.closing_entry %}سند شماره {{ fy.closing_entry.number|fa_digits }}{% else %}بدون گردش موقت{% endif %}</div>
+    </div>
+    <div class="rounded-lg bg-slate-50 p-3">
+      <div class="text-xs text-slate-500">سال مالی بعدی و افتتاحیه (P-20)</div>
+      <div class="mt-1 font-bold">{% if next_fy %}{{ next_fy.name }} ({% if next_fy.opening_entry %}سند {{ next_fy.opening_entry.number|fa_digits }}{% else %}بدون مانده انتقالی{% endif %}){% else %}—{% endif %}</div>
+    </div>
+    <div class="rounded-lg bg-slate-50 p-3">
+      <div class="text-xs text-slate-500">تاریخ قفل فعال</div>
+      <div class="mt-1 font-bold">{{ business.lock_date|fa_jalali }}</div>
+    </div>
+  </div>
+
+  <form method="post" class="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="reopen">
+    <h3 class="mb-2 text-sm font-bold text-rose-900">بازگشایی مجدد سال مالی (فقط مدیر — همراه با معکوس P-19 و P-20)</h3>
+    <p class="mb-3 text-xs text-rose-800">بازکردن سال مالی، اسناد بستن (P-19) و افتتاحیه سال بعد (P-20) را بدون حذف و با سند معکوس ابطال کرده و تاریخ قفل را به پایان سال قبل برمی‌گرداند.</p>
+    <label class="mb-1 block text-xs font-semibold text-rose-900">دلیل بازگشایی (الزامی):</label>
+    <textarea name="reason" rows="2" required placeholder="مثال: اصلاح فاکتور فراموش‌شده پایان سال" class="mb-3 w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm"></textarea>
+    <button type="submit" class="rounded-lg bg-rose-700 px-4 py-2 text-sm font-bold text-white hover:bg-rose-800">بازگشایی سال مالی</button>
+  </form>
+</div>
+{% else %}
+
+<!-- Pre-Close Blocking Checks -->
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+  <h2 class="mb-3 text-base font-bold text-slate-900">چک‌لیست پیش از بستن سال مالی (بخش ۱۳)</h2>
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+    <div class="rounded-lg border p-3 {% if not checklist.blocking_drafts %}border-emerald-200 bg-emerald-50{% else %}border-rose-200 bg-rose-50{% endif %}">
+      <div class="text-xs text-slate-600">۱. نبود اسناد پیش‌نویس</div>
+      <div class="mt-1 font-bold">{% if not checklist.blocking_drafts %}تأیید (۰ پیش‌نویس){% else %}مسدود ({{ checklist.blocking_drafts|length|fa_digits }} پیش‌نویس){% endif %}</div>
+    </div>
+    <div class="rounded-lg border p-3 {% if checklist.trial_balance_ok %}border-emerald-200 bg-emerald-50{% else %}border-rose-200 bg-rose-50{% endif %}">
+      <div class="text-xs text-slate-600">۲. تراز بودن دفتر کل</div>
+      <div class="mt-1 font-bold">{% if checklist.trial_balance_ok %}تأیید (متوازن){% else %}نامتوازن{% endif %}</div>
+    </div>
+    <div class="rounded-lg border p-3 {% if checklist.reconciliation_ok %}border-emerald-200 bg-emerald-50{% else %}border-rose-200 bg-rose-50{% endif %}">
+      <div class="text-xs text-slate-600">۳. تطبیق حساب‌های کنترلی</div>
+      <div class="mt-1 font-bold">{% if checklist.reconciliation_ok %}تأیید (اختلاف صفر){% else %}دارای مغایرت{% endif %}</div>
+    </div>
+    <div class="rounded-lg border p-3 {% if checklist.has_valid_next_fy %}border-emerald-200 bg-emerald-50{% else %}border-rose-200 bg-rose-50{% endif %}">
+      <div class="text-xs text-slate-600">۴. سال مالی پیوسته بعدی</div>
+      <div class="mt-1 font-bold">{% if checklist.has_valid_next_fy %}{{ checklist.next_fiscal_year.name }}{% else %}تعریف نشده / بسته{% endif %}</div>
+    </div>
+  </div>
+
+  {% if checklist.blocking_drafts %}
+  <div class="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+    <div class="mb-1 font-bold">اسناد پیش‌نویس مسدودکننده:</div>
+    <ul class="list-disc pr-4">
+      {% for d in checklist.blocking_drafts %}
+      <li>{{ d.label }} — تاریخ {{ d.effective_date|fa_jalali }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if not checklist.reconciliation_ok %}
+  <div class="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+    <div class="mb-1 font-bold">مغایرت حساب‌های کنترلی:</div>
+    <ul class="list-disc pr-4">
+      {% for m in checklist.mismatches %}
+      <li>{{ m.code|fa_digits }} ({{ m.name }}): اختلاف {{ m.diff|fa_money:checklist.reconciliation.display_currency }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if not checklist.has_valid_next_fy %}
+  <form method="post" class="mt-4 rounded-xl border border-teal-200 bg-teal-50 p-4">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create_next_fy">
+    <h3 class="mb-2 text-sm font-bold text-teal-900">تعریف سال مالی پیوسته بعدی (شروع: {{ expected_next_start|fa_jalali }})</h3>
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <input type="text" name="next_name" placeholder="مثال: سال مالی ۱۴۰۵" required class="rounded-lg border border-teal-300 bg-white px-3 py-2 text-sm">
+      <input type="text" name="next_end_date_jalali" dir="ltr" placeholder="1405/12/29" required class="rounded-lg border border-teal-300 bg-white px-3 py-2 text-sm">
+      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800">ایجاد سال مالی بعدی</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+
+<!-- Warnings & Execution Form -->
+<div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+  {% if checklist.has_warnings %}
+  <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
+    <div class="mb-1 text-sm font-bold">⚠️ هشدارهای غیرمسدودکننده پیش از بستن سال:</div>
+    {% if checklist.negative_cash_accounts %}
+    <div class="mt-2 font-semibold">حساب‌های نقد/بانک منفی:</div>
+    <ul class="list-disc pr-4">
+      {% for ca in checklist.negative_cash_accounts %}
+      <li>{{ ca.account_type }} «{{ ca.name }}» — قطعی: {{ ca.settled_balance|fa_money:checklist.reconciliation.display_currency }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if checklist.negative_provisional_stock %}
+    <div class="mt-2 font-semibold">کالاهای دارای موجودی منفی / بهای موقت:</div>
+    <ul class="list-disc pr-4">
+      {% for st in checklist.negative_provisional_stock %}
+      <li>{{ st.item_code|fa_digits }} - {{ st.item_name }}: کسری {{ st.uncovered_negative_qty_milli|fa_qty }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
+    ✅ هیچ هشدار مانده منفی نقد یا موجودی منفی انبار وجود ندارد.
+  </div>
+  {% endif %}
+
+  {% if checklist.can_close %}
+  <form method="post" class="space-y-4">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="close">
+    <div>
+      <label class="mb-1 block text-xs font-medium text-slate-600">سال مالی مقصد برای ثبت سند افتتاحیه (P-20):</label>
+      <select name="next_fiscal_year_id" class="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        {% for nfy in candidate_next_fys %}
+        <option value="{{ nfy.id }}" {% if next_fy and nfy.id == next_fy.id %}selected{% endif %}>{{ nfy.name }} ({{ nfy.start_date|fa_jalali }} تا {{ nfy.end_date|fa_jalali }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if checklist.has_warnings %}
+    <label class="flex items-center gap-2 text-sm font-medium text-amber-900">
+      <input type="checkbox" name="confirm_warnings" value="1" required class="h-4 w-4">
+      هشدارهای مانده منفی نقد و/یا موجودی انبار را بررسی کردم و بستن سال مالی را تأیید می‌کنم.
+    </label>
+    {% endif %}
+    <button type="submit" class="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800">
+      تأیید نهایی و بستن سال مالی (ثبت P-19 و P-20)
+    </button>
+  </form>
+  {% else %}
+  <p class="text-sm font-semibold text-rose-700">تا زمان رفع موارد مسدودکننده بالا، امکان بستن سال مالی وجود ندارد.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

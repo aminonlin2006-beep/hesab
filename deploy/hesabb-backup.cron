@@ -1,0 +1,2 @@
+CRON_TZ=Asia/Tehran
+30 3 * * * root /srv/hesabb/deploy/backup.sh >> /var/log/hesabb/backup.log 2>&1

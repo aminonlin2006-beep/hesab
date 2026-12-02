@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}گزارش‌های فروش و خرید | حساب{% endblock %}
+{% block content %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+  <h1 class="text-xl font-bold text-slate-900">گزارش‌های فروش و خرید</h1>
+  <div class="flex gap-2 text-xs">
+    <a href="?fiscal_year={{ fy.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&export=csv" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی CSV</a>
+    <a href="?fiscal_year={{ fy.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&export=xlsx" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی XLSX</a>
+  </div>
+</div>
+
+<form method="get" class="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-4">
+  <div>
+    <label class="mb-1 block text-xs text-slate-600">سال مالی</label>
+    <select name="fiscal_year" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+      {% for f in fiscal_years %}
+      <option value="{{ f.id }}" {% if fy and f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="mb-1 block text-xs text-slate-600">از تاریخ</label>
+    <input type="text" name="date_from" value="{{ raw_from }}" placeholder="1403/01/01" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+  </div>
+  <div>
+    <label class="mb-1 block text-xs text-slate-600">تا تاریخ</label>
+    <input type="text" name="date_to" value="{{ raw_to }}" placeholder="1403/12/29" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+  </div>
+  <div class="flex items-end">
+    <button type="submit" class="w-full rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white">نمایش</button>
+  </div>
+</form>
+
+{% if error %}<div class="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ error }}</div>{% endif %}
+{% include "reporting/_report_header.html" %}
+
+{% if report %}
+<div class="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-4">
+  <div class="rounded-xl border border-slate-200 bg-white p-4">
+    <div class="text-xs text-slate-500">خالص فروش</div>
+    <div class="mt-1 font-bold text-emerald-700">{{ report.summary.net_sales|fa_money:report.display_currency }}</div>
+    <div class="text-xs text-slate-500">تخفیف فروش: {{ report.summary.total_sales_discount|fa_money:report.display_currency }}</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-4">
+    <div class="text-xs text-slate-500">برگشت از فروش</div>
+    <div class="mt-1 font-bold text-rose-700">{{ report.summary.sales_returns|fa_money:report.display_currency }}</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-4">
+    <div class="text-xs text-slate-500">خالص خرید</div>
+    <div class="mt-1 font-bold text-slate-900">{{ report.summary.net_purchases|fa_money:report.display_currency }}</div>
+    <div class="text-xs text-slate-500">تخفیف خرید: {{ report.summary.total_purchase_discount|fa_money:report.display_currency }}</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-4">
+    <div class="text-xs text-slate-500">برگشت از خرید و حمل خرید</div>
+    <div class="mt-1 font-bold text-slate-800">{{ report.summary.purchase_returns|fa_money:report.display_currency }}</div>
+    <div class="text-xs text-slate-500">حمل مستقیم خرید: {{ report.summary.purchase_direct_cost|fa_money:report.display_currency }}</div>
+  </div>
+</div>
+
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+  <h2 class="mb-3 font-bold text-slate-900">خلاصه به تفکیک کالا/خدمت</h2>
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
+      <thead class="bg-slate-50">
+        <tr>
+          <th class="px-3 py-2 text-right">کد</th>
+          <th class="px-3 py-2 text-right">عنوان</th>
+          <th class="px-3 py-2 text-right">تعداد فروش</th>
+          <th class="px-3 py-2 text-right">مبلغ فروش</th>
+          <th class="px-3 py-2 text-right">تعداد خرید</th>
+          <th class="px-3 py-2 text-right">مبلغ خرید</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for row in report.by_item %}
+        <tr>
+          <td class="px-3 py-2">{{ row.code|fa_digits }}</td>
+          <td class="px-3 py-2 font-medium">{{ row.name }}</td>
+          <td class="px-3 py-2">{{ row.sales_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2">{{ row.sales_net|fa_money:report.display_currency }}</td>
+          <td class="px-3 py-2">{{ row.purchase_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2">{{ row.purchase_net|fa_money:report.display_currency }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+  <h2 class="mb-3 font-bold text-slate-900">فهرست فاکتورها و برگشتی‌ها</h2>
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
+      <thead class="bg-slate-50">
+        <tr>
+          <th class="px-3 py-2 text-right">تاریخ</th>
+          <th class="px-3 py-2 text-right">نوع</th>
+          <th class="px-3 py-2 text-right">شماره</th>
+          <th class="px-3 py-2 text-right">طرف‌حساب</th>
+          <th class="px-3 py-2 text-right">ناخالص</th>
+          <th class="px-3 py-2 text-right">تخفیف کل</th>
+          <th class="px-3 py-2 text-right">خالص</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for row in report.invoices %}
+        <tr>
+          <td class="px-3 py-2">{{ row.invoice.effective_date|fa_jalali }}</td>
+          <td class="px-3 py-2">{{ row.invoice.get_invoice_type_display }}</td>
+          <td class="px-3 py-2">{{ row.invoice.number|fa_digits }}</td>
+          <td class="px-3 py-2">{{ row.invoice.party.name }}</td>
+          <td class="px-3 py-2">{{ row.invoice.gross_total_rial|fa_money:report.display_currency }}</td>
+          <td class="px-3 py-2">{{ row.total_discount_rial|fa_money:report.display_currency }}</td>
+          <td class="px-3 py-2 font-semibold">{{ row.invoice.net_total_rial|fa_money:report.display_currency }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

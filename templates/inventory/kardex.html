@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}کاردکس کالا — {{ item.name }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold text-slate-900">کاردکس کالا: {{ item.code|fa_digits }} - {{ item.name }}</h1>
+        {% if balance %}
+        <p class="mt-1 text-xs text-slate-600">
+          موجودی فعلی: <strong>{{ balance.qty_milli|fa_qty }} {{ item.base_unit }}</strong>
+          | ارزش کل: <strong>{{ balance.value_rial|fa_money:business.display_currency }}</strong>
+          | اختلاف بازسازی (rebuild): <strong class="{% if rebuild_info.qty_diff == 0 and rebuild_info.value_diff == 0 %}text-emerald-700{% else %}text-rose-700{% endif %}">{{ rebuild_info.qty_diff|fa_qty }} / {{ rebuild_info.value_diff|fa_money:business.display_currency }}</strong>
+        </p>
+        {% endif %}
+      </div>
+      <a href="{% url 'inventory:item_list' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">بازگشت</a>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr>
+            <th class="px-3 py-2">تاریخ</th>
+            <th class="px-3 py-2">نوع حرکت</th>
+            <th class="px-3 py-2">جهت</th>
+            <th class="px-3 py-2">تعداد</th>
+            <th class="px-3 py-2">مبلغ</th>
+            <th class="px-3 py-2">موجودی پس از حرکت</th>
+            <th class="px-3 py-2">ارزش پس از حرکت</th>
+            <th class="px-3 py-2">مبدأ</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for mv in movements %}
+          <tr>
+            <td class="px-3 py-2 text-xs">{{ mv.effective_date|fa_jalali }}</td>
+            <td class="px-3 py-2 text-xs">{{ mv.get_movement_type_display }}{% if mv.is_provisional %} (موقت){% endif %}</td>
+            <td class="px-3 py-2 text-xs">{{ mv.get_direction_display }}</td>
+            <td class="px-3 py-2 text-xs">{{ mv.qty_milli|fa_qty }}</td>
+            <td class="px-3 py-2 text-xs">{{ mv.value_rial|fa_money:business.display_currency }}</td>
+            <td class="px-3 py-2 text-xs">{{ mv.post_qty_milli|fa_qty }}</td>
+            <td class="px-3 py-2 text-xs">{{ mv.post_value_rial|fa_money:business.display_currency }}</td>
+            <td class="px-3 py-2 font-mono text-xs" dir="ltr">{{ mv.source_type }} #{{ mv.source_id }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">گردش انباری ثبت نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

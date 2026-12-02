@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}جزئیات سند شمارش — حساب{% endblock %}
+
+{% block content %}
+<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+  <div class="mb-4 flex items-center justify-between">
+    <div>
+      <h1 class="text-lg font-bold text-slate-900">سند شمارش شماره {{ stock_count.number|fa_digits }}</h1>
+      <p class="text-xs text-slate-500">تاریخ: {{ stock_count.effective_date|fa_jalali }} | انبار: {{ stock_count.warehouse.name }}</p>
+    </div>
+    <a href="{% url 'inventory:stock_count_list' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">بازگشت</a>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+      <thead class="bg-slate-50 text-xs text-slate-600">
+        <tr>
+          <th class="px-3 py-2">کالا</th>
+          <th class="px-3 py-2">موجودی سیستم</th>
+          <th class="px-3 py-2">شمارش‌شده</th>
+          <th class="px-3 py-2">اختلاف</th>
+          <th class="px-3 py-2">مبلغ تعدیل</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for ln in lines %}
+        <tr>
+          <td class="px-3 py-2">{{ ln.item.code|fa_digits }} - {{ ln.item.name }}</td>
+          <td class="px-3 py-2 text-xs">{{ ln.system_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2 text-xs">{{ ln.counted_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2 text-xs font-bold">{{ ln.diff_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2 text-xs">{{ ln.movement_value_rial|fa_money:business.display_currency }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

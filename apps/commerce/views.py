@@ -1,0 +1,507 @@
+"""Commerce views: Parties, Sales/Purchase Invoices, Preflight, Returns, Reverse, Print."""
+
+from __future__ import annotations
+
+import uuid
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.db.models import Sum
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from apps.commerce.models import Invoice, InvoiceLine, Party
+from apps.commerce.services import (
+    InvoiceLineInput,
+    create_draft_invoice,
+    create_party,
+    ensure_walkin_party,
+    post_invoice,
+    preflight_invoice,
+    reverse_invoice,
+    update_party,
+)
+from apps.core.context_processors import get_request_business
+from apps.core.permissions import (
+    PERM_POST_DOCUMENT,
+    PERM_REVERSE_DOCUMENT,
+    PERM_VIEW_REPORTS,
+)
+from apps.core.services import extract_client_ip, require_business_permission
+from apps.core.types import (
+    format_jalali,
+    jalali_to_gregorian,
+    parse_qty_milli,
+    parse_rial,
+    today_tehran,
+)
+from apps.inventory.models import Item
+from apps.ledger.models import Account
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def party_list_view(request: HttpRequest) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="Party", ip_address=ip_addr
+    )
+    ensure_walkin_party(business)
+
+    if request.method == "POST":
+        action = request.POST.get("action", "create")
+        name = request.POST.get("name", "")
+        is_customer = request.POST.get("is_customer") == "on"
+        is_vendor = request.POST.get("is_vendor") == "on"
+        phone = request.POST.get("phone", "")
+        address = (request.POST.get("address") or "").strip()
+        payment_terms = request.POST.get("payment_terms", "")
+        group_name = request.POST.get("group_name", "")
+        addresses = [address] if address else []
+
+        try:
+            if action == "edit":
+                party = get_object_or_404(Party, pk=request.POST.get("party_id"), business=business)
+                update_party(
+                    party=party,
+                    actor=request.user,
+                    name=name,
+                    is_customer=is_customer,
+                    is_vendor=is_vendor,
+                    phone=phone,
+                    addresses=addresses,
+                    payment_terms=payment_terms,
+                    group_name=group_name,
+                    is_active=request.POST.get("is_active", "on") == "on",
+                    ip_address=ip_addr,
+                )
+                messages.success(request, f"طرف‌حساب «{party.name}» ویرایش شد.")
+            else:
+                party = create_party(
+                    business=business,
+                    name=name,
+                    actor=request.user,
+                    is_customer=is_customer,
+                    is_vendor=is_vendor,
+                    phone=phone,
+                    addresses=addresses,
+                    payment_terms=payment_terms,
+                    group_name=group_name,
+                    ip_address=ip_addr,
+                )
+                messages.success(request, f"طرف‌حساب «{party.name}» ثبت شد.")
+            return redirect("commerce:party_list")
+        except ValidationError as exc:
+            messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
+
+    parties = Party.objects.filter(business=business).order_by("-is_system", "name")
+    return render(
+        request,
+        "commerce/parties.html",
+        {"business": business, "parties": parties},
+    )
+
+
+@login_required
+@require_GET
+def invoice_list_view(request: HttpRequest) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="Invoice",
+        ip_address=extract_client_ip(request),
+    )
+
+    inv_type = (request.GET.get("type") or "").strip()
+    invoices = Invoice.objects.filter(business=business).select_related(
+        "party", "fiscal_year", "reference_invoice"
+    )
+    if inv_type in {
+        Invoice.TYPE_SALES,
+        Invoice.TYPE_PURCHASE,
+        Invoice.TYPE_SALES_RETURN,
+        Invoice.TYPE_PURCHASE_RETURN,
+    }:
+        invoices = invoices.filter(invoice_type=inv_type)
+    invoices = invoices.order_by("-effective_date", "-id")[:100]
+
+    return render(
+        request,
+        "commerce/invoice_list.html",
+        {"business": business, "invoices": invoices, "inv_type": inv_type},
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def invoice_create_view(request: HttpRequest) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user, business, PERM_POST_DOCUMENT, resource_type="Invoice", ip_address=ip_addr
+    )
+    ensure_walkin_party(business)
+
+    default_type = request.GET.get("type", Invoice.TYPE_SALES)
+    if default_type not in (Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE):
+        default_type = Invoice.TYPE_SALES
+
+    error_message = ""
+    default_date = format_jalali(today_tehran(), persian_digits=False)
+    form_values = {
+        "invoice_type": request.POST.get("invoice_type", default_type),
+        "effective_date_jalali": request.POST.get("effective_date_jalali", default_date),
+        "party_id": request.POST.get("party_id", ""),
+        "invoice_discount_rial": request.POST.get("invoice_discount_rial", "0"),
+        "direct_cost_rial": request.POST.get("direct_cost_rial", "0"),
+        "description": request.POST.get("description", ""),
+        "idempotency_key": request.POST.get("idempotency_key", str(uuid.uuid4())),
+    }
+
+    if request.method == "POST":
+        action = request.POST.get("action", "draft")
+        try:
+            eff_date = jalali_to_gregorian(form_values["effective_date_jalali"])
+            inv_type = form_values["invoice_type"]
+            party_id = int(request.POST.get("party_id"))
+            inv_disc = parse_rial(form_values["invoice_discount_rial"] or "0")
+            direct_cost = parse_rial(form_values["direct_cost_rial"] or "0")
+
+            item_refs = request.POST.getlist("line_item")
+            exp_refs = request.POST.getlist("line_expense_account")
+            qtys = request.POST.getlist("line_qty")
+            prices = request.POST.getlist("line_price")
+            discs = request.POST.getlist("line_discount")
+            descs = request.POST.getlist("line_description")
+
+            line_inputs: list[InvoiceLineInput] = []
+            for it_ref, exp_ref, q_raw, p_raw, d_raw, l_desc in zip(
+                item_refs, exp_refs, qtys, prices, discs, descs
+            ):
+                if not it_ref and not exp_ref:
+                    continue
+                line_inputs.append(
+                    InvoiceLineInput(
+                        item=int(it_ref) if it_ref else None,
+                        expense_account=exp_ref or None,
+                        qty_milli=parse_qty_milli(q_raw or "0"),
+                        unit_price_rial=parse_rial(p_raw or "0"),
+                        line_discount_rial=parse_rial(d_raw or "0"),
+                        description=l_desc.strip(),
+                    )
+                )
+
+            if action == "draft":
+                inv = create_draft_invoice(
+                    business=business,
+                    invoice_type=inv_type,
+                    effective_date=eff_date,
+                    party=party_id,
+                    lines=line_inputs,
+                    actor=request.user,
+                    invoice_discount_rial=inv_disc,
+                    direct_cost_rial=direct_cost,
+                    description=form_values["description"],
+                    ip_address=ip_addr,
+                )
+                messages.success(request, "پیش‌نویس فاکتور ذخیره شد.")
+            else:
+                inv = post_invoice(
+                    business=business,
+                    invoice_type=inv_type,
+                    effective_date=eff_date,
+                    party=party_id,
+                    lines=line_inputs,
+                    actor=request.user,
+                    invoice_discount_rial=inv_disc,
+                    direct_cost_rial=direct_cost,
+                    description=form_values["description"],
+                    idempotency_key=form_values["idempotency_key"],
+                    confirm_warnings=request.POST.get("confirm_warnings") == "true",
+                    ip_address=ip_addr,
+                )
+                messages.success(request, f"فاکتور شماره {inv.number} قطعی شد.")
+            return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+        except (ValueError, ValidationError) as exc:
+            error_message = exc.message if hasattr(exc, "message") else str(exc)
+
+    parties = Party.objects.filter(business=business, is_active=True).order_by("-is_system", "name")
+    items = Item.objects.filter(business=business, is_active=True).order_by("code")
+    expense_accounts = Account.objects.filter(
+        business=business, is_postable=True, is_active=True, code__startswith="61"
+    ).order_by("code")
+
+    return render(
+        request,
+        "commerce/invoice_form.html",
+        {
+            "business": business,
+            "form_values": form_values,
+            "error_message": error_message,
+            "parties": parties,
+            "items": items,
+            "expense_accounts": expense_accounts,
+        },
+    )
+
+
+@login_required
+@require_GET
+def invoice_detail_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="Invoice",
+        resource_id=str(invoice_id),
+        ip_address=extract_client_ip(request),
+    )
+
+    inv = get_object_or_404(
+        Invoice.objects.select_related(
+            "party", "fiscal_year", "journal_entry", "reference_invoice"
+        ),
+        pk=invoice_id,
+        business=business,
+    )
+    lines = list(
+        inv.lines.select_related("item", "expense_account", "reference_line").order_by("line_no")
+    )
+    preflight = (
+        preflight_invoice(business=business, invoice=inv)
+        if inv.status == Invoice.STATUS_DRAFT
+        else None
+    )
+
+    return render(
+        request,
+        "commerce/invoice_detail.html",
+        {
+            "business": business,
+            "invoice": inv,
+            "lines": lines,
+            "preflight": preflight,
+            "idempotency_key": str(uuid.uuid4()),
+            "default_date": format_jalali(inv.effective_date, persian_digits=False),
+        },
+    )
+
+
+@login_required
+@require_GET
+def invoice_preflight_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return JsonResponse({"error": "no active business"}, status=400)
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_POST_DOCUMENT,
+        resource_type="Invoice",
+        resource_id=str(invoice_id),
+        ip_address=extract_client_ip(request),
+    )
+    inv = get_object_or_404(Invoice, pk=invoice_id, business=business)
+    result = preflight_invoice(business=business, invoice=inv)
+    if getattr(request, "htmx", False):
+        return render(
+            request,
+            "commerce/partials/preflight_box.html",
+            {"business": business, "invoice": inv, "preflight": result},
+        )
+    return JsonResponse(result)
+
+
+@login_required
+@require_POST
+def invoice_post_draft_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    inv = get_object_or_404(Invoice, pk=invoice_id, business=business)
+    try:
+        posted = post_invoice(
+            business=business,
+            actor=request.user,
+            draft_invoice=inv,
+            idempotency_key=request.POST.get("idempotency_key"),
+            confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
+            ip_address=extract_client_ip(request),
+        )
+        messages.success(request, f"فاکتور شماره {posted.number} قطعی شد.")
+    except ValidationError as exc:
+        messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
+    return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+
+
+@login_required
+@require_POST
+def invoice_reverse_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    inv = get_object_or_404(Invoice, pk=invoice_id, business=business)
+    require_business_permission(
+        request.user,
+        business,
+        PERM_REVERSE_DOCUMENT,
+        resource_type="Invoice",
+        resource_id=str(inv.pk),
+        ip_address=ip_addr,
+    )
+    try:
+        rev_date = jalali_to_gregorian(
+            request.POST.get("effective_date_jalali")
+            or format_jalali(inv.effective_date, persian_digits=False)
+        )
+        reverse_invoice(
+            invoice=inv,
+            effective_date=rev_date,
+            reason=request.POST.get("reason", ""),
+            actor=request.user,
+            ip_address=ip_addr,
+        )
+        messages.success(request, f"فاکتور شماره {inv.number} معکوس شد.")
+    except (ValueError, ValidationError) as exc:
+        messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
+    return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def invoice_return_create_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user, business, PERM_POST_DOCUMENT, resource_type="Invoice", ip_address=ip_addr
+    )
+
+    ref_inv = get_object_or_404(
+        Invoice.objects.select_related("party"), pk=invoice_id, business=business
+    )
+    if ref_inv.status != Invoice.STATUS_POSTED or ref_inv.invoice_type not in (
+        Invoice.TYPE_SALES,
+        Invoice.TYPE_PURCHASE,
+    ):
+        messages.error(request, "فقط برای فاکتور خرید یا فروش قطعی می‌توان برگشت ثبت کرد.")
+        return redirect("commerce:invoice_detail", invoice_id=ref_inv.pk)
+
+    return_type = (
+        Invoice.TYPE_SALES_RETURN
+        if ref_inv.invoice_type == Invoice.TYPE_SALES
+        else Invoice.TYPE_PURCHASE_RETURN
+    )
+
+    ref_lines = []
+    for ln in ref_inv.lines.select_related("item", "expense_account").order_by("line_no"):
+        prev_ret = int(
+            InvoiceLine.objects.filter(
+                reference_line=ln, invoice__status=Invoice.STATUS_POSTED
+            ).aggregate(s=Sum("qty_milli"))["s"]
+            or 0
+        )
+        rem = ln.qty_milli - prev_ret
+        if rem > 0:
+            ref_lines.append({"line": ln, "remaining_qty_milli": rem})
+
+    if request.method == "POST":
+        try:
+            eff_date = jalali_to_gregorian(request.POST.get("effective_date_jalali", ""))
+            ref_line_ids = request.POST.getlist("reference_line_id")
+            qtys = request.POST.getlist("return_qty")
+            refunded_dc = parse_rial(request.POST.get("refunded_direct_cost_rial") or "0")
+
+            line_inputs: list[InvoiceLineInput] = []
+            for rl_id, q_raw in zip(ref_line_ids, qtys):
+                if not q_raw.strip():
+                    continue
+                q_milli = parse_qty_milli(q_raw)
+                if q_milli <= 0:
+                    continue
+                line_inputs.append(
+                    InvoiceLineInput(reference_line=int(rl_id), qty_milli=q_milli)
+                )
+
+            ret_inv = post_invoice(
+                business=business,
+                invoice_type=return_type,
+                effective_date=eff_date,
+                party=ref_inv.party,
+                lines=line_inputs,
+                reference_invoice=ref_inv,
+                refunded_direct_cost_rial=refunded_dc,
+                description=request.POST.get("description", ""),
+                idempotency_key=request.POST.get("idempotency_key"),
+                actor=request.user,
+                ip_address=ip_addr,
+            )
+            messages.success(request, f"فاکتور برگشت شماره {ret_inv.number} قطعی شد.")
+            return redirect("commerce:invoice_detail", invoice_id=ret_inv.pk)
+        except (ValueError, ValidationError) as exc:
+            messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
+
+    return render(
+        request,
+        "commerce/invoice_return_form.html",
+        {
+            "business": business,
+            "ref_invoice": ref_inv,
+            "return_type": return_type,
+            "ref_lines": ref_lines,
+            "default_date": format_jalali(today_tehran(), persian_digits=False),
+            "idempotency_key": str(uuid.uuid4()),
+        },
+    )
+
+
+@login_required
+@require_GET
+def invoice_print_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="Invoice",
+        resource_id=str(invoice_id),
+        ip_address=extract_client_ip(request),
+    )
+    inv = get_object_or_404(
+        Invoice.objects.select_related("party", "fiscal_year"),
+        pk=invoice_id,
+        business=business,
+    )
+    lines = list(inv.lines.select_related("item", "expense_account").order_by("line_no"))
+    return render(
+        request,
+        "commerce/invoice_print.html",
+        {"business": business, "invoice": inv, "lines": lines},
+    )

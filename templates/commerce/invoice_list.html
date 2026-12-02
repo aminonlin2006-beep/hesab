@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}فاکتورها و برگشت‌ها — حساب{% endblock %}
+
+{% block content %}
+<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-lg font-bold text-slate-900">فهرست فاکتورها و برگشت‌ها</h1>
+      <div class="mt-2 flex flex-wrap gap-2 text-xs">
+        <a href="{% url 'commerce:invoice_list' %}" class="rounded-full px-3 py-1 {% if not inv_type %}bg-teal-700 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">همه</a>
+        <a href="?type=sales" class="rounded-full px-3 py-1 {% if inv_type == 'sales' %}bg-teal-700 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">فروش</a>
+        <a href="?type=purchase" class="rounded-full px-3 py-1 {% if inv_type == 'purchase' %}bg-teal-700 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">خرید</a>
+        <a href="?type=sales_return" class="rounded-full px-3 py-1 {% if inv_type == 'sales_return' %}bg-teal-700 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">برگشت فروش</a>
+        <a href="?type=purchase_return" class="rounded-full px-3 py-1 {% if inv_type == 'purchase_return' %}bg-teal-700 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">برگشت خرید</a>
+      </div>
+    </div>
+    {% if "post_document" in user_permissions %}
+    <div class="flex flex-wrap gap-2">
+      <a href="{% url 'treasury:cash_sale' %}" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800">+ فروش نقدی/کارتی (P-03)</a>
+      <a href="{% url 'commerce:invoice_create' %}?type=sales" class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800">+ فاکتور فروش</a>
+      <a href="{% url 'commerce:invoice_create' %}?type=purchase" class="rounded-lg border border-teal-700 px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50">+ فاکتور خرید</a>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+      <thead class="bg-slate-50 text-xs text-slate-600">
+        <tr>
+          <th class="px-3 py-2">نوع</th>
+          <th class="px-3 py-2">شماره</th>
+          <th class="px-3 py-2">تاریخ</th>
+          <th class="px-3 py-2">طرف‌حساب</th>
+          <th class="px-3 py-2">جمع خالص</th>
+          <th class="px-3 py-2">وضعیت</th>
+          <th class="px-3 py-2">عملیات</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for inv in invoices %}
+        <tr>
+          <td class="px-3 py-2 text-xs">{{ inv.get_invoice_type_display }}</td>
+          <td class="px-3 py-2 font-mono text-xs">{% if inv.number %}{{ inv.number|fa_digits }}{% else %}پیش‌نویس{% endif %}</td>
+          <td class="px-3 py-2 text-xs">{{ inv.effective_date|fa_jalali }}</td>
+          <td class="px-3 py-2">{{ inv.party.name }}</td>
+          <td class="px-3 py-2 text-xs font-medium">{{ inv.net_total_rial|fa_money:business.display_currency }}</td>
+          <td class="px-3 py-2 text-xs">{{ inv.get_status_display }}</td>
+          <td class="px-3 py-2 text-xs">
+            <a href="{% url 'commerce:invoice_detail' inv.id %}" class="text-teal-700 hover:underline">مشاهده</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="px-3 py-6 text-center text-slate-500">فاکتوری ثبت نشده است.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

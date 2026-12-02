@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}مرکز گزارش‌ها | حساب{% endblock %}
+{% block content %}
+<h1 class="mb-4 text-xl font-bold text-slate-900">مرکز گزارش‌ها، ورود و خروجی داده‌ها — {{ business.name }}</h1>
+
+<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+  <a href="{% url 'reporting:dashboard' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-bold text-slate-900">داشبورد شاخص‌ها (KPI)</div>
+    <p class="mt-1 text-xs text-slate-600">نمای کلی فروش، نقدینگی، بدهی/طلب و هشدارهای عملیاتی</p>
+  </a>
+  <a href="{% url 'reporting:parties' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-bold text-slate-900">گزارش‌های طرف‌حساب‌ها</div>
+    <p class="mt-1 text-xs text-slate-600">صورت‌حساب ترتیبی، مانده‌ها، فاکتورهای باز، پیش‌دریافت و مرور سنی</p>
+  </a>
+  <a href="{% url 'reporting:sales_purchase' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-bold text-slate-900">گزارش‌های فروش و خرید</div>
+    <p class="mt-1 text-xs text-slate-600">فهرست فاکتورها، تفکیک کالا/طرف‌حساب، برگشتی‌ها و تخفیف‌ها</p>
+  </a>
+  <a href="{% url 'reporting:inventory' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-bold text-slate-900">گزارش‌های انبار</div>
+    <p class="mt-1 text-xs text-slate-600">موجودی فعلی، میانگین موزون، موجودی منفی/موقت و بررسی بازسازی</p>
+  </a>
+  <a href="{% url 'reporting:cash_bank' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-bold text-slate-900">خلاصه صندوق، بانک و انتقال‌ها</div>
+    <p class="mt-1 text-xs text-slate-600">گردش نقد/بانک، وجوه در راه و نمایش مانده‌های منفی</p>
+  </a>
+  <a href="{% url 'reporting:reconciliation' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-bold text-slate-900">تطبیق حساب‌های کنترلی</div>
+    <p class="mt-1 text-xs text-slate-600">کنترل ۱۱۰۱، ۱۱۰۲، ۱۱۰۳، ۱۱۰۴، ۱۱۰۶ و ۲۱۰۱ با دفتر کل</p>
+  </a>
+  <a href="{% url 'ledger:report_trial_balance' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-bold text-slate-900">دفتر روزنامه، کل و تراز آزمایشی</div>
+    <p class="mt-1 text-xs text-slate-600">تراز ۲، ۴ و ۶ ستونی در ۳ سطح گروه، کل و معین</p>
+  </a>
+  {% if can_view_profit %}
+  <a href="{% url 'reporting:management' %}" class="rounded-xl border border-amber-200 bg-amber-50 p-4 shadow-sm hover:border-amber-500">
+    <div class="font-bold text-amber-950">سود ناخالص، سود و زیان و ترازنامه</div>
+    <p class="mt-1 text-xs text-amber-800">گزارش‌های مدیریتی داخلی غیرمالیاتی (محرمانه سود و بها)</p>
+  </a>
+  {% endif %}
+  {% if can_import %}
+  <a href="{% url 'reporting:imports' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-bold text-slate-900">ورود امن داده‌ها (Staged Import)</div>
+    <p class="mt-1 text-xs text-slate-600">ایمپورت CSV/XLSX طرف‌حساب، کالا و افتتاحیه با پیش‌نمایش و کنترل هش</p>
+  </a>
+  {% endif %}
+  {% if can_full_export %}
+  <a href="{% url 'reporting:portable_export' %}" class="rounded-xl border border-teal-200 bg-teal-50 p-4 shadow-sm hover:border-teal-500">
+    <div class="font-bold text-teal-900">خروجی قابل حمل کامل (Portable ZIP)</div>
+    <p class="mt-1 text-xs text-teal-800">نسخه پشتیبان کامل JSON + CSV + manifest و راهنمای بازیابی</p>
+  </a>
+  {% endif %}
+</div>
+{% endblock %}

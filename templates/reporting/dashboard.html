@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}داشبورد شاخص‌ها (KPI) | حساب{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-bold text-slate-900">داشبورد شاخص‌های مالی — {{ business.name }}</h1>
+    <p class="text-xs text-slate-500">
+      {% if fy %}سال مالی فعال: {{ fy.name }} ({{ fy.start_date|fa_jalali }} تا {{ fy.end_date|fa_jalali }}){% else %}سال مالی فعالی یافت نشد.{% endif %}
+    </p>
+  </div>
+  <div class="flex flex-wrap gap-2 text-xs">
+    <a href="{% url 'reporting:hub' %}" class="rounded-lg bg-slate-900 px-3 py-2 font-medium text-white hover:bg-slate-800">مرکز گزارش‌ها</a>
+    <a href="{% url 'reporting:reconciliation' %}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 font-medium text-slate-800 hover:bg-slate-50">تطبیق کنترلی</a>
+  </div>
+</div>
+
+{% if kpis %}
+{% if kpis.opening_not_posted %}
+<div class="mb-4 rounded-xl border border-orange-300 bg-orange-50 px-4 py-3 text-sm font-semibold text-orange-900">
+  ⚠️ <strong>هشدار تداوم سال مالی:</strong> {{ kpis.opening_not_posted_message }}
+</div>
+{% endif %}
+{% if kpis.has_provisional_warning %}
+<div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+  ⚠️ <strong>هشدار موجودی منفی / بهای موقت:</strong> {{ kpis.negative_stock_count|fa_digits }} ردیف موجودی منفی پوشش‌نیافته وجود دارد. سود ناخالص تا ثبت خرید پوشش‌دهنده (P-17) موقت محسوب می‌شود.
+</div>
+{% endif %}
+{% if kpis.any_negative_cash %}
+<div class="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+  ⚠️ <strong>هشدار مانده منفی نقد/بانک:</strong> دست‌کم یکی از حساب‌های صندوق یا بانک دارای مانده منفی است.
+</div>
+{% endif %}
+
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div class="text-xs text-slate-500">فروش خالص دوره</div>
+    <div class="mt-2 text-lg font-bold text-slate-900">{{ kpis.net_sales|fa_money:kpis.display_currency }}</div>
+    <div class="mt-1 text-xs text-slate-500">فروش امروز: {{ kpis.today_sales|fa_money:kpis.display_currency }}</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div class="text-xs text-slate-500">موجودی نقد و بانک</div>
+    <div class="mt-2 text-lg font-bold {% if kpis.any_negative_cash %}text-rose-700{% else %}text-teal-700{% endif %}">
+      صندوق: {{ kpis.cash_balance|fa_money:kpis.display_currency }}
+    </div>
+    <div class="mt-1 text-xs text-slate-600">بانک: {{ kpis.bank_balance|fa_money:kpis.display_currency }} | در راه: {{ kpis.in_transit_balance|fa_money:kpis.display_currency }}</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div class="text-xs text-slate-500">مطالبات و بدهی‌های تجاری</div>
+    <div class="mt-2 text-sm font-bold text-emerald-700">دریافتنی (۱۱۰۴): {{ kpis.total_receivables|fa_money:kpis.display_currency }}</div>
+    <div class="mt-1 text-sm font-bold text-amber-700">پرداختنی (۲۱۰۱): {{ kpis.total_payables|fa_money:kpis.display_currency }}</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div class="text-xs text-slate-500">ارزش موجودی کالا و سود ناخالص</div>
+    {% if can_view_profit %}
+    <div class="mt-2 text-sm font-bold text-slate-900">موجودی (۱۱۰۶): {{ kpis.inventory_value|fa_money:kpis.display_currency }}</div>
+    <div class="mt-1 text-sm font-bold {% if kpis.gross_profit < 0 %}text-rose-700{% else %}text-teal-700{% endif %}">
+      سود ناخالص: {{ kpis.gross_profit|fa_money:kpis.display_currency }}
+      {% if kpis.has_provisional_warning %}<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">موقت</span>{% endif %}
+    </div>
+    {% else %}
+    <div class="mt-2 text-xs text-slate-500">مشاهده بهای تمام‌شده و سود نیازمند مجوز سطح مدیر/حسابدار است.</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+  <a href="{% url 'reporting:parties' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-semibold text-slate-900">گزارش طرف‌حساب‌ها و سررسید</div>
+    <div class="mt-1 text-xs text-slate-500">صورت‌حساب، فاکتورهای باز، پیش‌دریافت‌ها، مرور سنی</div>
+  </a>
+  <a href="{% url 'reporting:sales_purchase' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-semibold text-slate-900">گزارش فروش و خرید</div>
+    <div class="mt-1 text-xs text-slate-500">تفکیک کالا و طرف‌حساب، برگشتی‌ها و تخفیف‌ها</div>
+  </a>
+  <a href="{% url 'reporting:inventory' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-semibold text-slate-900">گزارش انبار و موجودی منفی</div>
+    <div class="mt-1 text-xs text-slate-500">موجودی فعلی، بهای موقت و بازسازی گردش انبار</div>
+  </a>
+  <a href="{% url 'reporting:cash_bank' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-semibold text-slate-900">گزارش صندوق و بانک</div>
+    <div class="mt-1 text-xs text-slate-500">خلاصه مانده‌ها، وجوه در راه و انتقال‌های P-12</div>
+  </a>
+  {% if can_view_profit %}
+  <a href="{% url 'reporting:management' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-semibold text-slate-900">گزارش‌های مدیریتی سود و ترازنامه</div>
+    <div class="mt-1 text-xs text-slate-500">سود ناخالص، صورت سود و زیان ساده و ترازنامه</div>
+  </a>
+  {% endif %}
+  <a href="{% url 'reporting:reconciliation' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
+    <div class="font-semibold text-slate-900">تطبیق حساب‌های کنترلی (۱۴.۳)</div>
+    <div class="mt-1 text-xs text-slate-500">مقایسه دفتر کل و معین‌های ۱۱۰۱ تا ۲۱۰۱</div>
+  </a>
+</div>
+{% endblock %}

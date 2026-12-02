@@ -1,0 +1,144 @@
+{% load static hesabb_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}حساب — سامانه حسابداری عمومی{% endblock %}</title>
+  <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  <script src="{% static 'vendor/alpine.min.js' %}" defer></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased" x-data="{ menuOpen: false }" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  {% if request.user.is_authenticated %}
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white">
+    <div class="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
+      <div class="flex items-center gap-3">
+        <button type="button"
+                @click="menuOpen = !menuOpen"
+                class="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 md:hidden"
+                aria-label="منو">
+          ☰
+        </button>
+        <a href="{% url 'core:dashboard' %}" class="text-lg font-bold text-teal-700">حساب</a>
+        {% if active_business %}
+        <a href="{% url 'core:business_select' %}"
+           class="hidden rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100 sm:inline-block">
+          {{ active_business.name }}
+        </a>
+        {% endif %}
+      </div>
+
+      <nav class="hidden items-center gap-3 text-sm font-medium md:flex">
+        <a href="{% url 'reporting:dashboard' %}" class="text-slate-700 hover:text-teal-700">شاخص‌ها</a>
+        <a href="{% url 'reporting:hub' %}" class="text-slate-700 hover:text-teal-700">گزارش‌ها</a>
+        <a href="{% url 'commerce:invoice_list' %}" class="text-slate-700 hover:text-teal-700">فاکتورها</a>
+        <a href="{% url 'commerce:party_list' %}" class="text-slate-700 hover:text-teal-700">طرف‌حساب‌ها</a>
+        <a href="{% url 'inventory:item_list' %}" class="text-slate-700 hover:text-teal-700">کالاها</a>
+        <a href="{% url 'inventory:stock_count_list' %}" class="text-slate-700 hover:text-teal-700">انبارگردانی</a>
+        <a href="{% url 'treasury:tx_list' %}" class="text-slate-700 hover:text-teal-700">خزانه</a>
+        <a href="{% url 'treasury:account_list' %}" class="text-slate-700 hover:text-teal-700">صندوق/بانک</a>
+        <a href="{% url 'ledger:coa_list' %}" class="text-slate-700 hover:text-teal-700">کدینگ</a>
+        <a href="{% url 'ledger:entry_list' %}" class="text-slate-700 hover:text-teal-700">اسناد</a>
+        <a href="{% url 'ledger:report_trial_balance' %}" class="text-slate-700 hover:text-teal-700">تراز</a>
+        {% if "add_account" in user_permissions %}
+        <a href="{% url 'reporting:imports' %}" class="text-slate-700 hover:text-teal-700">ایمپورت</a>
+        {% endif %}
+        {% if "full_export" in user_permissions %}
+        <a href="{% url 'reporting:portable_export' %}" class="text-slate-700 hover:text-teal-700">پشتیبان</a>
+        {% endif %}
+        {% if "manage_settings" in user_permissions %}
+        <a href="{% url 'core:settings' %}" class="text-slate-700 hover:text-teal-700">تنظیمات</a>
+        {% endif %}
+        <a href="{% url 'core:session_security' %}" class="text-slate-700 hover:text-teal-700">امنیت نشست‌ها</a>
+      </nav>
+
+      <div class="flex items-center gap-2 text-xs sm:text-sm">
+        <span class="rounded-md bg-slate-100 px-2.5 py-1 text-slate-700">
+          {{ request.user }}
+          {% if active_membership %}
+          <span class="text-slate-500">({{ active_membership.role.title }})</span>
+          {% endif %}
+        </span>
+        <form method="post" action="{% url 'core:logout' %}" data-logout-url>
+          {% csrf_token %}
+          <button type="submit" class="rounded-lg border border-slate-200 px-2.5 py-1 text-slate-700 hover:bg-slate-100">
+            خروج
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div x-show="menuOpen" x-transition class="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
+      <div class="flex flex-col gap-2 text-sm">
+        {% if active_business %}
+        <div class="rounded-lg bg-teal-50 px-3 py-2 text-xs font-medium text-teal-800">
+          کسب‌وکار فعال: {{ active_business.name }}
+        </div>
+        {% endif %}
+        <a href="{% url 'core:dashboard' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">داشبورد سریع</a>
+        <a href="{% url 'reporting:dashboard' %}" class="rounded-lg px-3 py-2 font-medium text-teal-800 hover:bg-teal-50">داشبورد شاخص‌ها (KPI)</a>
+        <a href="{% url 'reporting:hub' %}" class="rounded-lg px-3 py-2 font-medium text-teal-800 hover:bg-teal-50">مرکز گزارش‌ها و تطبیق</a>
+        {% if "add_account" in user_permissions %}
+        <a href="{% url 'reporting:imports' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">ورود امن داده‌ها (CSV/XLSX)</a>
+        {% endif %}
+        {% if "full_export" in user_permissions %}
+        <a href="{% url 'reporting:portable_export' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">خروجی قابل حمل کامل (ZIP)</a>
+        {% endif %}
+        <a href="{% url 'commerce:invoice_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">فاکتورهای خرید و فروش</a>
+        <a href="{% url 'commerce:party_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">طرف‌حساب‌ها</a>
+        <a href="{% url 'inventory:item_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">کالا و خدمات</a>
+        <a href="{% url 'inventory:stock_count_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">شمارش انبار</a>
+        <a href="{% url 'treasury:tx_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">دریافت، پرداخت و خزانه</a>
+        <a href="{% url 'treasury:cash_sale' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">فروش نقدی/کارتی (P-03)</a>
+        <a href="{% url 'treasury:account_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">صندوق و بانک</a>
+        <a href="{% url 'treasury:opening_balance' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">سند افتتاحیه (P-18)</a>
+        <a href="{% url 'ledger:coa_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">کدینگ حساب‌ها</a>
+        <a href="{% url 'ledger:fiscal_years' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">سال مالی و قفل</a>
+        <a href="{% url 'ledger:entry_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">اسناد حسابداری</a>
+        <a href="{% url 'ledger:report_journal' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">دفتر روزنامه</a>
+        <a href="{% url 'ledger:report_turnover' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">گردش حساب</a>
+        <a href="{% url 'ledger:report_trial_balance' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">تراز آزمایشی</a>
+        <a href="{% url 'core:business_select' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">کسب‌وکارها</a>
+        {% if "manage_settings" in user_permissions %}
+        <a href="{% url 'core:settings' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">تنظیمات کسب‌وکار</a>
+        {% endif %}
+        {% if "view_reports" in user_permissions %}
+        <a href="{% url 'core:audit_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">رویدادهای ممیزی</a>
+        {% endif %}
+        <a href="{% url 'core:session_security' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">امنیت نشست‌ها</a>
+      </div>
+    </div>
+  </header>
+  {% endif %}
+
+  <main class="mx-auto max-w-6xl px-3 py-5 sm:px-6">
+    {% if messages %}
+    <div class="mb-4 space-y-2">
+      {% for message in messages %}
+      <div class="rounded-lg border px-4 py-3 text-sm {% if message.tags == 'error' %}border-rose-200 bg-rose-50 text-rose-800{% else %}border-teal-200 bg-teal-50 text-teal-800{% endif %}">
+        {{ message }}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+  {% if request.user.is_authenticated %}
+  <script>
+    document.querySelectorAll('form[data-logout-url]').forEach((form) => {
+      form.addEventListener('submit', () => {
+        try { localStorage.clear(); } catch (_) {}
+        try { sessionStorage.clear(); } catch (_) {}
+      });
+    });
+  </script>
+  {% endif %}
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('{% static "sw.js" %}').catch(() => {}));
+    }
+  </script>
+</body>
+</html>

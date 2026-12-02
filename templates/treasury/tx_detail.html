@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}جزئیات تراکنش خزانه — حساب{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold text-slate-900">{{ tx.get_tx_type_display }} — شماره {{ tx.number|fa_digits }}</h1>
+        <p class="mt-1 text-xs text-slate-600">
+          تاریخ: {{ tx.effective_date|fa_jalali }} | مبلغ: <strong>{{ tx.amount_rial|fa_money:business.display_currency }}</strong>
+          {% if tx.fee_rial %}| کارمزد: {{ tx.fee_rial|fa_money:business.display_currency }}{% endif %}
+          | وضعیت: {{ tx.get_status_display }}
+          {% if tx.journal_entry %}| سند: <a href="{% url 'ledger:entry_detail' tx.journal_entry_id %}" class="text-teal-700 hover:underline">{{ tx.journal_entry.number|fa_digits }}</a>{% endif %}
+        </p>
+        {% if tx.party %}
+        <p class="mt-1 text-xs text-slate-600">
+          طرف‌حساب: <strong>{{ tx.party.name }}</strong>
+          | اعتبار بستانکار ۱۱۰۴: {{ party_credit_1104|fa_money:business.display_currency }}
+          | مانده بدهکار ۲۱۰۱: {{ party_debit_2101|fa_money:business.display_currency }}
+        </p>
+        {% endif %}
+      </div>
+      <a href="{% url 'treasury:tx_list' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">بازگشت</a>
+    </div>
+
+    {% if tx.tx_type in 'receipt,payment' and tx.status == 'posted' %}
+    <div class="rounded-xl border border-teal-200 bg-teal-50/40 p-4">
+      <h2 class="mb-2 text-sm font-bold text-teal-900">پنل تخصیص دوطرفه (مانده قابل تخصیص / علی‌الحساب: {{ remaining_capacity|fa_money:business.display_currency }})</h2>
+      {% if open_targets and remaining_capacity > 0 and "post_document" in user_permissions %}
+      <form method="post" action="{% url 'treasury:tx_allocate' tx.id %}" class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {% csrf_token %}
+        <select name="target_spec" required class="rounded-lg border bg-white px-2.5 py-1.5 text-sm">
+          {% for t_type, t_id, lbl, ob in open_targets %}
+          <option value="{{ t_type }}:{{ t_id }}">{{ lbl }} (مانده باز: {{ ob|fa_money:business.display_currency }})</option>
+          {% endfor %}
+        </select>
+        <input type="text" name="amount_rial" value="{{ remaining_capacity }}" dir="ltr" required class="rounded-lg border bg-white px-2.5 py-1.5 text-sm">
+        <button type="submit" class="rounded-lg bg-teal-700 px-4 py-1.5 text-sm text-white hover:bg-teal-800">تخصیص به سند</button>
+      </form>
+      {% endif %}
+
+      {% if fifo_suggestions %}
+      <div class="mb-3 text-xs text-slate-700">
+        <span class="font-semibold">پیشنهاد FIFO:</span>
+        {% for s in fifo_suggestions %}
+        <span class="ml-2 inline-block rounded bg-white px-2 py-0.5 border">{{ s.label }}: {{ s.suggested_amount|fa_money:business.display_currency }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-right text-xs">
+          <thead class="bg-white text-slate-600">
+            <tr>
+              <th class="px-2 py-1.5">مقصد</th>
+              <th class="px-2 py-1.5">مبلغ تخصیص</th>
+              <th class="px-2 py-1.5">وضعیت</th>
+              <th class="px-2 py-1.5">آزادسازی</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 bg-white">
+            {% for al in allocations %}
+            <tr>
+              <td class="px-2 py-1.5">{{ al.get_target_type_display }} #{{ al.target_id }}</td>
+              <td class="px-2 py-1.5">{{ al.amount_rial|fa_money:business.display_currency }}</td>
+              <td class="px-2 py-1.5">{{ al.get_status_display }}</td>
+              <td class="px-2 py-1.5">
+                {% if al.status == 'active' and "post_document" in user_permissions %}
+                <form method="post" action="{% url 'treasury:allocation_release' al.id %}" class="flex gap-1">
+                  {% csrf_token %}
+                  <input type="text" name="reason" required placeholder="دلیل..." class="w-32 rounded border px-2 py-0.5">
+                  <button type="submit" class="rounded bg-amber-600 px-2 py-0.5 text-white">آزادسازی</button>
+                </form>
+                {% else %}
+                {{ al.release_reason|default:"—" }}
+                {% endif %}
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="px-2 py-3 text-center text-slate-500">تخصیصی ثبت نشده است.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  {% if tx.status == 'posted' and "reverse_document" in user_permissions %}
+  <section class="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
+    <h2 class="mb-3 text-base font-bold text-slate-900">معکوس‌کردن تراکنش خزانه</h2>
+    <form method="post" action="{% url 'treasury:tx_reverse' tx.id %}" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {% csrf_token %}
+      <div>
+        <label class="mb-1 block text-xs font-medium">تاریخ معکوس (شمسی)</label>
+        <input type="text" name="effective_date_jalali" value="{{ default_date }}" dir="ltr" required class="w-full rounded-lg border px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-medium">دلیل معکوس‌کردن</label>
+        <input type="text" name="reason" required class="w-full rounded-lg border px-3 py-2 text-sm">
+      </div>
+      <div class="flex items-end">
+        <button type="submit" class="w-full rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700">ثبت معکوس</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

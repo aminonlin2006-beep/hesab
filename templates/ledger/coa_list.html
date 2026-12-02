@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}کدینگ حساب‌ها — حساب{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold text-slate-900">کدینگ حساب‌ها (۳ سطحی)</h1>
+        <p class="text-xs text-slate-500">ثبت دستی (P-21) فقط روی حساب‌های معین فعال و غیرکنترلی مجاز است.</p>
+      </div>
+      {% if "manage_settings" in user_permissions and not accounts %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="seed">
+        <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
+          ایجاد کدینگ پیش‌فرض بخش ۶
+        </button>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if "add_account" in user_permissions %}
+    <div class="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
+      <h2 class="mb-3 text-sm font-bold text-slate-800">افزودن حساب معین جدید</h2>
+      {% if form.non_field_errors %}
+      <div class="mb-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{{ form.non_field_errors }}</div>
+      {% endif %}
+      <form method="post" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add">
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-700">{{ form.parent_code.label }}</label>
+          <select name="parent_code" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+            {% for val, lbl in form.parent_code.field.choices %}
+            <option value="{{ val }}">{{ lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-700">{{ form.code.label }}</label>
+          <input type="text" name="code" value="{{ form.code.value|default:'' }}" dir="ltr" required
+                 class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+          {% if form.code.errors %}<p class="mt-1 text-xs text-rose-600">{{ form.code.errors|join:" " }}</p>{% endif %}
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-700">{{ form.name.label }}</label>
+          <input type="text" name="name" value="{{ form.name.value|default:'' }}" required
+                 class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-700">{{ form.normal_balance.label }}</label>
+          <select name="normal_balance" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+            {% for val, lbl in form.normal_balance.field.choices %}
+            <option value="{{ val }}">{{ lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="flex items-end">
+          <button type="submit" class="w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
+            ثبت معین
+          </button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr>
+            <th class="px-3 py-2">کد</th>
+            <th class="px-3 py-2">نام حساب</th>
+            <th class="px-3 py-2">سطح</th>
+            <th class="px-3 py-2">ماهیت</th>
+            <th class="px-3 py-2">تفصیلی / کنترلی</th>
+            <th class="px-3 py-2">وضعیت</th>
+            <th class="px-3 py-2">عملیات</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for acc in accounts %}
+          <tr class="{% if acc.level == 1 %}bg-slate-100 font-bold{% elif acc.level == 2 %}bg-slate-50 font-semibold{% endif %}">
+            <td class="px-3 py-2 font-mono text-xs" dir="ltr">{{ acc.code|fa_digits }}</td>
+            <td class="px-3 py-2 {% if acc.level == 2 %}pr-6{% elif acc.level == 3 %}pr-10{% endif %}">{{ acc.name }}</td>
+            <td class="px-3 py-2 text-xs">{{ acc.get_level_display }}</td>
+            <td class="px-3 py-2 text-xs">{{ acc.get_normal_balance_display }}</td>
+            <td class="px-3 py-2 text-xs">
+              {% if acc.code in control_codes %}
+              <span class="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">کنترلی ({{ acc.get_control_dimension_type_display }})</span>
+              {% else %}
+              {{ acc.get_control_dimension_type_display }}
+              {% endif %}
+            </td>
+            <td class="px-3 py-2 text-xs">
+              {% if acc.is_active %}
+              <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">فعال</span>
+              {% else %}
+              <span class="rounded-full bg-slate-200 px-2 py-0.5 text-slate-600">غیرفعال</span>
+              {% endif %}
+            </td>
+            <td class="px-3 py-2 text-xs">
+              {% if not acc.is_system and acc.is_active and "manage_settings" in user_permissions %}
+              <form method="post" class="inline">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="deactivate">
+                <input type="hidden" name="account_id" value="{{ acc.id }}">
+                <button type="submit" class="text-rose-700 hover:underline">غیرفعال</button>
+              </form>
+              {% else %}
+              —
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" class="px-3 py-6 text-center text-slate-500">حسابی ثبت نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

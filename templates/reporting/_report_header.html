@@ -1,0 +1,20 @@
+{% load hesabb_tags %}
+{% if unofficial_banner %}
+<div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
+  ⚠️ {{ unofficial_banner }} — این گزارش فاقد ارزش اظهارنامه رسمی مالیاتی است.
+</div>
+{% endif %}
+{% if report and report.opening_not_posted %}
+<div class="mb-4 rounded-xl border border-orange-300 bg-orange-50 px-4 py-3 text-sm font-semibold text-orange-900">
+  ⚠️ سند افتتاحیه سال مالی گذشته (P-20) هنوز ثبت نشده است؛ مانده‌های انتقالی از سال قبل به‌صورت موقت محاسبه می‌شوند.
+</div>
+{% endif %}
+{% if report %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
+  <div><span class="font-semibold">سال مالی:</span> {{ report.fiscal_year.name }}</div>
+  <div><span class="font-semibold">بازه گزارش:</span> {{ report.date_from|fa_jalali }} تا {{ report.date_to|fa_jalali }}</div>
+  <div><span class="font-semibold">واحد نمایش:</span> {% if report.display_currency == "toman" %}تومان (ذخیره: ریال){% else %}ریال{% endif %}</div>
+  <div><span class="font-semibold">دامنه اسناد:</span> {{ report.status_scope }}</div>
+  <div><span class="font-semibold">زمان تهیه:</span> {{ report.generated_at|date:"Y/m/d H:i"|fa_digits }}</div>
+</div>
+{% endif %}

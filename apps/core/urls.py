@@ -1,0 +1,18 @@
+"""URL routes for core app."""
+
+from django.urls import path
+
+from apps.core import views
+
+app_name = "core"
+
+urlpatterns = [
+    path("", views.dashboard_view, name="dashboard"),
+    path("login/", views.login_view, name="login"),
+    path("logout/", views.logout_view, name="logout"),
+    path("sessions/revoke/", views.revoke_sessions_view, name="revoke_sessions"),
+    path("sessions/security/", views.session_security_view, name="session_security"),
+    path("businesses/", views.business_select_view, name="business_select"),
+    path("settings/", views.business_settings_view, name="settings"),
+    path("audit/", views.audit_list_view, name="audit_list"),
+]

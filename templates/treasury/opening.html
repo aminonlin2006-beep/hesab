@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}سند افتتاحیه شروع کار (P-18) — حساب{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  {% if posted_batch %}
+  <section class="rounded-2xl border border-teal-200 bg-white p-5 shadow-sm">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold text-slate-900">سند افتتاحیه قطعی‌شده (P-18)</h1>
+        <p class="text-xs text-slate-600">
+          تاریخ: {{ posted_batch.effective_date|fa_jalali }} | شماره سند: {{ posted_batch.journal_entry.number|fa_digits }} | حساب مقابل: {{ posted_batch.equity_account_code|fa_digits }}
+        </p>
+      </div>
+      <a href="{% url 'ledger:entry_detail' posted_batch.journal_entry_id %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
+        مشاهده سند حسابداری
+      </a>
+    </div>
+
+    {% if "reverse_document" in user_permissions %}
+    <form method="post" class="grid grid-cols-1 gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-4 sm:grid-cols-3">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="reverse">
+      <input type="hidden" name="batch_id" value="{{ posted_batch.id }}">
+      <div>
+        <label class="mb-1 block text-xs font-medium">تاریخ معکوس (شمسی)</label>
+        <input type="text" name="reverse_date_jalali" value="{{ posted_batch.effective_date|fa_jalali }}" dir="ltr" required
+               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-medium">دلیل معکوس‌کردن</label>
+        <input type="text" name="reason" required placeholder="دلیل اصلاح افتتاحیه..."
+               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
+      </div>
+      <div class="flex items-end">
+        <button type="submit" class="w-full rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700">
+          معکوس‌کردن افتتاحیه
+        </button>
+      </div>
+    </form>
+    {% endif %}
+  </section>
+  {% else %}
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+           x-data="{
+             rows: [
+               { kind: 'cash_bank', target: '', party_account: '1104', qty: '', direction: 'debit', amount: '', description: '' }
+             ],
+             addRow() {
+               this.rows.push({ kind: 'cash_bank', target: '', party_account: '1104', qty: '', direction: 'debit', amount: '', description: '' });
+             },
+             removeRow(i) { if (this.rows.length > 1) this.rows.splice(i, 1); }
+           }">
+    <h1 class="mb-1 text-lg font-bold text-slate-900">ویزارد سند افتتاحیه شروع کار (P-18)</h1>
+    <p class="mb-4 text-xs text-slate-500">اختلاف تراز به‌طور خودکار در حساب {{ business.default_opening_account_code|fa_digits }} ثبت می‌شود.</p>
+
+    {% if error_message %}
+    <div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{{ error_message }}</div>
+    {% endif %}
+
+    {% if preview %}
+    <div class="mb-4 rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm">
+      <div class="font-bold text-teal-900">پیش‌نمایش تراز افتتاحیه:</div>
+      <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div>جمع بدهکار: <strong>{{ preview.total_debit|fa_money:business.display_currency }}</strong></div>
+        <div>جمع بستانکار: <strong>{{ preview.total_credit|fa_money:business.display_currency }}</strong></div>
+        <div>
+          اختلاف به {{ preview.equity_account_code|fa_digits }}:
+          <strong>{{ preview.balancing_amount|fa_money:business.display_currency }}</strong>
+          ({% if preview.balancing_direction == 'credit' %}بستانکار{% elif preview.balancing_direction == 'debit' %}بدهکار{% else %}متوازن{% endif %})
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <label class="mb-1 block text-xs font-medium">تاریخ افتتاحیه (شمسی)</label>
+          <input type="text" name="effective_date_jalali" value="{{ effective_date_jalali }}" dir="ltr" required
+                 class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="mb-1 block text-xs font-medium">شرح سند</label>
+          <input type="text" name="description" value="سند افتتاحیه شروع کار" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-right text-xs">
+          <thead class="bg-slate-50 text-slate-600">
+            <tr>
+              <th class="px-2 py-2">نوع ردیف</th>
+              <th class="px-2 py-2">مرجع</th>
+              <th class="px-2 py-2">حساب طرف‌حساب</th>
+              <th class="px-2 py-2">تعداد (کالا)</th>
+              <th class="px-2 py-2">ماهیت</th>
+              <th class="px-2 py-2">مبلغ (ریال)</th>
+              <th class="px-2 py-2">شرح</th>
+              <th class="px-2 py-2">حذف</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <template x-for="(row, idx) in rows" :key="idx">
+              <tr>
+                <td class="px-2 py-2">
+                  <select name="line_kind" x-model="row.kind" class="rounded border bg-white px-2 py-1.5">
+                    <option value="cash_bank">صندوق / بانک</option>
+                    <option value="party">طرف‌حساب</option>
+                    <option value="inventory">موجودی کالا</option>
+                    <option value="other_account">سایر حساب‌ها</option>
+                  </select>
+                </td>
+                <td class="px-2 py-2">
+                  <select name="line_target" x-model="row.target" class="min-w-36 rounded border bg-white px-2 py-1.5">
+                    <option value="">انتخاب...</option>
+                    <template x-if="row.kind === 'cash_bank'">
+                      <optgroup label="صندوق و بانک">
+                        {% for fa in financial_accounts %}
+                        <option value="{{ fa.id }}">{{ fa.name }}</option>
+                        {% endfor %}
+                      </optgroup>
+                    </template>
+                    <template x-if="row.kind === 'party'">
+                      <optgroup label="طرف‌حساب‌ها">
+                        {% for p in parties %}
+                        <option value="{{ p.id }}">{{ p.name }}</option>
+                        {% endfor %}
+                      </optgroup>
+                    </template>
+                    <template x-if="row.kind === 'inventory'">
+                      <optgroup label="کالاها">
+                        {% for item in goods_items %}
+                        <option value="{{ item.id }}">{{ item.code }} - {{ item.name }}</option>
+                        {% endfor %}
+                      </optgroup>
+                    </template>
+                    <template x-if="row.kind === 'other_account'">
+                      <optgroup label="سایر حساب‌ها">
+                        {% for acc in other_accounts %}
+                        <option value="{{ acc.code }}">{{ acc.code }} - {{ acc.name }}</option>
+                        {% endfor %}
+                      </optgroup>
+                    </template>
+                  </select>
+                </td>
+                <td class="px-2 py-2">
+                  <select name="line_party_account" x-model="row.party_account" class="rounded border bg-white px-2 py-1.5">
+                    <option value="1104">1104 (دریافتنی)</option>
+                    <option value="2101">2101 (پرداختنی)</option>
+                  </select>
+                </td>
+                <td class="px-2 py-2">
+                  <input type="text" name="line_qty" x-model="row.qty" dir="ltr" placeholder="0" class="w-20 rounded border px-2 py-1.5">
+                </td>
+                <td class="px-2 py-2">
+                  <select name="line_direction" x-model="row.direction" class="rounded border bg-white px-2 py-1.5">
+                    <option value="debit">بدهکار</option>
+                    <option value="credit">بستانکار</option>
+                  </select>
+                </td>
+                <td class="px-2 py-2">
+                  <input type="text" name="line_amount" x-model="row.amount" dir="ltr" required placeholder="ریال" class="w-28 rounded border px-2 py-1.5">
+                </td>
+                <td class="px-2 py-2">
+                  <input type="text" name="line_description" x-model="row.description" class="w-28 rounded border px-2 py-1.5">
+                </td>
+                <td class="px-2 py-2">
+                  <button type="button" @click="removeRow(idx)" class="text-rose-600 hover:underline">حذف</button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <button type="button" @click="addRow()" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">+ افزودن ردیف</button>
+        <div class="flex gap-2">
+          <button type="submit" name="action" value="preview" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700">پیش‌نمایش تراز</button>
+          <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">قطعی‌سازی افتتاحیه</button>
+        </div>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if reconciliation %}
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <h2 class="mb-3 text-base font-bold text-slate-900">تطبیق حساب‌های کنترلی (بخش ۱۴.۳) — {{ reconciliation.fiscal_year.name }}</h2>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr>
+            <th class="px-3 py-2">کد</th>
+            <th class="px-3 py-2">حساب کنترلی</th>
+            <th class="px-3 py-2">مانده دفترکل</th>
+            <th class="px-3 py-2">مانده تفصیلی/زیرسیستم</th>
+            <th class="px-3 py-2">اختلاف</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for it in reconciliation.items %}
+          <tr>
+            <td class="px-3 py-2 font-mono text-xs">{{ it.code|fa_digits }}</td>
+            <td class="px-3 py-2">{{ it.name }}</td>
+            <td class="px-3 py-2 text-xs">{{ it.ledger_balance|fa_money:reconciliation.display_currency }}</td>
+            <td class="px-3 py-2 text-xs">{{ it.subledger_balance|fa_money:reconciliation.display_currency }}</td>
+            <td class="px-3 py-2 text-xs font-bold {% if it.is_reconciled %}text-emerald-700{% else %}text-rose-700{% endif %}">
+              {{ it.diff|fa_money:reconciliation.display_currency }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

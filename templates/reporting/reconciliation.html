@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}تطبیق حساب‌های کنترلی | حساب{% endblock %}
+{% block content %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+  <h1 class="text-xl font-bold text-slate-900">گزارش تطبیق حساب‌های کنترلی (بخش ۱۴.۳)</h1>
+  <div class="flex gap-2 text-xs">
+    <a href="?fiscal_year={{ fy.id }}&export=csv" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی CSV</a>
+    <a href="?fiscal_year={{ fy.id }}&export=xlsx" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی XLSX</a>
+  </div>
+</div>
+
+{% include "reporting/_report_header.html" %}
+
+{% if report %}
+<div class="mb-4 rounded-xl border px-4 py-3 text-sm font-semibold {% if report.all_reconciled %}border-emerald-300 bg-emerald-50 text-emerald-900{% else %}border-rose-300 bg-rose-50 text-rose-900{% endif %}">
+  {% if report.all_reconciled %}✅ همه حساب‌های کنترلی (۱۱۰۱، ۱۱۰۲، ۱۱۰۳، ۱۱۰۴، ۱۱۰۶، ۲۱۰۱) با زیرسیستم‌ها کاملاً منطبق هستند (اختلاف صفر).{% else %}⚠️ مغایرت بین دفتر کل و زیرسیستم مشاهده شد!{% endif %}
+</div>
+
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
+      <thead class="bg-slate-50">
+        <tr>
+          <th class="px-3 py-2 text-right">کد حساب</th>
+          <th class="px-3 py-2 text-right">عنوان حساب کنترلی</th>
+          <th class="px-3 py-2 text-right">مانده دفتر کل</th>
+          <th class="px-3 py-2 text-right">مانده تفصیلی/زیرسیستم</th>
+          <th class="px-3 py-2 text-right">اختلاف</th>
+          <th class="px-3 py-2 text-right">وضعیت</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for item in report.items %}
+        <tr>
+          <td class="px-3 py-2 font-mono">{{ item.code|fa_digits }}</td>
+          <td class="px-3 py-2 font-medium">{{ item.name }}</td>
+          <td class="px-3 py-2">{{ item.ledger_balance|fa_money:report.display_currency }}</td>
+          <td class="px-3 py-2">{{ item.subledger_balance|fa_money:report.display_currency }}</td>
+          <td class="px-3 py-2 font-bold">{{ item.diff|fa_money:report.display_currency }}</td>
+          <td class="px-3 py-2">
+            {% if item.is_reconciled %}
+            <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">تراز</span>
+            {% else %}
+            <span class="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800">مغایرت</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="space-y-4">
+  {% for item in report.items %}
+  <details class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <summary class="cursor-pointer font-semibold text-slate-900">اسناد مؤثر اخیر بر حساب {{ item.code|fa_digits }} — {{ item.name }} ({{ item.contributing_entries|length|fa_digits }} ردیف)</summary>
+    <div class="mt-3 overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-xs">
+        <thead class="bg-slate-50">
+          <tr>
+            <th class="px-2 py-1.5 text-right">شماره سند</th>
+            <th class="px-2 py-1.5 text-right">تاریخ</th>
+            <th class="px-2 py-1.5 text-right">قاعده</th>
+            <th class="px-2 py-1.5 text-right">شرح</th>
+            <th class="px-2 py-1.5 text-right">بدهکار</th>
+            <th class="px-2 py-1.5 text-right">بستانکار</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for ce in item.contributing_entries %}
+          <tr>
+            <td class="px-2 py-1.5">{{ ce.entry_number|fa_digits }}</td>
+            <td class="px-2 py-1.5">{{ ce.effective_date|fa_jalali }}</td>
+            <td class="px-2 py-1.5">{{ ce.rule_code|default:"—" }}</td>
+            <td class="px-2 py-1.5">{{ ce.description }}</td>
+            <td class="px-2 py-1.5">{{ ce.debit|fa_money:report.display_currency }}</td>
+            <td class="px-2 py-1.5">{{ ce.credit|fa_money:report.display_currency }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="px-2 py-2 text-center text-slate-500">سندی ثبت نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{
+  "name": "حساب — سامانه حسابداری عمومی",
+  "short_name": "حساب",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e"
+}

@@ -1,0 +1,1720 @@
+"""Commerce services: Parties, Invoices (P-01, P-02, P-05, P-06), Returns (P-04, P-07), Preflight, Reversal."""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import json
+from dataclasses import dataclass
+from fractions import Fraction
+from typing import Any, Callable, Iterable, Sequence
+
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from apps.commerce.models import Invoice, InvoiceLine, Party
+from apps.core.models import AuditEvent, Business, DocumentCounter, User
+from apps.core.permissions import (
+    PERM_ADD_ACCOUNT,
+    PERM_APPLY_DISCOUNT,
+    PERM_MANAGE_SETTINGS,
+    PERM_POST_DOCUMENT,
+    PERM_REVERSE_DOCUMENT,
+)
+from apps.core.services import (
+    has_business_permission,
+    record_audit_event,
+    require_business_permission,
+)
+from apps.core.types import multiply_qty_price_rial, normalize_digits, round_half_up_abs
+from apps.inventory.models import Item, StockBalance, StockMovement, UnitConversion, Warehouse
+from apps.inventory.services import (
+    check_backdated_stock_floor,
+    ensure_default_warehouse,
+    lock_stock_balances_for_items,
+    preview_outbound_cost,
+    record_inbound_stock,
+    record_outbound_stock,
+)
+from apps.ledger.models import Account, FiscalYear, JournalEntry
+from apps.ledger.services import (
+    JournalLineInput,
+    post_journal_entry,
+    reverse_journal_entry,
+)
+
+WALKIN_PARTY_NAME = "مشتری متفرقه"
+
+_PRE_REVERSE_VALIDATORS: list[Callable[[Invoice], None]] = []
+
+
+def register_pre_reverse_validator(fn: Callable[[Invoice], None]) -> None:
+    """Register a validation hook invoked before reversing an Invoice (avoids circular imports)."""
+    if fn not in _PRE_REVERSE_VALIDATORS:
+        _PRE_REVERSE_VALIDATORS.append(fn)
+
+
+@dataclass(frozen=True)
+class InvoiceLineInput:
+    """Input line for sales/purchase invoice or return."""
+
+    item: Item | int | str | None = None
+    expense_account: Account | str | int | None = None
+    qty_milli: int = 0
+    unit_price_rial: int = 0
+    line_discount_rial: int = 0
+    unit_name: str = ""
+    reference_line: InvoiceLine | int | None = None
+    description: str = ""
+
+
+def allocate_proportional(total_amount: int, weights: Sequence[int]) -> list[int]:
+    """Largest Remainder (Hamilton) proportional allocation with tie-break by smallest index."""
+    if isinstance(total_amount, (float, bool)) or not isinstance(total_amount, int):
+        raise TypeError("total_amount must be integer Rials")
+    if total_amount < 0:
+        raise ValidationError("مبلغ سرشکن نمی‌تواند منفی باشد.")
+    n = len(weights)
+    if n == 0:
+        if total_amount != 0:
+            raise ValidationError("ردیفی برای سرشکن مبلغ وجود ندارد.")
+        return []
+    if total_amount == 0:
+        return [0] * n
+
+    total_weight = sum(weights)
+    if total_weight <= 0:
+        raise ValidationError("مجموع وزن‌ها برای سرشکن باید مثبت باشد.")
+
+    allocations: list[int] = []
+    remainders: list[tuple[Fraction, int]] = []
+    for idx, w in enumerate(weights):
+        if w < 0:
+            raise ValidationError("وزن سرشکن نمی‌تواند منفی باشد.")
+        exact = Fraction(total_amount * w, total_weight)
+        floor_val = exact.numerator // exact.denominator
+        allocations.append(floor_val)
+        remainders.append((exact - floor_val, idx))
+
+    leftover = total_amount - sum(allocations)
+    remainders.sort(key=lambda pair: (-pair[0], pair[1]))
+    for i in range(leftover):
+        _, target_idx = remainders[i]
+        allocations[target_idx] += 1
+
+    return allocations
+
+
+def cumulative_slice(
+    orig_total: int, orig_qty: int, prev_cum_qty: int, new_cum_qty: int
+) -> int:
+    """Cumulative proportional rounding without 1-Rial drift (Section 10 & T-06)."""
+    if orig_qty <= 0:
+        return 0
+    prev_cum = (
+        round_half_up_abs(Fraction(orig_total * prev_cum_qty, orig_qty))
+        if prev_cum_qty > 0
+        else 0
+    )
+    if new_cum_qty >= orig_qty:
+        new_cum = orig_total
+    else:
+        new_cum = round_half_up_abs(Fraction(orig_total * new_cum_qty, orig_qty))
+    return new_cum - prev_cum
+
+
+def ensure_walkin_party(business: Business) -> Party:
+    """Idempotently ensure the system walk-in customer 'مشتری متفرقه' exists."""
+    party = Party.objects.filter(business=business, is_system=True).first()
+    if party is not None:
+        return party
+    return Party.objects.create(
+        business=business,
+        name=WALKIN_PARTY_NAME,
+        is_customer=True,
+        is_vendor=False,
+        is_system=True,
+        is_active=True,
+    )
+
+
+def create_party(
+    *,
+    business: Business,
+    name: str,
+    actor: User,
+    is_customer: bool = True,
+    is_vendor: bool = False,
+    phone: str = "",
+    addresses: list[str] | None = None,
+    payment_terms: str = "",
+    group_name: str = "",
+    ip_address: str | None = None,
+) -> Party:
+    """Create a Party (customer/vendor/both)."""
+    require_business_permission(
+        actor,
+        business,
+        PERM_ADD_ACCOUNT,
+        resource_type="Party",
+        ip_address=ip_address,
+        action_label="create_party",
+    )
+
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise ValidationError("نام طرف‌حساب الزامی است.")
+    if not is_customer and not is_vendor:
+        raise ValidationError("طرف‌حساب باید مشتری، فروشنده یا هر دو باشد.")
+
+    with transaction.atomic():
+        party = Party.objects.create(
+            business=business,
+            name=clean_name,
+            is_customer=is_customer,
+            is_vendor=is_vendor,
+            is_system=False,
+            phone=normalize_digits(phone or ""),
+            addresses=list(addresses or []),
+            payment_terms=(payment_terms or "").strip(),
+            group_name=(group_name or "").strip(),
+            is_active=True,
+        )
+        record_audit_event(
+            event_type="party_created",
+            status=AuditEvent.STATUS_SUCCESS,
+            business=business,
+            actor=actor,
+            resource_type="Party",
+            resource_id=str(party.pk),
+            details={"name": party.name, "is_customer": is_customer, "is_vendor": is_vendor},
+            ip_address=ip_address,
+        )
+    return party
+
+
+def update_party(
+    *,
+    party: Party,
+    actor: User,
+    name: str,
+    is_customer: bool,
+    is_vendor: bool,
+    phone: str = "",
+    addresses: list[str] | None = None,
+    payment_terms: str = "",
+    group_name: str = "",
+    is_active: bool = True,
+    ip_address: str | None = None,
+) -> Party:
+    """Update a non-system Party."""
+    require_business_permission(
+        actor,
+        party.business,
+        PERM_ADD_ACCOUNT,
+        resource_type="Party",
+        resource_id=str(party.pk),
+        ip_address=ip_address,
+        action_label="update_party",
+    )
+    if party.is_system:
+        raise ValidationError("ویرایش طرف‌حساب سیستمی مجاز نیست.")
+
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise ValidationError("نام طرف‌حساب الزامی است.")
+
+    party.name = clean_name
+    party.is_customer = is_customer
+    party.is_vendor = is_vendor
+    party.phone = normalize_digits(phone or "")
+    if addresses is not None:
+        party.addresses = list(addresses)
+    party.payment_terms = (payment_terms or "").strip()
+    party.group_name = (group_name or "").strip()
+    party.is_active = is_active
+    party.save()
+
+    record_audit_event(
+        event_type="party_updated",
+        status=AuditEvent.STATUS_SUCCESS,
+        business=party.business,
+        actor=actor,
+        resource_type="Party",
+        resource_id=str(party.pk),
+        details={"name": party.name},
+        ip_address=ip_address,
+    )
+    return party
+
+
+def _resolve_party(business: Business, ref: Party | int) -> Party | None:
+    if isinstance(ref, Party):
+        return ref if ref.business_id == business.id else None
+    if isinstance(ref, int) and not isinstance(ref, bool):
+        return Party.objects.filter(business=business, pk=ref).first()
+    return None
+
+
+def _resolve_item(business: Business, ref: Item | int | str | None) -> Item | None:
+    if ref is None:
+        return None
+    if isinstance(ref, Item):
+        return ref if ref.business_id == business.id else None
+    if isinstance(ref, int) and not isinstance(ref, bool):
+        return Item.objects.filter(business=business, pk=ref).first()
+    if isinstance(ref, str):
+        code = normalize_digits(ref)
+        if code:
+            return Item.objects.filter(business=business, code=code).first()
+    return None
+
+
+def _resolve_expense_account(
+    business: Business, ref: Account | str | int | None
+) -> Account | None:
+    if ref is None:
+        return None
+    if isinstance(ref, Account):
+        return ref if ref.business_id == business.id else None
+    if isinstance(ref, int) and not isinstance(ref, bool):
+        return Account.objects.filter(business=business, pk=ref).first()
+    if isinstance(ref, str):
+        code = normalize_digits(ref)
+        if code:
+            return Account.objects.filter(business=business, code=code).first()
+    return None
+
+
+def _coerce_line(item: InvoiceLineInput | dict) -> InvoiceLineInput:
+    if isinstance(item, InvoiceLineInput):
+        return item
+    if isinstance(item, dict):
+        return InvoiceLineInput(**item)
+    raise TypeError(f"Unsupported invoice line type: {type(item).__name__}")
+
+
+def _compute_invoice_plan(
+    *,
+    business: Business,
+    invoice_type: str,
+    effective_date: datetime.date,
+    party: Party,
+    lines: Sequence[InvoiceLineInput],
+    invoice_discount_rial: int = 0,
+    direct_cost_rial: int = 0,
+    refunded_direct_cost_rial: int = 0,
+    reference_invoice: Invoice | None = None,
+) -> dict[str, Any]:
+    """Validate and compute server-side amounts/allocations without mutating DB."""
+    if invoice_type not in (
+        Invoice.TYPE_SALES,
+        Invoice.TYPE_PURCHASE,
+        Invoice.TYPE_SALES_RETURN,
+        Invoice.TYPE_PURCHASE_RETURN,
+    ):
+        raise ValidationError("نوع فاکتور نامعتبر است.")
+
+    if not party.is_active:
+        raise ValidationError("طرف‌حساب غیرفعال است.")
+    if invoice_type in (Invoice.TYPE_SALES, Invoice.TYPE_SALES_RETURN) and not party.is_customer:
+        raise ValidationError("طرف‌حساب انتخاب‌شده نقش مشتری ندارد.")
+    if invoice_type in (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN) and not party.is_vendor:
+        raise ValidationError("طرف‌حساب انتخاب‌شده نقش فروشنده ندارد.")
+
+    for val_name, val in (
+        ("invoice_discount_rial", invoice_discount_rial),
+        ("direct_cost_rial", direct_cost_rial),
+        ("refunded_direct_cost_rial", refunded_direct_cost_rial),
+    ):
+        if isinstance(val, (float, bool)) or not isinstance(val, int):
+            raise TypeError(f"{val_name} must be integer Rials")
+        if val < 0:
+            raise ValidationError(f"{val_name} نمی‌تواند منفی باشد.")
+
+    if not lines:
+        raise ValidationError("فاکتور باید دست‌کم یک ردیف داشته باشد.")
+
+    if invoice_type in (Invoice.TYPE_SALES_RETURN, Invoice.TYPE_PURCHASE_RETURN):
+        if reference_invoice is None or reference_invoice.business_id != business.id:
+            raise ValidationError("فاکتور مرجع برای برگشت یافت نشد.")
+        if reference_invoice.status != Invoice.STATUS_POSTED:
+            raise ValidationError("فاکتور مرجع باید در وضعیت قطعی باشد.")
+        expected_ref_type = (
+            Invoice.TYPE_SALES
+            if invoice_type == Invoice.TYPE_SALES_RETURN
+            else Invoice.TYPE_PURCHASE
+        )
+        if reference_invoice.invoice_type != expected_ref_type:
+            raise ValidationError("نوع فاکتور مرجع با نوع برگشت همخوان نیست.")
+        if reference_invoice.party_id != party.id:
+            raise ValidationError("طرف‌حساب فاکتور برگشت باید همان طرف‌حساب فاکتور مرجع باشد.")
+        if effective_date < reference_invoice.effective_date:
+            raise ValidationError("تاریخ فاکتور برگشت نمی‌تواند پیش از تاریخ فاکتور مرجع باشد.")
+
+        return _compute_return_plan(
+            business=business,
+            invoice_type=invoice_type,
+            reference_invoice=reference_invoice,
+            lines=lines,
+            refunded_direct_cost_rial=refunded_direct_cost_rial,
+        )
+
+    if refunded_direct_cost_rial != 0:
+        raise ValidationError("کرایه مسترد فقط برای برگشت خرید کاربرد دارد.")
+    if invoice_type == Invoice.TYPE_SALES and direct_cost_rial != 0:
+        raise ValidationError("هزینه مستقیم فروشنده فقط روی فاکتور خرید مجاز است.")
+
+    computed_lines: list[dict[str, Any]] = []
+    has_goods = False
+
+    for idx, line in enumerate(lines, start=1):
+        for name, val in (
+            ("qty_milli", line.qty_milli),
+            ("unit_price_rial", line.unit_price_rial),
+            ("line_discount_rial", line.line_discount_rial),
+        ):
+            if isinstance(val, (float, bool)) or not isinstance(val, int):
+                raise TypeError(f"{name} must be integer")
+
+        if line.qty_milli <= 0:
+            raise ValidationError(f"ردیف {idx}: تعداد باید مثبت باشد.")
+        if line.unit_price_rial < 0 or line.line_discount_rial < 0:
+            raise ValidationError(f"ردیف {idx}: قیمت و تخفیف نمی‌توانند منفی باشند.")
+
+        item_obj = _resolve_item(business, line.item)
+        exp_acc = _resolve_expense_account(business, line.expense_account)
+
+        if invoice_type == Invoice.TYPE_SALES:
+            if item_obj is None or not item_obj.is_active:
+                raise ValidationError(f"ردیف {idx}: کالا/خدمت فعال یافت نشد.")
+            if exp_acc is not None:
+                raise ValidationError(f"ردیف {idx}: حساب هزینه در فاکتور فروش کاربرد ندارد.")
+        else:
+            # Purchase: either Item (goods or service with expense account) or direct 61xx expense
+            if item_obj is not None:
+                if not item_obj.is_active:
+                    raise ValidationError(f"ردیف {idx}: کالا/خدمت غیرفعال است.")
+                if item_obj.item_type == Item.TYPE_SERVICE:
+                    if exp_acc is None:
+                        exp_acc = Account.objects.filter(
+                            business=business, code="6108", is_active=True, is_postable=True
+                        ).first()
+                    if exp_acc is None or not exp_acc.code.startswith("61") or not exp_acc.is_postable or not exp_acc.is_active:
+                        raise ValidationError(f"ردیف {idx}: حساب هزینه خرید خدمت باید از گروه ۶۱ فعال باشد.")
+                else:
+                    if exp_acc is not None:
+                        raise ValidationError(f"ردیف {idx}: ردیف کالایی نباید حساب هزینه داشته باشد.")
+            else:
+                if exp_acc is None or not exp_acc.code.startswith("61") or not exp_acc.is_postable or not exp_acc.is_active:
+                    raise ValidationError(f"ردیف {idx}: انتخاب کالا یا حساب هزینه فعال گروه ۶۱ الزامی است.")
+
+        factor_milli = 1000
+        unit_name = item_obj.base_unit if item_obj else "واحد"
+        if item_obj is not None and line.unit_name and line.unit_name != item_obj.base_unit:
+            uc = UnitConversion.objects.filter(
+                item=item_obj, unit_name=line.unit_name
+            ).first()
+            if uc is None:
+                raise ValidationError(f"ردیف {idx}: واحد «{line.unit_name}» برای این کالا تعریف نشده است.")
+            factor_milli = uc.factor_milli
+            unit_name = uc.unit_name
+            base_qty_milli = (line.qty_milli * factor_milli) // 1000
+        else:
+            base_qty_milli = line.qty_milli
+
+        if item_obj is not None and item_obj.is_integer_only and base_qty_milli % 1000 != 0:
+            raise ValidationError(f"ردیف {idx}: کالای «{item_obj.name}» فقط تعداد صحیح می‌پذیرد.")
+
+        gross = multiply_qty_price_rial(base_qty_milli, line.unit_price_rial)
+        if item_obj is not None and item_obj.item_type == Item.TYPE_GOODS:
+            has_goods = True
+            if gross == 0:
+                raise ValidationError(
+                    f"ردیف {idx}: مبلغ ردیف کالایی غیررایگان پس از گردکردن نمی‌تواند صفر باشد."
+                )
+
+        if line.line_discount_rial > gross:
+            raise ValidationError(f"ردیف {idx}: تخفیف ردیف نمی‌تواند از مبلغ ناخالص بیشتر باشد.")
+
+        net_after_line_disc = gross - line.line_discount_rial
+        snap = {}
+        if item_obj is not None:
+            snap = {
+                "id": item_obj.id,
+                "code": item_obj.code,
+                "name": item_obj.name,
+                "item_type": item_obj.item_type,
+                "base_unit": item_obj.base_unit,
+                "unit_name": unit_name,
+                "factor_milli": factor_milli,
+                "revenue_account_code": item_obj.revenue_account.code,
+            }
+
+        computed_lines.append(
+            {
+                "line_no": idx,
+                "item": item_obj,
+                "item_snapshot": snap,
+                "expense_account": exp_acc,
+                "qty_milli": base_qty_milli,
+                "unit_price_rial": line.unit_price_rial,
+                "gross_amount_rial": gross,
+                "line_discount_rial": line.line_discount_rial,
+                "net_after_line_discount": net_after_line_disc,
+                "description": line.description.strip(),
+            }
+        )
+
+    total_after_line_disc = sum(cl["net_after_line_discount"] for cl in computed_lines)
+    if invoice_discount_rial > total_after_line_disc:
+        raise ValidationError("تخفیف کلی فاکتور نمی‌تواند از جمع خالص ردیف‌ها بیشتر باشد.")
+
+    if invoice_type == Invoice.TYPE_PURCHASE and direct_cost_rial > 0 and not has_goods:
+        raise ValidationError(
+            "درج هزینه مستقیم فروشنده (D-02) فقط زمانی مجاز است که فاکتور خرید دست‌کم یک ردیف کالایی داشته باشد."
+        )
+
+    # Allocate invoice_discount_rial across all lines
+    inv_disc_shares = allocate_proportional(
+        invoice_discount_rial,
+        [cl["net_after_line_discount"] for cl in computed_lines],
+    )
+    for cl, share in zip(computed_lines, inv_disc_shares):
+        cl["allocated_invoice_discount_rial"] = share
+        cl["net_amount_rial"] = cl["net_after_line_discount"] - share
+        cl["allocated_direct_cost_rial"] = 0
+
+    # Allocate direct_cost_rial across goods lines only (D-02)
+    if invoice_type == Invoice.TYPE_PURCHASE and direct_cost_rial > 0:
+        goods_indices = [
+            i
+            for i, cl in enumerate(computed_lines)
+            if cl["item"] is not None and cl["item"].item_type == Item.TYPE_GOODS
+        ]
+        goods_weights = [computed_lines[i]["net_amount_rial"] for i in goods_indices]
+        dc_shares = allocate_proportional(direct_cost_rial, goods_weights)
+        for i, dc in zip(goods_indices, dc_shares):
+            computed_lines[i]["allocated_direct_cost_rial"] = dc
+
+    gross_total = sum(cl["gross_amount_rial"] for cl in computed_lines)
+    net_total = sum(cl["net_amount_rial"] for cl in computed_lines) + (
+        direct_cost_rial if invoice_type == Invoice.TYPE_PURCHASE else 0
+    )
+
+    return {
+        "computed_lines": computed_lines,
+        "gross_total_rial": gross_total,
+        "net_total_rial": net_total,
+    }
+
+
+def _compute_return_plan(
+    *,
+    business: Business,
+    invoice_type: str,
+    reference_invoice: Invoice,
+    lines: Sequence[InvoiceLineInput],
+    refunded_direct_cost_rial: int = 0,
+) -> dict[str, Any]:
+    """Validate and compute cumulative-rounded return lines (P-04 / P-07)."""
+    ref_lines = {
+        rl.id: rl
+        for rl in reference_invoice.lines.select_related("item", "expense_account")
+    }
+    computed_lines: list[dict[str, Any]] = []
+    seen_ref_ids: set[int] = set()
+    total_direct_cost_share = 0
+
+    for idx, line in enumerate(lines, start=1):
+        if isinstance(line.qty_milli, (float, bool)) or not isinstance(line.qty_milli, int):
+            raise TypeError("qty_milli must be integer")
+        if line.qty_milli <= 0:
+            raise ValidationError(f"ردیف {idx}: تعداد برگشت باید مثبت باشد.")
+
+        ref_id = (
+            line.reference_line.id
+            if isinstance(line.reference_line, InvoiceLine)
+            else line.reference_line
+        )
+        if not ref_id or ref_id not in ref_lines:
+            raise ValidationError(f"ردیف {idx}: ردیف مرجع در فاکتور اصلی یافت نشد.")
+        if ref_id in seen_ref_ids:
+            raise ValidationError(f"ردیف {idx}: ردیف مرجع تکراری است.")
+        seen_ref_ids.add(ref_id)
+
+        orig_line = ref_lines[ref_id]
+        if orig_line.item and orig_line.item.is_integer_only and line.qty_milli % 1000 != 0:
+            raise ValidationError(f"ردیف {idx}: کالای «{orig_line.item.name}» فقط تعداد صحیح می‌پذیرد.")
+
+        prev_returned_qty = int(
+            InvoiceLine.objects.filter(
+                reference_line=orig_line,
+                invoice__status=Invoice.STATUS_POSTED,
+            ).aggregate(s=Sum("qty_milli"))["s"]
+            or 0
+        )
+        remaining_qty = orig_line.qty_milli - prev_returned_qty
+        if line.qty_milli > remaining_qty:
+            raise ValidationError(
+                f"ردیف {idx}: تعداد برگشتی ({line.qty_milli}) از مانده قابل برگشت ({remaining_qty}) بیشتر است."
+            )
+
+        new_cum_qty = prev_returned_qty + line.qty_milli
+        ret_net = cumulative_slice(
+            orig_line.net_amount_rial, orig_line.qty_milli, prev_returned_qty, new_cum_qty
+        )
+
+        if invoice_type == Invoice.TYPE_SALES_RETURN:
+            if orig_line.item and orig_line.item.item_type == Item.TYPE_GOODS:
+                ret_cost = cumulative_slice(
+                    orig_line.final_total_cost_rial,
+                    orig_line.qty_milli,
+                    prev_returned_qty,
+                    new_cum_qty,
+                )
+            else:
+                ret_cost = 0
+            ret_dc_share = 0
+        else:
+            # Purchase return: cumulative slice on capitalized cost & direct cost share
+            ret_dc_share = cumulative_slice(
+                orig_line.allocated_direct_cost_rial,
+                orig_line.qty_milli,
+                prev_returned_qty,
+                new_cum_qty,
+            )
+            ret_cost = ret_net + ret_dc_share
+            total_direct_cost_share += ret_dc_share
+
+        computed_lines.append(
+            {
+                "line_no": idx,
+                "reference_line": orig_line,
+                "item": orig_line.item,
+                "item_snapshot": dict(orig_line.item_snapshot),
+                "expense_account": orig_line.expense_account,
+                "qty_milli": line.qty_milli,
+                "unit_price_rial": orig_line.unit_price_rial,
+                "gross_amount_rial": ret_net,
+                "line_discount_rial": 0,
+                "allocated_invoice_discount_rial": 0,
+                "allocated_direct_cost_rial": ret_dc_share,
+                "net_amount_rial": ret_net,
+                "returned_cost_rial": ret_cost,
+                "description": line.description.strip() or orig_line.description,
+            }
+        )
+
+    if invoice_type == Invoice.TYPE_PURCHASE_RETURN:
+        if refunded_direct_cost_rial > total_direct_cost_share:
+            raise ValidationError(
+                "مبلغ کرایه مسترد نمی‌تواند از سهم کرایه ردیف‌های برگشتی بیشتر باشد."
+            )
+        net_total = sum(cl["net_amount_rial"] for cl in computed_lines) + refunded_direct_cost_rial
+    else:
+        if refunded_direct_cost_rial != 0:
+            raise ValidationError("کرایه مسترد در برگشت فروش کاربرد ندارد.")
+        net_total = sum(cl["net_amount_rial"] for cl in computed_lines)
+
+    return {
+        "computed_lines": computed_lines,
+        "gross_total_rial": sum(cl["net_amount_rial"] for cl in computed_lines),
+        "net_total_rial": net_total,
+        "total_direct_cost_share": total_direct_cost_share,
+    }
+
+
+def _compute_invoice_payload_hash(
+    *,
+    business_id: int,
+    invoice_type: str,
+    effective_date: datetime.date,
+    party_id: int,
+    reference_invoice_id: int | None,
+    invoice_discount_rial: int,
+    direct_cost_rial: int,
+    refunded_direct_cost_rial: int,
+    description: str,
+    computed_lines: Sequence[dict[str, Any]],
+) -> str:
+    payload = {
+        "business_id": business_id,
+        "invoice_type": invoice_type,
+        "effective_date": effective_date.isoformat(),
+        "party_id": party_id,
+        "reference_invoice_id": reference_invoice_id,
+        "invoice_discount_rial": invoice_discount_rial,
+        "direct_cost_rial": direct_cost_rial,
+        "refunded_direct_cost_rial": refunded_direct_cost_rial,
+        "description": description.strip(),
+        "lines": [
+            {
+                "item_id": cl["item"].id if cl["item"] else None,
+                "expense_account_id": cl["expense_account"].id if cl["expense_account"] else None,
+                "reference_line_id": cl["reference_line"].id if cl.get("reference_line") else None,
+                "qty_milli": cl["qty_milli"],
+                "unit_price_rial": cl["unit_price_rial"],
+                "line_discount_rial": cl["line_discount_rial"],
+                "net_amount_rial": cl["net_amount_rial"],
+            }
+            for cl in computed_lines
+        ],
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+
+
+def create_draft_invoice(
+    *,
+    business: Business,
+    invoice_type: str,
+    effective_date: datetime.date,
+    party: Party | int,
+    lines: Iterable[InvoiceLineInput | dict],
+    actor: User,
+    warehouse: Warehouse | None = None,
+    reference_invoice: Invoice | None = None,
+    invoice_discount_rial: int = 0,
+    direct_cost_rial: int = 0,
+    refunded_direct_cost_rial: int = 0,
+    description: str = "",
+    ip_address: str | None = None,
+) -> Invoice:
+    """Create a draft Invoice (no number, no stock mutation, no idempotency consumption)."""
+    require_business_permission(
+        actor,
+        business,
+        PERM_POST_DOCUMENT,
+        resource_type="Invoice",
+        ip_address=ip_address,
+        action_label="create_draft_invoice",
+    )
+
+    party_obj = _resolve_party(business, party)
+    if party_obj is None:
+        raise ValidationError("طرف‌حساب یافت نشد.")
+
+    wh = warehouse or ensure_default_warehouse(business)
+    fy = FiscalYear.objects.filter(
+        business=business, start_date__lte=effective_date, end_date__gte=effective_date
+    ).first()
+    if fy is None:
+        raise ValidationError("سال مالی متناظر با تاریخ فاکتور یافت نشد.")
+
+    coerced = [_coerce_line(l) for l in lines]
+    plan = _compute_invoice_plan(
+        business=business,
+        invoice_type=invoice_type,
+        effective_date=effective_date,
+        party=party_obj,
+        lines=coerced,
+        invoice_discount_rial=invoice_discount_rial,
+        direct_cost_rial=direct_cost_rial,
+        refunded_direct_cost_rial=refunded_direct_cost_rial,
+        reference_invoice=reference_invoice,
+    )
+
+    with transaction.atomic():
+        inv = Invoice.objects.create(
+            business=business,
+            fiscal_year=fy,
+            warehouse=wh,
+            invoice_type=invoice_type,
+            status=Invoice.STATUS_DRAFT,
+            number=None,
+            effective_date=effective_date,
+            party=party_obj,
+            party_snapshot={
+                "id": party_obj.id,
+                "name": party_obj.name,
+                "phone": party_obj.phone,
+            },
+            reference_invoice=reference_invoice,
+            invoice_discount_rial=invoice_discount_rial,
+            direct_cost_rial=direct_cost_rial,
+            refunded_direct_cost_rial=refunded_direct_cost_rial,
+            gross_total_rial=plan["gross_total_rial"],
+            net_total_rial=plan["net_total_rial"],
+            description=(description or "").strip(),
+            created_by=actor,
+        )
+        InvoiceLine.objects.bulk_create(
+            [
+                InvoiceLine(
+                    invoice=inv,
+                    line_no=cl["line_no"],
+                    item=cl["item"],
+                    item_snapshot=cl["item_snapshot"],
+                    expense_account=cl["expense_account"],
+                    qty_milli=cl["qty_milli"],
+                    unit_price_rial=cl["unit_price_rial"],
+                    gross_amount_rial=cl["gross_amount_rial"],
+                    line_discount_rial=cl["line_discount_rial"],
+                    allocated_invoice_discount_rial=cl["allocated_invoice_discount_rial"],
+                    allocated_direct_cost_rial=cl["allocated_direct_cost_rial"],
+                    net_amount_rial=cl["net_amount_rial"],
+                    reference_line=cl.get("reference_line"),
+                    description=cl["description"],
+                )
+                for cl in plan["computed_lines"]
+            ]
+        )
+    return inv
+
+
+def preflight_invoice(
+    *,
+    business: Business,
+    invoice: Invoice | None = None,
+    invoice_type: str | None = None,
+    effective_date: datetime.date | None = None,
+    party: Party | int | None = None,
+    lines: Iterable[InvoiceLineInput | dict] | None = None,
+    invoice_discount_rial: int = 0,
+    direct_cost_rial: int = 0,
+    refunded_direct_cost_rial: int = 0,
+    reference_invoice: Invoice | None = None,
+) -> dict[str, Any]:
+    """Read-only preflight check (NEVER consumes idempotency_key or mutates state)."""
+    if invoice is not None:
+        invoice_type = invoice.invoice_type
+        effective_date = invoice.effective_date
+        party = invoice.party
+        invoice_discount_rial = invoice.invoice_discount_rial
+        direct_cost_rial = invoice.direct_cost_rial
+        refunded_direct_cost_rial = invoice.refunded_direct_cost_rial
+        reference_invoice = invoice.reference_invoice
+        wh = invoice.warehouse or ensure_default_warehouse(business)
+        line_inputs = [
+            InvoiceLineInput(
+                item=ln.item,
+                expense_account=ln.expense_account,
+                qty_milli=ln.qty_milli,
+                unit_price_rial=ln.unit_price_rial,
+                line_discount_rial=ln.line_discount_rial,
+                reference_line=ln.reference_line,
+                description=ln.description,
+            )
+            for ln in invoice.lines.select_related("item", "expense_account", "reference_line").order_by("line_no", "id")
+        ]
+    else:
+        wh = ensure_default_warehouse(business)
+        party = _resolve_party(business, party) if party is not None else None
+        line_inputs = [_coerce_line(l) for l in (lines or [])]
+
+    warnings: list[str] = []
+    blocking_errors: list[str] = []
+
+    if party is None or effective_date is None or not invoice_type:
+        return {
+            "can_post": False,
+            "requires_confirm": False,
+            "warnings": [],
+            "blocking_errors": ["اطلاعات فاکتور ناقص است."],
+            "summary": {},
+        }
+
+    if business.lock_date is not None and effective_date <= business.lock_date:
+        blocking_errors.append("تاریخ فاکتور در بازه قفل‌شده قرار دارد.")
+
+    fy = FiscalYear.objects.filter(
+        business=business, start_date__lte=effective_date, end_date__gte=effective_date
+    ).first()
+    if fy is None or fy.status != FiscalYear.STATUS_OPEN:
+        blocking_errors.append("سال مالی باز متناظر با تاریخ فاکتور یافت نشد.")
+
+    try:
+        plan = _compute_invoice_plan(
+            business=business,
+            invoice_type=invoice_type,
+            effective_date=effective_date,
+            party=party,
+            lines=line_inputs,
+            invoice_discount_rial=invoice_discount_rial,
+            direct_cost_rial=direct_cost_rial,
+            refunded_direct_cost_rial=refunded_direct_cost_rial,
+            reference_invoice=reference_invoice,
+        )
+    except ValidationError as exc:
+        blocking_errors.append(exc.message if hasattr(exc, "message") else str(exc))
+        return {
+            "can_post": False,
+            "requires_confirm": False,
+            "warnings": warnings,
+            "blocking_errors": blocking_errors,
+            "summary": {},
+        }
+
+    # Check stock floor & negative stock availability per goods item (aggregate qty if repeated)
+    goods_qty_by_item: dict[int, tuple[Item, int]] = {}
+    for cl in plan["computed_lines"]:
+        it = cl["item"]
+        if it is not None and it.item_type == Item.TYPE_GOODS:
+            prev_qty = goods_qty_by_item[it.id][1] if it.id in goods_qty_by_item else 0
+            goods_qty_by_item[it.id] = (it, prev_qty + cl["qty_milli"])
+
+    for item_id, (it, req_qty) in goods_qty_by_item.items():
+        try:
+            check_backdated_stock_floor(
+                business=business, item=it, effective_date=effective_date
+            )
+        except ValidationError as exc:
+            blocking_errors.append(exc.message if hasattr(exc, "message") else str(exc))
+
+        if invoice_type in (Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE_RETURN):
+            bal = StockBalance.objects.filter(
+                business=business, item=it, warehouse=wh
+            ).first()
+            if bal is not None:
+                if invoice_type == Invoice.TYPE_PURCHASE_RETURN:
+                    if bal.qty_milli < req_qty:
+                        blocking_errors.append(
+                            f"موجودی کالای «{it.name}» برای برگشت خرید کافی نیست."
+                        )
+                else:
+                    _, has_neg, msg = preview_outbound_cost(
+                        bal=bal, item=it, qty_milli=req_qty
+                    )
+                    if has_neg and msg:
+                        if it.effective_negative_policy() == Item.NEG_BLOCK:
+                            blocking_errors.append(msg)
+                        else:
+                            warnings.append(msg)
+
+    return {
+        "can_post": len(blocking_errors) == 0,
+        "requires_confirm": len(warnings) > 0,
+        "warnings": warnings,
+        "blocking_errors": blocking_errors,
+        "summary": {
+            "gross_total_rial": plan["gross_total_rial"],
+            "net_total_rial": plan["net_total_rial"],
+            "invoice_discount_rial": invoice_discount_rial,
+            "direct_cost_rial": direct_cost_rial,
+            "refunded_direct_cost_rial": refunded_direct_cost_rial,
+        },
+    }
+
+
+def _apply_p17_to_provisional_sales_lines(
+    *,
+    business: Business,
+    item: Item,
+    covered_qty_milli: int,
+    p17_diff: int,
+) -> None:
+    """Propagate P-17 revaluation diff onto open provisional sales lines FIFO (for T-03 / T-06)."""
+    if covered_qty_milli <= 0 or p17_diff == 0:
+        return
+    prov_lines = list(
+        InvoiceLine.objects.select_for_update()
+        .filter(
+            invoice__business=business,
+            invoice__invoice_type=Invoice.TYPE_SALES,
+            invoice__status=Invoice.STATUS_POSTED,
+            item=item,
+            is_provisional_cost=True,
+            provisional_uncovered_qty_milli__gt=0,
+        )
+        .order_by("invoice__effective_date", "invoice__id", "id")
+    )
+    rem_qty = covered_qty_milli
+    rem_diff = p17_diff
+    for pl in prov_lines:
+        if rem_qty <= 0:
+            break
+        take = min(rem_qty, pl.provisional_uncovered_qty_milli)
+        if take == rem_qty:
+            diff_share = rem_diff
+        else:
+            diff_share = round_half_up_abs(Fraction(p17_diff * take, covered_qty_milli))
+        pl.final_total_cost_rial += diff_share
+        pl.provisional_uncovered_qty_milli -= take
+        pl.save(update_fields=["final_total_cost_rial", "provisional_uncovered_qty_milli"])
+        rem_qty -= take
+        rem_diff -= diff_share
+
+
+def post_invoice(
+    *,
+    business: Business,
+    actor: User,
+    draft_invoice: Invoice | None = None,
+    invoice_type: str | None = None,
+    effective_date: datetime.date | None = None,
+    party: Party | int | None = None,
+    lines: Iterable[InvoiceLineInput | dict] | None = None,
+    warehouse: Warehouse | None = None,
+    reference_invoice: Invoice | None = None,
+    invoice_discount_rial: int = 0,
+    direct_cost_rial: int = 0,
+    refunded_direct_cost_rial: int = 0,
+    description: str = "",
+    idempotency_key: str | None = None,
+    confirm_warnings: bool = False,
+    ip_address: str | None = None,
+) -> Invoice:
+    """Validate, lock stock/counters in global order, post Invoice + StockMovements + JournalEntry."""
+    require_business_permission(
+        actor,
+        business,
+        PERM_POST_DOCUMENT,
+        resource_type="Invoice",
+        resource_id=str(draft_invoice.pk) if draft_invoice else "",
+        ip_address=ip_address,
+        action_label="post_invoice",
+    )
+
+    if draft_invoice is not None:
+        if draft_invoice.business_id != business.id:
+            raise ValidationError("فاکتور متعلق به این کسب‌وکار نیست.")
+        if draft_invoice.status != Invoice.STATUS_DRAFT:
+            raise ValidationError("فقط فاکتور پیش‌نویس قابل قطعی‌سازی است.")
+        invoice_type = draft_invoice.invoice_type
+        effective_date = draft_invoice.effective_date
+        party_obj = draft_invoice.party
+        wh = draft_invoice.warehouse or ensure_default_warehouse(business)
+        reference_invoice = draft_invoice.reference_invoice
+        invoice_discount_rial = draft_invoice.invoice_discount_rial
+        direct_cost_rial = draft_invoice.direct_cost_rial
+        refunded_direct_cost_rial = draft_invoice.refunded_direct_cost_rial
+        description = draft_invoice.description
+        line_inputs = [
+            InvoiceLineInput(
+                item=ln.item,
+                expense_account=ln.expense_account,
+                qty_milli=ln.qty_milli,
+                unit_price_rial=ln.unit_price_rial,
+                line_discount_rial=ln.line_discount_rial,
+                reference_line=ln.reference_line,
+                description=ln.description,
+            )
+            for ln in draft_invoice.lines.select_related("item", "expense_account", "reference_line").order_by("line_no", "id")
+        ]
+    else:
+        if not invoice_type or effective_date is None or party is None:
+            raise ValidationError("نوع فاکتور، تاریخ مؤثر و طرف‌حساب الزامی هستند.")
+        party_obj = _resolve_party(business, party)
+        if party_obj is None:
+            raise ValidationError("طرف‌حساب یافت نشد.")
+        wh = warehouse or ensure_default_warehouse(business)
+        line_inputs = [_coerce_line(l) for l in (lines or [])]
+
+    # Discount permission & operator discount cap check
+    has_discount = invoice_discount_rial > 0 or any(l.line_discount_rial > 0 for l in line_inputs)
+    if has_discount:
+        require_business_permission(
+            actor,
+            business,
+            PERM_APPLY_DISCOUNT,
+            resource_type="Invoice",
+            ip_address=ip_address,
+            action_label="apply_invoice_discount",
+        )
+
+    clean_idem = (idempotency_key or "").strip() or None
+
+    try:
+        if business.lock_date is not None and effective_date <= business.lock_date:
+            raise ValidationError("تاریخ فاکتور در بازه قفل‌شده قرار دارد.")
+
+        fy = FiscalYear.objects.filter(
+            business=business, start_date__lte=effective_date, end_date__gte=effective_date
+        ).first()
+        if fy is None or fy.status != FiscalYear.STATUS_OPEN:
+            raise ValidationError("سال مالی باز متناظر با تاریخ فاکتور یافت نشد.")
+
+        plan = _compute_invoice_plan(
+            business=business,
+            invoice_type=invoice_type,
+            effective_date=effective_date,
+            party=party_obj,
+            lines=line_inputs,
+            invoice_discount_rial=invoice_discount_rial,
+            direct_cost_rial=direct_cost_rial,
+            refunded_direct_cost_rial=refunded_direct_cost_rial,
+            reference_invoice=reference_invoice,
+        )
+
+        # Operator discount cap enforcement (Section 16)
+        if (
+            has_discount
+            and business.operator_discount_cap_pct is not None
+            and not has_business_permission(actor, business, PERM_MANAGE_SETTINGS)
+            and plan["gross_total_rial"] > 0
+        ):
+            total_disc = invoice_discount_rial + sum(
+                cl["line_discount_rial"] for cl in plan["computed_lines"]
+            )
+            if total_disc * 100 > plan["gross_total_rial"] * business.operator_discount_cap_pct:
+                raise ValidationError(
+                    f"تخفیف از سقف مجاز اپراتور ({business.operator_discount_cap_pct}٪) بیشتر است."
+                )
+
+        payload_hash = _compute_invoice_payload_hash(
+            business_id=business.id,
+            invoice_type=invoice_type,
+            effective_date=effective_date,
+            party_id=party_obj.id,
+            reference_invoice_id=reference_invoice.id if reference_invoice else None,
+            invoice_discount_rial=invoice_discount_rial,
+            direct_cost_rial=direct_cost_rial,
+            refunded_direct_cost_rial=refunded_direct_cost_rial,
+            description=description,
+            computed_lines=plan["computed_lines"],
+        )
+
+        if clean_idem is not None:
+            existing = Invoice.objects.filter(
+                business=business, idempotency_key=clean_idem
+            ).first()
+            if existing is not None:
+                if existing.payload_hash == payload_hash and existing.status in (
+                    Invoice.STATUS_POSTED,
+                    Invoice.STATUS_REVERSED,
+                ):
+                    return existing
+                raise ValidationError("کلید یکتایی تکراری با محتوای متفاوت ارسال شده است.")
+
+        goods_items = [
+            cl["item"]
+            for cl in plan["computed_lines"]
+            if cl["item"] is not None and cl["item"].item_type == Item.TYPE_GOODS
+        ]
+
+        with transaction.atomic():
+            if clean_idem is not None:
+                existing_locked = (
+                    Invoice.objects.select_for_update()
+                    .filter(business=business, idempotency_key=clean_idem)
+                    .first()
+                )
+                if existing_locked is not None:
+                    if existing_locked.payload_hash == payload_hash:
+                        return existing_locked
+                    raise ValidationError("کلید یکتایی تکراری با محتوای متفاوت ارسال شده است.")
+
+            # Step 3a (Section 5.2): Lock StockBalance rows in ascending item_id order
+            bal_map = lock_stock_balances_for_items(
+                business=business, warehouse=wh, items=goods_items
+            )
+
+            if draft_invoice is not None:
+                inv = Invoice.objects.select_for_update().get(pk=draft_invoice.pk)
+                if inv.status != Invoice.STATUS_DRAFT:
+                    raise ValidationError("فقط فاکتور پیش‌نویس قابل قطعی‌سازی است.")
+                inv.fiscal_year = fy
+                inv.warehouse = wh
+                inv.party = party_obj
+                inv.party_snapshot = {
+                    "id": party_obj.id,
+                    "name": party_obj.name,
+                    "phone": party_obj.phone,
+                }
+                inv.gross_total_rial = plan["gross_total_rial"]
+                inv.net_total_rial = plan["net_total_rial"]
+                inv.idempotency_key = clean_idem
+                inv.payload_hash = payload_hash
+                inv.save()
+                InvoiceLine.objects.filter(invoice=inv).delete()
+            else:
+                inv = Invoice.objects.create(
+                    business=business,
+                    fiscal_year=fy,
+                    warehouse=wh,
+                    invoice_type=invoice_type,
+                    status=Invoice.STATUS_DRAFT,
+                    number=None,
+                    effective_date=effective_date,
+                    party=party_obj,
+                    party_snapshot={
+                        "id": party_obj.id,
+                        "name": party_obj.name,
+                        "phone": party_obj.phone,
+                    },
+                    reference_invoice=reference_invoice,
+                    invoice_discount_rial=invoice_discount_rial,
+                    direct_cost_rial=direct_cost_rial,
+                    refunded_direct_cost_rial=refunded_direct_cost_rial,
+                    gross_total_rial=plan["gross_total_rial"],
+                    net_total_rial=plan["net_total_rial"],
+                    description=(description or "").strip(),
+                    idempotency_key=clean_idem,
+                    payload_hash=payload_hash,
+                    created_by=actor,
+                )
+
+            journal_lines: list[JournalLineInput] = []
+            total_cost = 0
+            any_provisional = False
+
+            if invoice_type == Invoice.TYPE_SALES:
+                total_disc = invoice_discount_rial + sum(
+                    cl["line_discount_rial"] for cl in plan["computed_lines"]
+                )
+                if plan["net_total_rial"] > 0:
+                    journal_lines.append(
+                        JournalLineInput(
+                            account="1104",
+                            debit=plan["net_total_rial"],
+                            description=f"فروش به {party_obj.name}",
+                            dimension_type="party",
+                            dimension_id=party_obj.id,
+                            rule_code="P-01",
+                        )
+                    )
+                if total_disc > 0:
+                    journal_lines.append(
+                        JournalLineInput(
+                            account="4103",
+                            debit=total_disc,
+                            description="تخفیف فروش",
+                            rule_code="P-01",
+                        )
+                    )
+
+                for cl in plan["computed_lines"]:
+                    it = cl["item"]
+                    rev_code = cl["item_snapshot"]["revenue_account_code"]
+                    rule = "P-01" if it.item_type == Item.TYPE_GOODS else "P-02"
+                    if cl["gross_amount_rial"] > 0:
+                        journal_lines.append(
+                            JournalLineInput(
+                                account=rev_code,
+                                credit=cl["gross_amount_rial"],
+                                description=it.name,
+                                rule_code=rule,
+                            )
+                        )
+
+                    line_obj = InvoiceLine.objects.create(
+                        invoice=inv,
+                        line_no=cl["line_no"],
+                        item=it,
+                        item_snapshot=cl["item_snapshot"],
+                        qty_milli=cl["qty_milli"],
+                        unit_price_rial=cl["unit_price_rial"],
+                        gross_amount_rial=cl["gross_amount_rial"],
+                        line_discount_rial=cl["line_discount_rial"],
+                        allocated_invoice_discount_rial=cl["allocated_invoice_discount_rial"],
+                        net_amount_rial=cl["net_amount_rial"],
+                        description=cl["description"],
+                    )
+
+                    if it.item_type == Item.TYPE_GOODS:
+                        bal = bal_map[it.id]
+                        if bal.qty_milli < cl["qty_milli"] and it.effective_negative_policy() == Item.NEG_ALLOW:
+                            if not confirm_warnings:
+                                raise ValidationError(
+                                    f"موجودی کالای «{it.name}» منفی می‌شود؛ تایید کاربر برای ثبت با بهای موقت الزامی است."
+                                )
+                        prev_uncovered = bal.uncovered_negative_qty_milli
+                        out_res = record_outbound_stock(
+                            bal=bal,
+                            item=it,
+                            warehouse=wh,
+                            effective_date=effective_date,
+                            qty_milli=cl["qty_milli"],
+                            source_type="invoice_sales",
+                            source_id=inv.id,
+                            source_line_id=line_obj.id,
+                            movement_type=StockMovement.TYPE_PRIMARY,
+                        )
+                        added_uncovered = max(0, bal.uncovered_negative_qty_milli - prev_uncovered)
+                        line_obj.total_cost_rial = out_res.cost_rial
+                        line_obj.final_total_cost_rial = out_res.cost_rial
+                        line_obj.is_provisional_cost = out_res.is_provisional
+                        line_obj.provisional_uncovered_qty_milli = added_uncovered
+                        line_obj.save(
+                            update_fields=[
+                                "total_cost_rial",
+                                "final_total_cost_rial",
+                                "is_provisional_cost",
+                                "provisional_uncovered_qty_milli",
+                            ]
+                        )
+                        total_cost += out_res.cost_rial
+                        any_provisional = any_provisional or out_res.is_provisional
+                        if out_res.cost_rial > 0:
+                            journal_lines.extend(
+                                [
+                                    JournalLineInput(
+                                        account="5101",
+                                        debit=out_res.cost_rial,
+                                        description=f"بهای تمام‌شده {it.name}",
+                                        rule_code="P-01",
+                                    ),
+                                    JournalLineInput(
+                                        account="1106",
+                                        credit=out_res.cost_rial,
+                                        description=f"خروج {it.name}",
+                                        dimension_type="item",
+                                        dimension_id=it.id,
+                                        rule_code="P-01",
+                                    ),
+                                ]
+                            )
+
+                primary_rule = "P-01" if goods_items else "P-02"
+
+            elif invoice_type == Invoice.TYPE_PURCHASE:
+                for cl in plan["computed_lines"]:
+                    it = cl["item"]
+                    exp_acc = cl["expense_account"]
+                    is_goods = it is not None and it.item_type == Item.TYPE_GOODS
+                    cap_cost = (
+                        cl["net_amount_rial"] + cl["allocated_direct_cost_rial"]
+                        if is_goods
+                        else 0
+                    )
+
+                    line_obj = InvoiceLine.objects.create(
+                        invoice=inv,
+                        line_no=cl["line_no"],
+                        item=it,
+                        item_snapshot=cl["item_snapshot"],
+                        expense_account=exp_acc,
+                        qty_milli=cl["qty_milli"],
+                        unit_price_rial=cl["unit_price_rial"],
+                        gross_amount_rial=cl["gross_amount_rial"],
+                        line_discount_rial=cl["line_discount_rial"],
+                        allocated_invoice_discount_rial=cl["allocated_invoice_discount_rial"],
+                        allocated_direct_cost_rial=cl["allocated_direct_cost_rial"],
+                        net_amount_rial=cl["net_amount_rial"],
+                        total_cost_rial=cap_cost,
+                        final_total_cost_rial=cap_cost,
+                        description=cl["description"],
+                    )
+
+                    if is_goods:
+                        bal = bal_map[it.id]
+                        in_res = record_inbound_stock(
+                            bal=bal,
+                            item=it,
+                            warehouse=wh,
+                            effective_date=effective_date,
+                            qty_milli=cl["qty_milli"],
+                            value_rial=cap_cost,
+                            source_type="invoice_purchase",
+                            source_id=inv.id,
+                            source_line_id=line_obj.id,
+                            movement_type=StockMovement.TYPE_PRIMARY,
+                            is_sales_return=False,
+                            update_last_purchase_cost=True,
+                        )
+                        if cap_cost > 0:
+                            journal_lines.append(
+                                JournalLineInput(
+                                    account="1106",
+                                    debit=cap_cost,
+                                    description=f"خرید {it.name}",
+                                    dimension_type="item",
+                                    dimension_id=it.id,
+                                    rule_code="P-05",
+                                )
+                            )
+                        if in_res.covered_qty_milli > 0:
+                            _apply_p17_to_provisional_sales_lines(
+                                business=business,
+                                item=it,
+                                covered_qty_milli=in_res.covered_qty_milli,
+                                p17_diff=in_res.p17_diff,
+                            )
+                            journal_lines.extend(in_res.p17_journal_lines)
+                        total_cost += cap_cost
+                    else:
+                        if cl["net_amount_rial"] > 0:
+                            journal_lines.append(
+                                JournalLineInput(
+                                    account=exp_acc,
+                                    debit=cl["net_amount_rial"],
+                                    description=cl["description"] or exp_acc.name,
+                                    rule_code="P-06",
+                                )
+                            )
+
+                if plan["net_total_rial"] > 0:
+                    journal_lines.append(
+                        JournalLineInput(
+                            account="2101",
+                            credit=plan["net_total_rial"],
+                            description=f"خرید از {party_obj.name}",
+                            dimension_type="party",
+                            dimension_id=party_obj.id,
+                            rule_code="P-05" if goods_items else "P-06",
+                        )
+                    )
+                primary_rule = "P-05" if goods_items else "P-06"
+
+            elif invoice_type == Invoice.TYPE_SALES_RETURN:
+                if plan["net_total_rial"] > 0:
+                    journal_lines.extend(
+                        [
+                            JournalLineInput(
+                                account="4103",
+                                debit=plan["net_total_rial"],
+                                description=f"برگشت از فروش {party_obj.name}",
+                                rule_code="P-04",
+                            ),
+                            JournalLineInput(
+                                account="1104",
+                                credit=plan["net_total_rial"],
+                                description=f"برگشت از فروش {party_obj.name}",
+                                dimension_type="party",
+                                dimension_id=party_obj.id,
+                                rule_code="P-04",
+                            ),
+                        ]
+                    )
+
+                for cl in plan["computed_lines"]:
+                    it = cl["item"]
+                    ret_cost = cl["returned_cost_rial"]
+                    line_obj = InvoiceLine.objects.create(
+                        invoice=inv,
+                        line_no=cl["line_no"],
+                        item=it,
+                        item_snapshot=cl["item_snapshot"],
+                        expense_account=cl["expense_account"],
+                        qty_milli=cl["qty_milli"],
+                        unit_price_rial=cl["unit_price_rial"],
+                        gross_amount_rial=cl["net_amount_rial"],
+                        net_amount_rial=cl["net_amount_rial"],
+                        total_cost_rial=ret_cost,
+                        final_total_cost_rial=ret_cost,
+                        reference_line=cl["reference_line"],
+                        description=cl["description"],
+                    )
+                    if it is not None and it.item_type == Item.TYPE_GOODS:
+                        bal = bal_map[it.id]
+                        in_res = record_inbound_stock(
+                            bal=bal,
+                            item=it,
+                            warehouse=wh,
+                            effective_date=effective_date,
+                            qty_milli=cl["qty_milli"],
+                            value_rial=ret_cost,
+                            source_type="invoice_sales_return",
+                            source_id=inv.id,
+                            source_line_id=line_obj.id,
+                            movement_type=StockMovement.TYPE_PRIMARY,
+                            is_sales_return=True,
+                        )
+                        eff_cost = in_res.effective_value_rial
+                        if eff_cost != ret_cost:
+                            line_obj.total_cost_rial = eff_cost
+                            line_obj.final_total_cost_rial = eff_cost
+                            line_obj.save(update_fields=["total_cost_rial", "final_total_cost_rial"])
+                        total_cost += eff_cost
+                        if eff_cost > 0:
+                            journal_lines.extend(
+                                [
+                                    JournalLineInput(
+                                        account="1106",
+                                        debit=eff_cost,
+                                        description=f"برگشت فروش {it.name}",
+                                        dimension_type="item",
+                                        dimension_id=it.id,
+                                        rule_code="P-04",
+                                    ),
+                                    JournalLineInput(
+                                        account="5101",
+                                        credit=eff_cost,
+                                        description=f"برگشت بهای {it.name}",
+                                        rule_code="P-04",
+                                    ),
+                                ]
+                            )
+                primary_rule = "P-04"
+
+            else:
+                # Purchase Return (P-07)
+                if plan["net_total_rial"] > 0:
+                    journal_lines.append(
+                        JournalLineInput(
+                            account="2101",
+                            debit=plan["net_total_rial"],
+                            description=f"برگشت خرید از {party_obj.name}",
+                            dimension_type="party",
+                            dimension_id=party_obj.id,
+                            rule_code="P-07",
+                        )
+                    )
+                unrefunded_dc = plan["total_direct_cost_share"] - refunded_direct_cost_rial
+                if unrefunded_dc > 0:
+                    journal_lines.append(
+                        JournalLineInput(
+                            account="6104",
+                            debit=unrefunded_dc,
+                            description="سهم کرایه مستردنشده برگشت خرید",
+                            rule_code="P-07",
+                        )
+                    )
+
+                for cl in plan["computed_lines"]:
+                    it = cl["item"]
+                    ret_cap = cl["returned_cost_rial"]
+                    line_obj = InvoiceLine.objects.create(
+                        invoice=inv,
+                        line_no=cl["line_no"],
+                        item=it,
+                        item_snapshot=cl["item_snapshot"],
+                        expense_account=cl["expense_account"],
+                        qty_milli=cl["qty_milli"],
+                        unit_price_rial=cl["unit_price_rial"],
+                        gross_amount_rial=cl["net_amount_rial"],
+                        allocated_direct_cost_rial=cl["allocated_direct_cost_rial"],
+                        net_amount_rial=cl["net_amount_rial"],
+                        total_cost_rial=ret_cap,
+                        final_total_cost_rial=ret_cap,
+                        reference_line=cl["reference_line"],
+                        description=cl["description"],
+                    )
+                    if it is not None and it.item_type == Item.TYPE_GOODS:
+                        bal = bal_map[it.id]
+                        out_res = record_outbound_stock(
+                            bal=bal,
+                            item=it,
+                            warehouse=wh,
+                            effective_date=effective_date,
+                            qty_milli=cl["qty_milli"],
+                            source_type="invoice_purchase_return",
+                            source_id=inv.id,
+                            source_line_id=line_obj.id,
+                            movement_type=StockMovement.TYPE_PRIMARY,
+                            override_cost_rial=ret_cap,
+                            force_block=True,
+                        )
+                        total_cost += ret_cap
+                        if ret_cap > 0:
+                            journal_lines.append(
+                                JournalLineInput(
+                                    account="1106",
+                                    credit=ret_cap,
+                                    description=f"برگشت خرید {it.name}",
+                                    dimension_type="item",
+                                    dimension_id=it.id,
+                                    rule_code="P-07",
+                                )
+                            )
+                        journal_lines.extend(out_res.extra_journal_lines)
+                    else:
+                        if cl["net_amount_rial"] > 0:
+                            journal_lines.append(
+                                JournalLineInput(
+                                    account=cl["expense_account"],
+                                    credit=cl["net_amount_rial"],
+                                    description=f"برگشت خدمت/هزینه",
+                                    rule_code="P-07",
+                                )
+                            )
+                primary_rule = "P-07"
+
+            # Step 3c (Section 5.2): Allocate invoice number via DocumentCounter
+            inv_number = DocumentCounter.next_number(
+                business.id, f"invoice_{invoice_type}", fy.id
+            )
+            inv.number = inv_number
+            inv.total_cost_rial = total_cost
+            inv.is_provisional_cost = any_provisional
+
+            je = post_journal_entry(
+                business=business,
+                effective_date=effective_date,
+                description=inv.description or f"{inv.get_invoice_type_display()} شماره {inv_number} - {party_obj.name}",
+                lines=journal_lines,
+                actor=actor,
+                fiscal_year=fy,
+                source_type=f"invoice_{invoice_type}",
+                source_id=inv.id,
+                entry_role=JournalEntry.ROLE_PRIMARY,
+                rule_code=primary_rule,
+                is_manual=False,
+                ip_address=ip_address,
+            )
+
+            inv.journal_entry = je
+            inv.status = Invoice.STATUS_POSTED
+            inv.posted_by = actor
+            inv.posted_at = timezone.now()
+            inv.save(
+                update_fields=[
+                    "number",
+                    "total_cost_rial",
+                    "is_provisional_cost",
+                    "journal_entry",
+                    "status",
+                    "posted_by",
+                    "posted_at",
+                ]
+            )
+
+            record_audit_event(
+                event_type="invoice_posted",
+                status=AuditEvent.STATUS_SUCCESS,
+                business=business,
+                actor=actor,
+                resource_type="Invoice",
+                resource_id=str(inv.pk),
+                flags=["negative_inventory"] if any_provisional else [],
+                details={
+                    "invoice_type": inv.invoice_type,
+                    "number": inv.number,
+                    "net_total_rial": inv.net_total_rial,
+                    "journal_number": je.number,
+                },
+                ip_address=ip_address,
+            )
+    except ValidationError as exc:
+        record_audit_event(
+            event_type="invoice_post_rejected",
+            status=AuditEvent.STATUS_REJECTED,
+            business=business,
+            actor=actor,
+            resource_type="Invoice",
+            resource_id=str(draft_invoice.pk) if draft_invoice else "",
+            details={"invoice_type": invoice_type, "error": str(exc)},
+            ip_address=ip_address,
+        )
+        raise
+
+    return inv
+
+
+def reverse_invoice(
+    *,
+    invoice: Invoice,
+    effective_date: datetime.date,
+    reason: str,
+    actor: User,
+    ip_address: str | None = None,
+) -> Invoice:
+    """Reverse a posted Invoice atomically (blocks if posted returns exist; obeys D-08)."""
+    business = invoice.business
+    require_business_permission(
+        actor,
+        business,
+        PERM_REVERSE_DOCUMENT,
+        resource_type="Invoice",
+        resource_id=str(invoice.pk),
+        ip_address=ip_address,
+        action_label="reverse_invoice",
+    )
+
+    clean_reason = (reason or "").strip()
+    try:
+        if not clean_reason:
+            raise ValidationError("ذکر دلیل معکوس‌کردن فاکتور الزامی است.")
+        if invoice.status != Invoice.STATUS_POSTED:
+            raise ValidationError("فقط فاکتور قطعی قابل معکوس‌کردن است.")
+        if Invoice.objects.filter(
+            reference_invoice=invoice, status=Invoice.STATUS_POSTED
+        ).exists():
+            raise ValidationError("ابتدا فاکتورهای برگشت متصل به این فاکتور را معکوس کنید.")
+        for validator in _PRE_REVERSE_VALIDATORS:
+            validator(invoice)
+        if effective_date < invoice.effective_date:
+            raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ فاکتور باشد.")
+        if business.lock_date is not None and effective_date <= business.lock_date:
+            raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
+
+        with transaction.atomic():
+            locked_inv = Invoice.objects.select_for_update().get(pk=invoice.pk)
+            if locked_inv.status != Invoice.STATUS_POSTED:
+                raise ValidationError("فاکتور پیش‌تر معکوس شده است.")
+
+            wh = locked_inv.warehouse or ensure_default_warehouse(business)
+            lines = list(
+                locked_inv.lines.select_related("item").order_by("line_no", "id")
+            )
+            goods_items = [
+                ln.item
+                for ln in lines
+                if ln.item is not None and ln.item.item_type == Item.TYPE_GOODS
+            ]
+            bal_map = lock_stock_balances_for_items(
+                business=business, warehouse=wh, items=goods_items
+            )
+
+            reverse_journal_entry(
+                entry=locked_inv.journal_entry,
+                effective_date=effective_date,
+                reason=clean_reason,
+                actor=actor,
+                ip_address=ip_address,
+            )
+
+            for ln in lines:
+                if ln.item is None or ln.item.item_type != Item.TYPE_GOODS:
+                    continue
+                bal = bal_map[ln.item_id]
+                if locked_inv.invoice_type in (
+                    Invoice.TYPE_SALES,
+                    Invoice.TYPE_PURCHASE_RETURN,
+                ):
+                    # Original was outbound -> reversal is inbound (use JE-booked total_cost_rial)
+                    record_inbound_stock(
+                        bal=bal,
+                        item=ln.item,
+                        warehouse=wh,
+                        effective_date=effective_date,
+                        qty_milli=ln.qty_milli,
+                        value_rial=ln.total_cost_rial,
+                        source_type=f"invoice_{locked_inv.invoice_type}_reversal",
+                        source_id=locked_inv.id,
+                        source_line_id=ln.id,
+                        movement_type=StockMovement.TYPE_REVERSAL,
+                        is_sales_return=(locked_inv.invoice_type == Invoice.TYPE_SALES),
+                    )
+                else:
+                    # Original was inbound (purchase or sales_return) -> reversal is outbound
+                    record_outbound_stock(
+                        bal=bal,
+                        item=ln.item,
+                        warehouse=wh,
+                        effective_date=effective_date,
+                        qty_milli=ln.qty_milli,
+                        source_type=f"invoice_{locked_inv.invoice_type}_reversal",
+                        source_id=locked_inv.id,
+                        source_line_id=ln.id,
+                        movement_type=StockMovement.TYPE_REVERSAL,
+                        override_cost_rial=ln.final_total_cost_rial,
+                        force_block=True,
+                    )
+
+            locked_inv.status = Invoice.STATUS_REVERSED
+            locked_inv.save(update_fields=["status"])
+
+            record_audit_event(
+                event_type="invoice_reversed",
+                status=AuditEvent.STATUS_SUCCESS,
+                business=business,
+                actor=actor,
+                resource_type="Invoice",
+                resource_id=str(locked_inv.pk),
+                details={
+                    "invoice_type": locked_inv.invoice_type,
+                    "number": locked_inv.number,
+                    "reason": clean_reason,
+                },
+                ip_address=ip_address,
+            )
+    except ValidationError as exc:
+        record_audit_event(
+            event_type="invoice_reverse_rejected",
+            status=AuditEvent.STATUS_REJECTED,
+            business=business,
+            actor=actor,
+            resource_type="Invoice",
+            resource_id=str(invoice.pk),
+            details={"error": str(exc)},
+            ip_address=ip_address,
+        )
+        raise
+
+    invoice.refresh_from_db()
+    return invoice

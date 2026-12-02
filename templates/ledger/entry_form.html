@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}ثبت سند دستی (P-21) — حساب{% endblock %}
+
+{% block content %}
+<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+     x-data="{
+       rows: [
+         { account: '', debit: '', credit: '', description: '' },
+         { account: '', debit: '', credit: '', description: '' }
+       ],
+       addRow() { this.rows.push({ account: '', debit: '', credit: '', description: '' }); },
+       removeRow(i) { if (this.rows.length > 2) this.rows.splice(i, 1); }
+     }">
+  <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت سند دستی (P-21)</h1>
+  <p class="mb-4 text-xs text-slate-500">فقط حساب‌های معین غیرکنترلی مجاز هستند و مبالغ بر حسب ریال صحیح وارد می‌شوند.</p>
+
+  {% if error_message %}
+  <div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+    {{ error_message }}
+  </div>
+  {% endif %}
+
+  <form method="post" class="space-y-4">
+    {% csrf_token %}
+    <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div>
+        <label class="mb-1 block text-xs font-medium">تاریخ مؤثر (شمسی)</label>
+        <input type="text" name="effective_date_jalali" value="{{ form_values.effective_date_jalali }}" dir="ltr" required
+               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </div>
+      <div class="sm:col-span-2">
+        <label class="mb-1 block text-xs font-medium">شرح سند</label>
+        <input type="text" name="description" value="{{ form_values.description }}" required
+               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr>
+            <th class="px-2 py-2">حساب معین</th>
+            <th class="px-2 py-2">بدهکار (ریال)</th>
+            <th class="px-2 py-2">بستانکار (ریال)</th>
+            <th class="px-2 py-2">شرح ردیف</th>
+            <th class="px-2 py-2">حذف</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <template x-for="(row, idx) in rows" :key="idx">
+            <tr>
+              <td class="px-2 py-2">
+                <select name="line_account" x-model="row.account" required class="w-full min-w-44 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm">
+                  <option value="">انتخاب حساب...</option>
+                  {% for acc in accounts %}
+                  <option value="{{ acc.code }}">{{ acc.code }} - {{ acc.name }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td class="px-2 py-2">
+                <input type="text" name="line_debit" x-model="row.debit" dir="ltr" placeholder="0"
+                       class="w-32 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+              </td>
+              <td class="px-2 py-2">
+                <input type="text" name="line_credit" x-model="row.credit" dir="ltr" placeholder="0"
+                       class="w-32 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+              </td>
+              <td class="px-2 py-2">
+                <input type="text" name="line_description" x-model="row.description"
+                       class="w-40 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+              </td>
+              <td class="px-2 py-2">
+                <button type="button" @click="removeRow(idx)" class="text-xs text-rose-600 hover:underline">حذف</button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <button type="button" @click="addRow()" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
+        + افزودن ردیف
+      </button>
+      <div class="flex gap-2">
+        <button type="submit" name="action" value="draft" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50">
+          ذخیره پیش‌نویس
+        </button>
+        <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">
+          قطعی‌سازی سند
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

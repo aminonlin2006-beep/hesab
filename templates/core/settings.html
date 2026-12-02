@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}تنظیمات کسب‌وکار — حساب{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <h1 class="mb-1 text-lg font-bold text-slate-900">تنظیمات کسب‌وکار: {{ business.name }}</h1>
+    <p class="mb-5 text-xs text-slate-500">ثبت هر تغییر مستلزم نوشتن دلیل است و در تاریخچه ممیزی نگهداری می‌شود.</p>
+
+    {% if form.non_field_errors %}
+    <div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+      {{ form.non_field_errors }}
+    </div>
+    {% endif %}
+
+    <form method="post" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {% csrf_token %}
+      {% for field in form %}
+      <div class="{% if field.name == 'reason' %}md:col-span-2{% endif %}">
+        <label for="{{ field.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ field.label }}</label>
+        {% if field.field.widget.input_type == 'select' %}
+          <select name="{{ field.html_name }}" id="{{ field.id_for_label }}"
+                  class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none">
+            {% for val, label in field.field.choices %}
+            <option value="{{ val }}" {% if field.value|stringformat:"s" == val|stringformat:"s" %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        {% elif field.name == 'reason' %}
+          <textarea name="{{ field.html_name }}" id="{{ field.id_for_label }}" rows="2" required
+                    placeholder="دلیل تغییر تنظیمات را بنویسید..."
+                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none">{{ field.value|default:'' }}</textarea>
+        {% else %}
+          <input type="{{ field.field.widget.input_type|default:'text' }}"
+                 name="{{ field.html_name }}"
+                 id="{{ field.id_for_label }}"
+                 value="{{ field.value|default:'' }}"
+                 {% if field.field.required %}required{% endif %}
+                 class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none">
+        {% endif %}
+        {% if field.errors %}
+        <p class="mt-1 text-xs text-rose-600">{{ field.errors|join:" " }}</p>
+        {% endif %}
+      </div>
+      {% endfor %}
+
+      <div class="md:col-span-2">
+        <button type="submit" class="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">
+          ذخیره تنظیمات
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <h2 class="mb-4 text-base font-bold text-slate-900">تاریخچه تغییرات تنظیمات</h2>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr>
+            <th class="px-3 py-2">تاریخ</th>
+            <th class="px-3 py-2">کاربر</th>
+            <th class="px-3 py-2">تنظیم</th>
+            <th class="px-3 py-2">قبلی</th>
+            <th class="px-3 py-2">جدید</th>
+            <th class="px-3 py-2">دلیل</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for item in history %}
+          <tr>
+            <td class="whitespace-nowrap px-3 py-2 text-xs text-slate-600">{{ item.created_at|fa_jalali }}</td>
+            <td class="px-3 py-2">{{ item.actor }}</td>
+            <td class="px-3 py-2 font-mono text-xs" dir="ltr">{{ item.setting_key }}</td>
+            <td class="px-3 py-2 font-mono text-xs" dir="ltr">{{ item.old_value }}</td>
+            <td class="px-3 py-2 font-mono text-xs" dir="ltr">{{ item.new_value }}</td>
+            <td class="px-3 py-2">{{ item.reason }}</td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" class="px-3 py-6 text-center text-slate-500">تغییری ثبت نشده است.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

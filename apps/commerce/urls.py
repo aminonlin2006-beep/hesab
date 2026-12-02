@@ -1,0 +1,17 @@
+from django.urls import path
+
+from apps.commerce import views
+
+app_name = "commerce"
+
+urlpatterns = [
+    path("parties/", views.party_list_view, name="party_list"),
+    path("invoices/", views.invoice_list_view, name="invoice_list"),
+    path("invoices/new/", views.invoice_create_view, name="invoice_create"),
+    path("invoices/<int:invoice_id>/", views.invoice_detail_view, name="invoice_detail"),
+    path("invoices/<int:invoice_id>/preflight/", views.invoice_preflight_view, name="invoice_preflight"),
+    path("invoices/<int:invoice_id>/post/", views.invoice_post_draft_view, name="invoice_post"),
+    path("invoices/<int:invoice_id>/reverse/", views.invoice_reverse_view, name="invoice_reverse"),
+    path("invoices/<int:invoice_id>/return/", views.invoice_return_create_view, name="invoice_return"),
+    path("invoices/<int:invoice_id>/print/", views.invoice_print_view, name="invoice_print"),
+]
