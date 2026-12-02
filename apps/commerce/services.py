@@ -14,7 +14,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from apps.commerce.models import Invoice, InvoiceLine, Party
+from apps.commerce.models import Invoice, InvoiceLine, Party, ProvisionalCostSettlement
 from apps.core.models import AuditEvent, Business, DocumentCounter, User
 from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
@@ -37,6 +37,13 @@ from apps.inventory.services import (
     preview_outbound_cost,
     record_inbound_stock,
     record_outbound_stock,
+    reverse_stock_movements_for_source,
+)
+from apps.inventory.source_types import (
+    SRC_INVOICE_PURCHASE,
+    SRC_INVOICE_PURCHASE_RETURN,
+    SRC_INVOICE_SALES,
+    SRC_INVOICE_SALES_RETURN,
 )
 from apps.ledger.models import Account, FiscalYear, JournalEntry
 from apps.ledger.services import (
@@ -550,13 +557,20 @@ def _compute_return_plan(
         if orig_line.item and orig_line.item.is_integer_only and line.qty_milli % 1000 != 0:
             raise ValidationError(f"ردیف {idx}: کالای «{orig_line.item.name}» فقط تعداد صحیح می‌پذیرد.")
 
-        prev_returned_qty = int(
-            InvoiceLine.objects.filter(
-                reference_line=orig_line,
-                invoice__status=Invoice.STATUS_POSTED,
-            ).aggregate(s=Sum("qty_milli"))["s"]
-            or 0
+        prev_agg = InvoiceLine.objects.filter(
+            reference_line=orig_line,
+            invoice__status=Invoice.STATUS_POSTED,
+        ).aggregate(
+            qty=Sum("qty_milli"),
+            net=Sum("net_amount_rial"),
+            dc=Sum("allocated_direct_cost_rial"),
+            cost=Sum("total_cost_rial"),
         )
+        prev_returned_qty = int(prev_agg["qty"] or 0)
+        prev_actual_net = int(prev_agg["net"] or 0)
+        prev_actual_dc = int(prev_agg["dc"] or 0)
+        prev_actual_cost = int(prev_agg["cost"] or 0)
+
         remaining_qty = orig_line.qty_milli - prev_returned_qty
         if line.qty_milli > remaining_qty:
             raise ValidationError(
@@ -564,29 +578,29 @@ def _compute_return_plan(
             )
 
         new_cum_qty = prev_returned_qty + line.qty_milli
-        ret_net = cumulative_slice(
-            orig_line.net_amount_rial, orig_line.qty_milli, prev_returned_qty, new_cum_qty
-        )
+
+        def _actual_slice(orig_total: int, prev_actual: int) -> int:
+            if orig_line.qty_milli <= 0:
+                return 0
+            if new_cum_qty >= orig_line.qty_milli:
+                target_cum = orig_total
+            else:
+                target_cum = round_half_up_abs(
+                    Fraction(orig_total * new_cum_qty, orig_line.qty_milli)
+                )
+            return target_cum - prev_actual
+
+        ret_net = _actual_slice(orig_line.net_amount_rial, prev_actual_net)
 
         if invoice_type == Invoice.TYPE_SALES_RETURN:
             if orig_line.item and orig_line.item.item_type == Item.TYPE_GOODS:
-                ret_cost = cumulative_slice(
-                    orig_line.final_total_cost_rial,
-                    orig_line.qty_milli,
-                    prev_returned_qty,
-                    new_cum_qty,
-                )
+                ret_cost = _actual_slice(orig_line.final_total_cost_rial, prev_actual_cost)
             else:
                 ret_cost = 0
             ret_dc_share = 0
         else:
-            # Purchase return: cumulative slice on capitalized cost & direct cost share
-            ret_dc_share = cumulative_slice(
-                orig_line.allocated_direct_cost_rial,
-                orig_line.qty_milli,
-                prev_returned_qty,
-                new_cum_qty,
-            )
+            # Purchase return: slice on capitalized cost & direct cost share from actual posted returns
+            ret_dc_share = _actual_slice(orig_line.allocated_direct_cost_rial, prev_actual_dc)
             ret_cost = ret_net + ret_dc_share
             total_direct_cost_share += ret_dc_share
 
@@ -905,10 +919,11 @@ def _apply_p17_to_provisional_sales_lines(
     *,
     business: Business,
     item: Item,
+    source_movement: StockMovement,
     covered_qty_milli: int,
     p17_diff: int,
 ) -> None:
-    """Propagate P-17 revaluation diff onto open provisional sales lines FIFO (for T-03 / T-06)."""
+    """Fix-02: Record immutable ProvisionalCostSettlement rows FIFO without mutating sale InvoiceLine."""
     if covered_qty_milli <= 0 or p17_diff == 0:
         return
     prov_lines = list(
@@ -928,14 +943,22 @@ def _apply_p17_to_provisional_sales_lines(
     for pl in prov_lines:
         if rem_qty <= 0:
             break
-        take = min(rem_qty, pl.provisional_uncovered_qty_milli)
+        uncovered = pl.remaining_uncovered_qty_milli
+        if uncovered <= 0:
+            continue
+        take = min(rem_qty, uncovered)
         if take == rem_qty:
             diff_share = rem_diff
         else:
             diff_share = round_half_up_abs(Fraction(p17_diff * take, covered_qty_milli))
-        pl.final_total_cost_rial += diff_share
-        pl.provisional_uncovered_qty_milli -= take
-        pl.save(update_fields=["final_total_cost_rial", "provisional_uncovered_qty_milli"])
+        ProvisionalCostSettlement.objects.create(
+            business=business,
+            sale_line=pl,
+            source_movement=source_movement,
+            qty_milli=take,
+            diff_rial=diff_share,
+            status=ProvisionalCostSettlement.STATUS_ACTIVE,
+        )
         rem_qty -= take
         rem_diff -= diff_share
 
@@ -1220,45 +1243,28 @@ def post_invoice(
                             warehouse=wh,
                             effective_date=effective_date,
                             qty_milli=cl["qty_milli"],
-                            source_type="invoice_sales",
+                            source_type=SRC_INVOICE_SALES,
                             source_id=inv.id,
                             source_line_id=line_obj.id,
                             movement_type=StockMovement.TYPE_PRIMARY,
+                            primary_debit_account="5101",
+                            primary_rule_code="P-01",
+                            primary_description=f"بهای تمام‌شده {it.name}",
                         )
                         added_uncovered = max(0, bal.uncovered_negative_qty_milli - prev_uncovered)
                         line_obj.total_cost_rial = out_res.cost_rial
-                        line_obj.final_total_cost_rial = out_res.cost_rial
                         line_obj.is_provisional_cost = out_res.is_provisional
                         line_obj.provisional_uncovered_qty_milli = added_uncovered
                         line_obj.save(
                             update_fields=[
                                 "total_cost_rial",
-                                "final_total_cost_rial",
                                 "is_provisional_cost",
                                 "provisional_uncovered_qty_milli",
                             ]
                         )
                         total_cost += out_res.cost_rial
                         any_provisional = any_provisional or out_res.is_provisional
-                        if out_res.cost_rial > 0:
-                            journal_lines.extend(
-                                [
-                                    JournalLineInput(
-                                        account="5101",
-                                        debit=out_res.cost_rial,
-                                        description=f"بهای تمام‌شده {it.name}",
-                                        rule_code="P-01",
-                                    ),
-                                    JournalLineInput(
-                                        account="1106",
-                                        credit=out_res.cost_rial,
-                                        description=f"خروج {it.name}",
-                                        dimension_type="item",
-                                        dimension_id=it.id,
-                                        rule_code="P-01",
-                                    ),
-                                ]
-                            )
+                        journal_lines.extend(out_res.journal_lines())
 
                 primary_rule = "P-01" if goods_items else "P-02"
 
@@ -1287,7 +1293,6 @@ def post_invoice(
                         allocated_direct_cost_rial=cl["allocated_direct_cost_rial"],
                         net_amount_rial=cl["net_amount_rial"],
                         total_cost_rial=cap_cost,
-                        final_total_cost_rial=cap_cost,
                         description=cl["description"],
                     )
 
@@ -1300,7 +1305,7 @@ def post_invoice(
                             effective_date=effective_date,
                             qty_milli=cl["qty_milli"],
                             value_rial=cap_cost,
-                            source_type="invoice_purchase",
+                            source_type=SRC_INVOICE_PURCHASE,
                             source_id=inv.id,
                             source_line_id=line_obj.id,
                             movement_type=StockMovement.TYPE_PRIMARY,
@@ -1322,6 +1327,7 @@ def post_invoice(
                             _apply_p17_to_provisional_sales_lines(
                                 business=business,
                                 item=it,
+                                source_movement=in_res.reval_movement or in_res.movement,
                                 covered_qty_milli=in_res.covered_qty_milli,
                                 p17_diff=in_res.p17_diff,
                             )
@@ -1386,7 +1392,6 @@ def post_invoice(
                         gross_amount_rial=cl["net_amount_rial"],
                         net_amount_rial=cl["net_amount_rial"],
                         total_cost_rial=ret_cost,
-                        final_total_cost_rial=ret_cost,
                         reference_line=cl["reference_line"],
                         description=cl["description"],
                     )
@@ -1399,7 +1404,7 @@ def post_invoice(
                             effective_date=effective_date,
                             qty_milli=cl["qty_milli"],
                             value_rial=ret_cost,
-                            source_type="invoice_sales_return",
+                            source_type=SRC_INVOICE_SALES_RETURN,
                             source_id=inv.id,
                             source_line_id=line_obj.id,
                             movement_type=StockMovement.TYPE_PRIMARY,
@@ -1408,8 +1413,7 @@ def post_invoice(
                         eff_cost = in_res.effective_value_rial
                         if eff_cost != ret_cost:
                             line_obj.total_cost_rial = eff_cost
-                            line_obj.final_total_cost_rial = eff_cost
-                            line_obj.save(update_fields=["total_cost_rial", "final_total_cost_rial"])
+                            line_obj.save(update_fields=["total_cost_rial"])
                         total_cost += eff_cost
                         if eff_cost > 0:
                             journal_lines.extend(
@@ -1471,7 +1475,6 @@ def post_invoice(
                         allocated_direct_cost_rial=cl["allocated_direct_cost_rial"],
                         net_amount_rial=cl["net_amount_rial"],
                         total_cost_rial=ret_cap,
-                        final_total_cost_rial=ret_cap,
                         reference_line=cl["reference_line"],
                         description=cl["description"],
                     )
@@ -1483,7 +1486,7 @@ def post_invoice(
                             warehouse=wh,
                             effective_date=effective_date,
                             qty_milli=cl["qty_milli"],
-                            source_type="invoice_purchase_return",
+                            source_type=SRC_INVOICE_PURCHASE_RETURN,
                             source_id=inv.id,
                             source_line_id=line_obj.id,
                             movement_type=StockMovement.TYPE_PRIMARY,
@@ -1502,7 +1505,7 @@ def post_invoice(
                                     rule_code="P-07",
                                 )
                             )
-                        journal_lines.extend(out_res.extra_journal_lines)
+                        journal_lines.extend(out_res.journal_lines())
                     else:
                         if cl["net_amount_rial"] > 0:
                             journal_lines.append(
@@ -1642,51 +1645,31 @@ def reverse_invoice(
                 business=business, warehouse=wh, items=goods_items
             )
 
+            reverse_stock_movements_for_source(
+                business=business,
+                warehouse=wh,
+                effective_date=effective_date,
+                source_type=f"invoice_{locked_inv.invoice_type}",
+                source_id=locked_inv.id,
+                bal_map=bal_map,
+                items=goods_items,
+            )
+
             reverse_journal_entry(
                 entry=locked_inv.journal_entry,
                 effective_date=effective_date,
                 reason=clean_reason,
                 actor=actor,
                 ip_address=ip_address,
+                _domain_call=True,
             )
 
-            for ln in lines:
-                if ln.item is None or ln.item.item_type != Item.TYPE_GOODS:
-                    continue
-                bal = bal_map[ln.item_id]
-                if locked_inv.invoice_type in (
-                    Invoice.TYPE_SALES,
-                    Invoice.TYPE_PURCHASE_RETURN,
-                ):
-                    # Original was outbound -> reversal is inbound (use JE-booked total_cost_rial)
-                    record_inbound_stock(
-                        bal=bal,
-                        item=ln.item,
-                        warehouse=wh,
-                        effective_date=effective_date,
-                        qty_milli=ln.qty_milli,
-                        value_rial=ln.total_cost_rial,
-                        source_type=f"invoice_{locked_inv.invoice_type}_reversal",
-                        source_id=locked_inv.id,
-                        source_line_id=ln.id,
-                        movement_type=StockMovement.TYPE_REVERSAL,
-                        is_sales_return=(locked_inv.invoice_type == Invoice.TYPE_SALES),
-                    )
-                else:
-                    # Original was inbound (purchase or sales_return) -> reversal is outbound
-                    record_outbound_stock(
-                        bal=bal,
-                        item=ln.item,
-                        warehouse=wh,
-                        effective_date=effective_date,
-                        qty_milli=ln.qty_milli,
-                        source_type=f"invoice_{locked_inv.invoice_type}_reversal",
-                        source_id=locked_inv.id,
-                        source_line_id=ln.id,
-                        movement_type=StockMovement.TYPE_REVERSAL,
-                        override_cost_rial=ln.final_total_cost_rial,
-                        force_block=True,
-                    )
+            ProvisionalCostSettlement.objects.filter(
+                business=business,
+                source_movement__source_type=f"invoice_{locked_inv.invoice_type}",
+                source_movement__source_id=locked_inv.id,
+                status=ProvisionalCostSettlement.STATUS_ACTIVE,
+            ).update(status=ProvisionalCostSettlement.STATUS_REVERSED)
 
             locked_inv.status = Invoice.STATUS_REVERSED
             locked_inv.save(update_fields=["status"])

@@ -65,6 +65,7 @@
   </section>
 
   {% if entry.status == 'posted' and "reverse_document" in user_permissions %}
+  {% if not entry.source_type %}
   <section class="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
     <h2 class="mb-3 text-base font-bold text-slate-900">صدور سند معکوس کامل</h2>
     <form method="post" action="{% url 'ledger:entry_reverse' entry.id %}" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -86,6 +87,20 @@
       </div>
     </form>
   </section>
+  {% else %}
+  <section class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+    این سند به‌صورت خودکار از سند مبدأ (<strong>{{ entry.source_type }}</strong>) ساخته شده است و باید از صفحهٔ همان سند معکوس شود:
+    {% if "invoice_" in entry.source_type and entry.source_id %}
+      <a href="{% url 'commerce:invoice_detail' entry.source_id %}" class="font-semibold text-teal-700 hover:underline">مشاهده فاکتور مبدأ</a>
+    {% elif "cash_tx_" in entry.source_type %}
+      <a href="{% url 'treasury:tx_list' %}" class="font-semibold text-teal-700 hover:underline">مشاهده فهرست تراکنش‌های خزانه</a>
+    {% elif entry.source_type == "opening_batch" %}
+      <a href="{% url 'treasury:opening_balance' %}" class="font-semibold text-teal-700 hover:underline">مشاهده سند افتتاحیه</a>
+    {% elif entry.source_type == "stock_count" %}
+      <a href="{% url 'inventory:stock_count_list' %}" class="font-semibold text-teal-700 hover:underline">مشاهده شمارش انبار</a>
+    {% endif %}
+  </section>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

@@ -53,7 +53,7 @@ workspace/
 │   │       debit BIGINT, credit BIGINT
 │   │   │   • Control account codes: 1101‑1106, 2101 (cash, bank, …)
 │   │   ├─ services.py                      → JournalLineInput, post_journal_entry(),
-│   │       reverse_journal_entry(), create_fiscal_year(), seed_default_coa()
+│   │       reverse_journal_entry(_domain_call), create_fiscal_year(), seed_default_coa()
 │   │   ├─ migrations/
 │   │   │   └─ 0002_postgresql_integrity_triggers.py
 │   │   │       • hesabb_reject_immutable_row() – trigger on ledger_journalline,
@@ -65,19 +65,16 @@ workspace/
 │   │       path("entries/<int:pk>/reverse/", …), …
 │   │   └─ views.py                         → entry_form, entry_list, entry_reverse, …
 │   ├─ inventory/                         ← items, stock movements, warehouses
-│   │   ├─ models.py                        → Item, StockBalance, StockMovement, Warehouse
-│   │   │   • Item                          → code CharField(unique=True per business),
-│   │   │       item_type, name, base_unit, is_integer_only,
-│   │   │       default_sale_price, revenue_account(FK→Account)
-│   │   │   • StockMovement                 → item, warehouse, qty_milli, cost_rial,
-│   │       description, created_by
-│   │   │   • Warehouse                     → code, name, location, is_active
+│   │   ├─ source_types.py                  → SRC_* canonical source_type constants
+│   │   ├─ models.py                        → Item, StockBalance, StockMovement(+post_uncovered_*),
+│   │       StockCount, StockCountLine, Warehouse
 │   │   ├─ services.py                      → create_item, ensure_default_warehouse(),
-│   │       record_opening_stock_movement()
+│   │       record_opening_stock_movement(), reverse_stock_movements_for_source(),
+│   │       post_stock_count(), rebuild_stock_balance()
 │   │   ├─ urls.py                          → path("items/", …), path("stock-movements/", …), …
 │   │   └─ views.py                         → item_form, item_list, stock_movement_form, …
 │   ├─ commerce/                          ← parties, invoices, payments
-│   │   ├─ models.py                        → Invoice, InvoiceLine, Party
+│   │   ├─ models.py                        → Invoice, InvoiceLine, Party, ProvisionalCostSettlement
 │   │   │   • Invoice                       → business, fiscal_year, number, effective_date,
 │   │       status (draft/posted), posted_at, description, source_type, source_id,
 │       idempotency_key, cash_transaction, revenue_account

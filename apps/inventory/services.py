@@ -11,6 +11,7 @@ from typing import Iterable
 
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.models import AuditEvent, Business, DocumentCounter, SettingChange, User
@@ -21,7 +22,7 @@ from apps.core.permissions import (
     PERM_REVERSE_DOCUMENT,
 )
 from apps.core.services import record_audit_event, require_business_permission
-from apps.core.types import normalize_digits, round_half_up_abs
+from apps.core.types import format_qty_milli, normalize_digits, round_half_up_abs
 from apps.inventory.models import (
     Item,
     StockBalance,
@@ -31,6 +32,7 @@ from apps.inventory.models import (
     UnitConversion,
     Warehouse,
 )
+from apps.inventory.source_types import NORMAL_OUTBOUND_SOURCE_TYPES, SRC_STOCK_COUNT
 from apps.ledger.models import Account, FiscalYear, JournalEntry
 from apps.ledger.services import (
     JournalLineInput,
@@ -45,8 +47,13 @@ class OutboundStockResult:
     movement: StockMovement
     cost_rial: int
     is_provisional: bool
+    primary_journal_lines: list[JournalLineInput] = field(default_factory=list)
     extra_movements: list[StockMovement] = field(default_factory=list)
     extra_journal_lines: list[JournalLineInput] = field(default_factory=list)
+
+    def journal_lines(self) -> list[JournalLineInput]:
+        """Return all primary and adjustment journal lines so callers never drop extras."""
+        return [*self.primary_journal_lines, *self.extra_journal_lines]
 
 
 @dataclass(frozen=True)
@@ -308,60 +315,32 @@ def check_backdated_stock_floor(
 
 
 def compute_current_moving_avg_per_milli(bal: StockBalance) -> Fraction:
-    """Compute exact Fraction(value_rial, qty_milli) without storing avg; outbound never alters avg."""
+    """Fix-03: Exact Fraction(post_value, post_qty) of latest non-normal-outbound movement."""
     if bal.qty_milli <= 0 or bal.value_rial <= 0:
         return Fraction(0)
 
-    # Find the most recent zero/negative point, then the latest cost-establishing movement after it
-    last_nonpos = (
+    last_non_normal = (
         StockMovement.objects.filter(
             business_id=bal.business_id,
             item_id=bal.item_id,
             warehouse_id=bal.warehouse_id,
-            post_qty_milli__lte=0,
+        )
+        .exclude(
+            direction=StockMovement.DIR_OUT,
+            movement_type=StockMovement.TYPE_PRIMARY,
+            source_type__in=NORMAL_OUTBOUND_SOURCE_TYPES,
         )
         .order_by("-effective_date", "-id")
         .first()
     )
+    if (
+        last_non_normal is None
+        or last_non_normal.post_qty_milli <= 0
+        or last_non_normal.post_value_rial <= 0
+    ):
+        return Fraction(0)
 
-    qs = StockMovement.objects.filter(
-        business_id=bal.business_id,
-        item_id=bal.item_id,
-        warehouse_id=bal.warehouse_id,
-        post_qty_milli__gt=0,
-        post_value_rial__gt=0,
-    )
-    if last_nonpos is not None:
-        qs = qs.filter(id__gt=last_nonpos.id)
-
-    cost_establishing = (
-        qs.filter(
-            direction=StockMovement.DIR_IN,
-        )
-        .order_by("-effective_date", "-id")
-        .first()
-    )
-    # Also consider return_diff / negative_reval / purchase_return which alter average
-    latest_reval_or_pr = (
-        qs.filter(
-            movement_type__in=(
-                StockMovement.TYPE_NEGATIVE_REVAL,
-                StockMovement.TYPE_RETURN_DIFF,
-            )
-        )
-        .order_by("-effective_date", "-id")
-        .first()
-    )
-    latest_pr = (
-        qs.filter(source_type="purchase_return").order_by("-effective_date", "-id").first()
-    )
-
-    candidates = [m for m in (cost_establishing, latest_reval_or_pr, latest_pr) if m is not None]
-    if candidates:
-        latest = max(candidates, key=lambda m: (m.effective_date, m.id))
-        return Fraction(latest.post_value_rial, latest.post_qty_milli)
-
-    return Fraction(bal.value_rial, bal.qty_milli)
+    return Fraction(last_non_normal.post_value_rial, last_non_normal.post_qty_milli)
 
 
 def preview_outbound_cost(
@@ -411,6 +390,9 @@ def record_outbound_stock(
     movement_type: str = StockMovement.TYPE_PRIMARY,
     override_cost_rial: int | None = None,
     force_block: bool = False,
+    primary_debit_account: str = "",
+    primary_rule_code: str = "",
+    primary_description: str = "",
 ) -> OutboundStockResult:
     """Mutate locked StockBalance and append immutable outbound StockMovement."""
     if item.item_type != Item.TYPE_GOODS:
@@ -459,6 +441,8 @@ def record_outbound_stock(
             value_rial=cost_rial,
             post_qty_milli=bal.qty_milli,
             post_value_rial=bal.value_rial,
+            post_uncovered_qty_milli=bal.uncovered_negative_qty_milli,
+            post_uncovered_value_rial=bal.uncovered_negative_value_rial,
             is_provisional=False,
             source_type=source_type,
             source_id=source_id,
@@ -483,6 +467,8 @@ def record_outbound_stock(
                         value_rial=rem_val,
                         post_qty_milli=0,
                         post_value_rial=0,
+                        post_uncovered_qty_milli=bal.uncovered_negative_qty_milli,
+                        post_uncovered_value_rial=bal.uncovered_negative_value_rial,
                         is_provisional=False,
                         source_type=source_type,
                         source_id=source_id,
@@ -517,6 +503,8 @@ def record_outbound_stock(
                         value_rial=abs_rem,
                         post_qty_milli=0,
                         post_value_rial=0,
+                        post_uncovered_qty_milli=bal.uncovered_negative_qty_milli,
+                        post_uncovered_value_rial=bal.uncovered_negative_value_rial,
                         is_provisional=False,
                         source_type=source_type,
                         source_id=source_id,
@@ -552,6 +540,8 @@ def record_outbound_stock(
                     value_rial=diff,
                     post_qty_milli=bal.qty_milli,
                     post_value_rial=bal.value_rial,
+                    post_uncovered_qty_milli=bal.uncovered_negative_qty_milli,
+                    post_uncovered_value_rial=bal.uncovered_negative_value_rial,
                     is_provisional=False,
                     source_type=source_type,
                     source_id=source_id,
@@ -639,13 +629,36 @@ def record_outbound_stock(
         value_rial=cost_rial,
         post_qty_milli=bal.qty_milli,
         post_value_rial=bal.value_rial,
+        post_uncovered_qty_milli=bal.uncovered_negative_qty_milli,
+        post_uncovered_value_rial=bal.uncovered_negative_value_rial,
         is_provisional=is_provisional,
         source_type=source_type,
         source_id=source_id,
         source_line_id=source_line_id,
     )
+    primary_lines: list[JournalLineInput] = []
+    if cost_rial > 0 and primary_debit_account:
+        primary_lines = [
+            JournalLineInput(
+                account=primary_debit_account,
+                debit=cost_rial,
+                description=primary_description or item.name,
+                rule_code=primary_rule_code,
+            ),
+            JournalLineInput(
+                account="1106",
+                credit=cost_rial,
+                description=primary_description or item.name,
+                dimension_type="item",
+                dimension_id=item.id,
+                rule_code=primary_rule_code,
+            ),
+        ]
     return OutboundStockResult(
-        movement=mv, cost_rial=cost_rial, is_provisional=is_provisional
+        movement=mv,
+        cost_rial=cost_rial,
+        is_provisional=is_provisional,
+        primary_journal_lines=primary_lines,
     )
 
 
@@ -736,6 +749,8 @@ def record_inbound_stock(
                 value_rial=effective_value,
                 post_qty_milli=bal.qty_milli,
                 post_value_rial=bal.value_rial,
+                post_uncovered_qty_milli=bal.uncovered_negative_qty_milli,
+                post_uncovered_value_rial=bal.uncovered_negative_value_rial,
                 is_provisional=False,
                 source_type=source_type,
                 source_id=source_id,
@@ -789,6 +804,8 @@ def record_inbound_stock(
             value_rial=value_rial,
             post_qty_milli=bal.qty_milli,
             post_value_rial=bal.value_rial,
+            post_uncovered_qty_milli=bal.uncovered_negative_qty_milli,
+            post_uncovered_value_rial=bal.uncovered_negative_value_rial,
             is_provisional=False,
             source_type=source_type,
             source_id=source_id,
@@ -814,6 +831,8 @@ def record_inbound_stock(
                 value_rial=reval_abs,
                 post_qty_milli=bal.qty_milli,
                 post_value_rial=bal.value_rial,
+                post_uncovered_qty_milli=bal.uncovered_negative_qty_milli,
+                post_uncovered_value_rial=bal.uncovered_negative_value_rial,
                 is_provisional=False,
                 source_type=source_type,
                 source_id=source_id,
@@ -872,6 +891,8 @@ def record_inbound_stock(
         value_rial=value_rial,
         post_qty_milli=bal.qty_milli,
         post_value_rial=bal.value_rial,
+        post_uncovered_qty_milli=bal.uncovered_negative_qty_milli,
+        post_uncovered_value_rial=bal.uncovered_negative_value_rial,
         is_provisional=False,
         source_type=source_type,
         source_id=source_id,
@@ -1072,6 +1093,10 @@ def post_stock_count(
             ):
                 bal = bal_map[item_obj.id]
                 sys_qty = bal.qty_milli
+                if sys_qty < 0:
+                    raise ValidationError(
+                        f"موجودی سیستمی {item_obj.name} منفی است ({format_qty_milli(sys_qty)}). ابتدا فاکتور خرید جاافتاده را ثبت کنید، بعد شمارش."
+                    )
                 diff_qty = counted_qty - sys_qty
                 line_obj = StockCountLine.objects.create(
                     stock_count=sc,
@@ -1088,64 +1113,28 @@ def post_stock_count(
                     continue
 
                 if diff_qty < 0:
-                    # P-15 Shortage
+                    # P-15 Shortage (Fix-04: normal outbound rule; 0-cost produces 0 journal lines)
                     shortage_qty = -diff_qty
-                    avg = compute_current_moving_avg_per_milli(bal)
-                    if avg <= 0:
-                        if user_unit_val is None or user_unit_val <= 0:
-                            raise ValidationError(
-                                f"برای کسری کالای «{item_obj.name}» با میانگین صفر، ورود ارزش واحد الزامی است."
-                            )
-                        override = round_half_up_abs(Fraction(shortage_qty * user_unit_val, 1000))
-                        out_res = record_outbound_stock(
-                            bal=bal,
-                            item=item_obj,
-                            warehouse=wh,
-                            effective_date=effective_date,
-                            qty_milli=shortage_qty,
-                            source_type="stock_count",
-                            source_id=sc.id,
-                            source_line_id=line_obj.id,
-                            movement_type=StockMovement.TYPE_PRIMARY,
-                            override_cost_rial=override,
-                            force_block=True,
-                        )
-                    else:
-                        out_res = record_outbound_stock(
-                            bal=bal,
-                            item=item_obj,
-                            warehouse=wh,
-                            effective_date=effective_date,
-                            qty_milli=shortage_qty,
-                            source_type="stock_count",
-                            source_id=sc.id,
-                            source_line_id=line_obj.id,
-                            movement_type=StockMovement.TYPE_PRIMARY,
-                            force_block=True,
-                        )
+                    out_res = record_outbound_stock(
+                        bal=bal,
+                        item=item_obj,
+                        warehouse=wh,
+                        effective_date=effective_date,
+                        qty_milli=shortage_qty,
+                        source_type=SRC_STOCK_COUNT,
+                        source_id=sc.id,
+                        source_line_id=line_obj.id,
+                        movement_type=StockMovement.TYPE_PRIMARY,
+                        force_block=True,
+                        primary_debit_account="5102",
+                        primary_rule_code="P-15",
+                        primary_description=f"کسری شمارش {item_obj.name}",
+                    )
                     line_obj.movement_value_rial = out_res.cost_rial
                     line_obj.save(update_fields=["movement_value_rial"])
-                    if out_res.cost_rial > 0:
-                        journal_lines.extend(
-                            [
-                                JournalLineInput(
-                                    account="5102",
-                                    debit=out_res.cost_rial,
-                                    description=f"کسری شمارش {item_obj.name}",
-                                    rule_code="P-15",
-                                ),
-                                JournalLineInput(
-                                    account="1106",
-                                    credit=out_res.cost_rial,
-                                    description=f"کسری شمارش {item_obj.name}",
-                                    dimension_type="item",
-                                    dimension_id=item_obj.id,
-                                    rule_code="P-15",
-                                ),
-                            ]
-                        )
+                    journal_lines.extend(out_res.journal_lines())
                 else:
-                    # P-16 Surplus (and negative-stock coverage if sys_qty < 0)
+                    # P-16 Surplus (Fix-05: sys_qty >= 0, always credited to 5102)
                     surplus_qty = diff_qty
                     avg = compute_current_moving_avg_per_milli(bal)
                     if avg > 0:
@@ -1163,14 +1152,14 @@ def post_stock_count(
                         unit_cost_per_milli = Fraction(user_unit_val, 1000)
 
                     surplus_value = round_half_up_abs(surplus_qty * unit_cost_per_milli)
-                    in_res = record_inbound_stock(
+                    record_inbound_stock(
                         bal=bal,
                         item=item_obj,
                         warehouse=wh,
                         effective_date=effective_date,
                         qty_milli=surplus_qty,
                         value_rial=surplus_value,
-                        source_type="stock_count",
+                        source_type=SRC_STOCK_COUNT,
                         source_id=sc.id,
                         source_line_id=line_obj.id,
                         movement_type=StockMovement.TYPE_PRIMARY,
@@ -1179,37 +1168,12 @@ def post_stock_count(
                     line_obj.movement_value_rial = surplus_value
                     line_obj.save(update_fields=["movement_value_rial"])
 
-                    if in_res.covered_qty_milli > 0:
-                        if in_res.inbound_covered_value > 0:
-                            journal_lines.extend(
-                                [
-                                    JournalLineInput(
-                                        account="1106",
-                                        debit=in_res.inbound_covered_value,
-                                        description=f"پوشش کسری منفی شمارش {item_obj.name}",
-                                        dimension_type="item",
-                                        dimension_id=item_obj.id,
-                                        rule_code="P-16",
-                                    ),
-                                    JournalLineInput(
-                                        account="5101",
-                                        credit=in_res.inbound_covered_value,
-                                        description=f"پوشش کسری منفی شمارش {item_obj.name}",
-                                        rule_code="P-16",
-                                    ),
-                                ]
-                            )
-                        journal_lines.extend(in_res.p17_journal_lines)
-                        rem_surplus_value = surplus_value - in_res.inbound_covered_value
-                    else:
-                        rem_surplus_value = surplus_value
-
-                    if rem_surplus_value > 0:
+                    if surplus_value > 0:
                         journal_lines.extend(
                             [
                                 JournalLineInput(
                                     account="1106",
-                                    debit=rem_surplus_value,
+                                    debit=surplus_value,
                                     description=f"اضافی شمارش {item_obj.name}",
                                     dimension_type="item",
                                     dimension_id=item_obj.id,
@@ -1217,7 +1181,7 @@ def post_stock_count(
                                 ),
                                 JournalLineInput(
                                     account="5102",
-                                    credit=rem_surplus_value,
+                                    credit=surplus_value,
                                     description=f"اضافی شمارش {item_obj.name}",
                                     rule_code="P-16",
                                 ),
@@ -1306,3 +1270,165 @@ def rebuild_stock_balance(
         "qty_diff": stored_qty - rebuilt_qty,
         "value_diff": stored_value - rebuilt_value,
     }
+
+
+def ensure_source_is_latest_stock_movement(
+    *,
+    business: Business,
+    source_type: str,
+    source_id: int,
+    items: Iterable[Item],
+) -> None:
+    """Fix-02: Block reversal if any involved item has a later StockMovement from another source."""
+    for item in items:
+        if item.item_type != Item.TYPE_GOODS:
+            continue
+        has_src = StockMovement.objects.filter(
+            business=business,
+            item=item,
+            source_type=source_type,
+            source_id=source_id,
+        ).exists()
+        if not has_src:
+            continue
+        item_mvs = list(
+            StockMovement.objects.filter(business=business, item=item)
+            .order_by("-effective_date", "-id")
+            .values("source_type", "source_id")
+        )
+        reversed_pairs: set[tuple[str, int]] = set()
+        for row in item_mvs:
+            st = row["source_type"]
+            sid = row["source_id"]
+            if st.endswith("_reversal"):
+                reversed_pairs.add((st[: -len("_reversal")], sid))
+                reversed_pairs.add((st, sid))
+
+        last_active = next(
+            (
+                row
+                for row in item_mvs
+                if (row["source_type"], row["source_id"]) not in reversed_pairs
+            ),
+            None,
+        )
+        if (
+            last_active is None
+            or last_active["source_type"] != source_type
+            or last_active["source_id"] != source_id
+        ):
+            raise ValidationError(
+                f"برای کالای {item.name} پس از این سند حرکت دیگری ثبت شده؛ به‌جای معکوس، برگشت یا شمارش با تاریخ امروز ثبت کنید."
+            )
+
+
+def reverse_stock_movements_for_source(
+    *,
+    business: Business,
+    warehouse: Warehouse,
+    effective_date: datetime.date,
+    source_type: str,
+    source_id: int,
+    bal_map: dict[int, StockBalance],
+    items: Iterable[Item],
+) -> list[StockMovement]:
+    """Fix-02: Create exact mirror reversal StockMovements and restore pre-source StockBalance snapshot."""
+    ensure_source_is_latest_stock_movement(
+        business=business, source_type=source_type, source_id=source_id, items=items
+    )
+
+    created_reversals: list[StockMovement] = []
+    seen_item_ids: set[int] = set()
+    for item in items:
+        if item.item_type != Item.TYPE_GOODS or item.id in seen_item_ids:
+            continue
+        seen_item_ids.add(item.id)
+        src_mvs = list(
+            StockMovement.objects.filter(
+                business=business,
+                item=item,
+                warehouse=warehouse,
+                source_type=source_type,
+                source_id=source_id,
+            ).order_by("effective_date", "id")
+        )
+        if not src_mvs:
+            continue
+
+        first_mv = src_mvs[0]
+        prev_mv = (
+            StockMovement.objects.filter(
+                business=business, item=item, warehouse=warehouse
+            )
+            .filter(
+                Q(effective_date__lt=first_mv.effective_date)
+                | Q(effective_date=first_mv.effective_date, id__lt=first_mv.id)
+            )
+            .order_by("-effective_date", "-id")
+            .first()
+        )
+        target_qty = prev_mv.post_qty_milli if prev_mv else 0
+        target_val = prev_mv.post_value_rial if prev_mv else 0
+        target_uncov_qty = prev_mv.post_uncovered_qty_milli if prev_mv else 0
+        target_uncov_val = prev_mv.post_uncovered_value_rial if prev_mv else 0
+
+        bal = bal_map[item.id]
+        running_qty = bal.qty_milli
+        running_val = bal.value_rial
+
+        for idx, orig_mv in enumerate(reversed(src_mvs)):
+            mirror_dir = (
+                StockMovement.DIR_OUT
+                if orig_mv.direction == StockMovement.DIR_IN
+                else StockMovement.DIR_IN
+            )
+            if mirror_dir == StockMovement.DIR_IN:
+                running_qty += orig_mv.qty_milli
+                running_val += orig_mv.value_rial
+            else:
+                running_qty -= orig_mv.qty_milli
+                running_val -= orig_mv.value_rial
+
+            is_last = idx == len(src_mvs) - 1
+            uncov_qty = target_uncov_qty if is_last else max(0, -running_qty)
+            uncov_val = target_uncov_val if is_last else bal.uncovered_negative_value_rial
+
+            rev_mv = StockMovement.objects.create(
+                business=business,
+                item=item,
+                warehouse=warehouse,
+                effective_date=effective_date,
+                movement_type=StockMovement.TYPE_REVERSAL,
+                direction=mirror_dir,
+                qty_milli=orig_mv.qty_milli,
+                value_rial=orig_mv.value_rial,
+                post_qty_milli=running_qty,
+                post_value_rial=running_val,
+                post_uncovered_qty_milli=uncov_qty,
+                post_uncovered_value_rial=uncov_val,
+                is_provisional=False,
+                source_type=f"{source_type}_reversal",
+                source_id=source_id,
+                source_line_id=orig_mv.id,
+            )
+            created_reversals.append(rev_mv)
+
+        if running_qty != target_qty or running_val != target_val:
+            raise ValidationError(
+                f"بازگشت معکوس موجودی کالای «{item.name}» با وضعیت پیش از سند همخوان نیست."
+            )
+
+        bal.qty_milli = target_qty
+        bal.value_rial = target_val
+        bal.uncovered_negative_qty_milli = target_uncov_qty
+        bal.uncovered_negative_value_rial = target_uncov_val
+        bal.save(
+            update_fields=[
+                "qty_milli",
+                "value_rial",
+                "uncovered_negative_qty_milli",
+                "uncovered_negative_value_rial",
+            ]
+        )
+
+    return created_reversals

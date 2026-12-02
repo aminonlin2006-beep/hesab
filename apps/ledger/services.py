@@ -904,6 +904,7 @@ def reverse_journal_entry(
     reason: str,
     actor: User,
     ip_address: str | None = None,
+    _domain_call: bool = False,
 ) -> JournalEntry:
     """Create a full balanced reversal for a posted JournalEntry (Section 5.3 & T-14)."""
     business = entry.business
@@ -916,6 +917,18 @@ def reverse_journal_entry(
         ip_address=ip_address,
         action_label="reverse_journal_entry",
     )
+
+    if entry.source_type and not _domain_call:
+        _reject(
+            event_type="journal_reverse_rejected",
+            business=business,
+            actor=actor,
+            message=f"این سند از {entry.source_type} ساخته شده؛ معکوس را از صفحهٔ همان سند انجام دهید.",
+            resource_type="JournalEntry",
+            resource_id=str(entry.pk),
+            details={"source_type": entry.source_type, "source_id": entry.source_id},
+            ip_address=ip_address,
+        )
 
     clean_reason = (reason or "").strip()
     if not clean_reason:

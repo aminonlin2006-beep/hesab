@@ -6,7 +6,7 @@
 <div class="space-y-6">
   <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت شمارش و تعدیل انبار (P-15 / P-16)</h1>
-    <p class="mb-4 text-xs text-slate-500">کسری شمارش به حساب ۵۱۰۲ و اضافی شمارش (پس از پوشش موجودی منفی در برابر ۵۱۰۱) به ۵۱۰۲ ثبت می‌شود.</p>
+    <p class="mb-4 text-xs text-slate-500">کسری و اضافی شمارش به حساب ۵۱۰۲ ثبت می‌شود. شمارش کالاهای با موجودی منفی مجاز نیست (ابتدا فاکتور خرید یا اول‌دوره را ثبت کنید).</p>
 
     {% if "post_document" in user_permissions and item_rows %}
     <form method="post" class="space-y-4">
@@ -41,7 +41,12 @@
                 <input type="hidden" name="item_id" value="{{ row.item.id }}">
                 {{ row.item.code|fa_digits }} - {{ row.item.name }}
               </td>
-              <td class="px-3 py-2">{% if row.balance %}{{ row.balance.qty_milli|fa_qty }}{% else %}۰{% endif %} {{ row.item.base_unit }}</td>
+              <td class="px-3 py-2">
+                {% if row.balance %}{{ row.balance.qty_milli|fa_qty }}{% else %}۰{% endif %} {{ row.item.base_unit }}
+                {% if row.balance and row.balance.qty_milli < 0 %}
+                <span class="mr-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">موجودی منفی — شمارش مجاز نیست</span>
+                {% endif %}
+              </td>
               <td class="px-3 py-2">
                 <input type="text" name="counted_qty" dir="ltr" placeholder="خالی = بدون تغییر" class="w-32 rounded border border-slate-300 px-2 py-1">
               </td>

@@ -247,7 +247,7 @@ def build_portable_export_zip(
             "qty_milli", "unit_price_rial", "gross_amount_rial",
             "line_discount_rial", "allocated_invoice_discount_rial",
             "allocated_direct_cost_rial", "net_amount_rial", "total_cost_rial",
-            "final_total_cost_rial", "is_provisional_cost", "provisional_uncovered_qty_milli",
+            "is_provisional_cost", "provisional_uncovered_qty_milli",
             "reference_line_id", "description"
         )
     )

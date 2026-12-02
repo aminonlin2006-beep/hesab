@@ -252,6 +252,12 @@ class StockMovement(models.Model):
     value_rial = models.BigIntegerField("مبلغ (ریال)")
     post_qty_milli = models.BigIntegerField("موجودی پس از حرکت")
     post_value_rial = models.BigIntegerField("ارزش پس از حرکت")
+    post_uncovered_qty_milli = models.BigIntegerField(
+        "کسری پوشش‌نیافته پس از حرکت", default=0
+    )
+    post_uncovered_value_rial = models.BigIntegerField(
+        "ارزش موقت پس از حرکت", default=0
+    )
     is_provisional = models.BooleanField("بهای موقت", default=False)
     source_type = models.CharField("نوع مبدأ", max_length=64)
     source_id = models.BigIntegerField("شناسه مبدأ")

@@ -30,8 +30,11 @@ from apps.inventory.models import Item, StockBalance, StockMovement, Warehouse
 from apps.inventory.services import (
     ensure_default_warehouse,
     ensure_stock_balance_row,
+    lock_stock_balances_for_items,
     record_opening_stock_movement,
+    reverse_stock_movements_for_source,
 )
+from apps.inventory.source_types import SRC_OPENING_BATCH
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 from apps.ledger.models import Account, FiscalYear, JournalEntry
 from apps.ledger.services import (
@@ -796,12 +799,38 @@ def reverse_opening_balance(
                 .order_by("id")
             )
 
+        inv_by_wh: dict[int, tuple[Warehouse, list[Item]]] = {}
+        for line in lines:
+            if line.line_kind == OpeningBatchLine.KIND_INVENTORY and line.item is not None:
+                wh = line.warehouse or ensure_default_warehouse(business)
+                if wh.id not in inv_by_wh:
+                    inv_by_wh[wh.id] = (wh, [])
+                inv_by_wh[wh.id][1].append(line.item)
+
+        bal_by_wh: dict[int, dict[int, StockBalance]] = {}
+        for wh_id, (wh, wh_items) in inv_by_wh.items():
+            bal_by_wh[wh_id] = lock_stock_balances_for_items(
+                business=business, warehouse=wh, items=wh_items
+            )
+
+        for wh_id, (wh, wh_items) in inv_by_wh.items():
+            reverse_stock_movements_for_source(
+                business=business,
+                warehouse=wh,
+                effective_date=effective_date,
+                source_type=SRC_OPENING_BATCH,
+                source_id=locked_batch.id,
+                bal_map=bal_by_wh[wh_id],
+                items=wh_items,
+            )
+
         reverse_journal_entry(
             entry=locked_batch.journal_entry,
             effective_date=effective_date,
             reason=clean_reason,
             actor=actor,
             ip_address=ip_address,
+            _domain_call=True,
         )
 
         for line in lines:
@@ -817,20 +846,6 @@ def reverse_opening_balance(
                     source_type="opening_batch_reversal",
                     source_id=locked_batch.id,
                     source_line_id=line.id,
-                )
-            elif line.line_kind == OpeningBatchLine.KIND_INVENTORY:
-                record_opening_stock_movement(
-                    business=business,
-                    item=line.item,
-                    warehouse=line.warehouse,
-                    effective_date=effective_date,
-                    qty_milli=line.qty_milli,
-                    value_rial=line.amount_rial,
-                    source_type="opening_batch_reversal",
-                    source_id=locked_batch.id,
-                    source_line_id=line.id,
-                    movement_type=StockMovement.TYPE_REVERSAL,
-                    direction=StockMovement.DIR_OUT,
                 )
 
         OpeningPartyBalance.objects.filter(
@@ -2079,6 +2094,7 @@ def reverse_cash_transaction(
                 reason=clean_reason,
                 actor=actor,
                 ip_address=ip_address,
+                _domain_call=True,
             )
 
             locked_tx.status = CashTransaction.STATUS_REVERSED

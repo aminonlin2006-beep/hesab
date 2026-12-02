@@ -8,7 +8,7 @@ from django.db import models
 from django.db.models import Q
 
 from apps.core.models import Business
-from apps.inventory.models import Item, Warehouse
+from apps.inventory.models import Item, StockMovement, Warehouse
 from apps.ledger.models import Account, FiscalYear, JournalEntry
 
 
@@ -297,9 +297,6 @@ class InvoiceLine(models.Model):
     )
     net_amount_rial = models.BigIntegerField("مبلغ خالص ردیف (ریال)", default=0)
     total_cost_rial = models.BigIntegerField("بهای تمام‌شده اولیه (ریال)", default=0)
-    final_total_cost_rial = models.BigIntegerField(
-        "بهای تمام‌شده نهایی (ریال)", default=0
-    )
     is_provisional_cost = models.BooleanField("بهای موقت", default=False)
     provisional_uncovered_qty_milli = models.BigIntegerField(
         "تعداد پوشش‌نیافته موقت", default=0
@@ -328,6 +325,69 @@ class InvoiceLine(models.Model):
             ),
         ]
 
+    @property
+    def final_total_cost_rial(self) -> int:
+        """Initial cost plus active P-17 ProvisionalCostSettlement diffs (Fix-02)."""
+        active_diff = sum(
+            s.diff_rial
+            for s in self.provisional_settlements.filter(
+                status=ProvisionalCostSettlement.STATUS_ACTIVE
+            )
+        )
+        return int(self.total_cost_rial) + int(active_diff)
+
+    @property
+    def remaining_uncovered_qty_milli(self) -> int:
+        """Uncovered provisional quantity minus active P-17 settlements (Fix-02)."""
+        settled_qty = sum(
+            s.qty_milli
+            for s in self.provisional_settlements.filter(
+                status=ProvisionalCostSettlement.STATUS_ACTIVE
+            )
+        )
+        return max(0, int(self.provisional_uncovered_qty_milli) - int(settled_qty))
+
     def __str__(self) -> str:
         label = self.item.name if self.item_id else (self.expense_account.name if self.expense_account_id else self.description)
         return f"ردیف {self.line_no}: {label}"
+
+
+class ProvisionalCostSettlement(models.Model):
+    """Tracks P-17 revaluation adjustments against provisional sales InvoiceLines (Fix-02)."""
+
+    STATUS_ACTIVE = "active"
+    STATUS_REVERSED = "reversed"
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE, "فعال"),
+        (STATUS_REVERSED, "معکوس‌شده"),
+    ]
+
+    business = models.ForeignKey(
+        Business, on_delete=models.PROTECT, related_name="provisional_settlements"
+    )
+    sale_line = models.ForeignKey(
+        InvoiceLine, on_delete=models.PROTECT, related_name="provisional_settlements"
+    )
+    source_movement = models.ForeignKey(
+        StockMovement, on_delete=models.PROTECT, related_name="provisional_settlements"
+    )
+    qty_milli = models.BigIntegerField("مقدار پوشش‌داده‌شده (هزارم واحد)")
+    diff_rial = models.BigIntegerField("تفاوت بهای تعدیل (ریال)")
+    status = models.CharField(
+        "وضعیت", max_length=16, choices=STATUS_CHOICES, default=STATUS_ACTIVE, db_index=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "تسویه بهای موقت (P-17)"
+        verbose_name_plural = "تسویه‌های بهای موقت (P-17)"
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(qty_milli__gt=0),
+                name="ck_prov_settlement_qty_pos",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Settlement #{self.id}: line {self.sale_line_id} diff={self.diff_rial} ({self.status})"

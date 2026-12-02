@@ -521,6 +521,7 @@ def reopen_fiscal_year(
                     reason=f"بازکردن سال مالی {fy_locked.name}: {clean_reason}",
                     actor=actor,
                     ip_address=ip_address,
+                    _domain_call=True,
                 )
 
         rev_p20 = None
@@ -533,6 +534,7 @@ def reopen_fiscal_year(
                     reason=f"بازکردن سال مالی قبل ({fy_locked.name}): {clean_reason}",
                     actor=actor,
                     ip_address=ip_address,
+                    _domain_call=True,
                 )
 
         fy_locked.closing_entry = None

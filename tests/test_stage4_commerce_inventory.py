@@ -602,7 +602,7 @@ def test_t16_t17_and_invoice_reversal(business, s4_env, manager_user, accountant
     assert sc1_je["5102"] == (220_000, 0)
     assert sc1_je["1106"] == (0, 220_000)
 
-    # T-17 Part 2: StockCount surplus while item is negative covers 5101 first, not fake 5102 profit
+    # T-17 Part 2 (v4.1 Fix-05): StockCount while item has negative stock is rejected
     neg_item = create_item(
         business=business,
         item_type=Item.TYPE_GOODS,
@@ -628,16 +628,14 @@ def test_t16_t17_and_invoice_reversal(business, s4_env, manager_user, accountant
         confirm_warnings=True,
         actor=accountant_user,
     )
-    # Now neg_item is -2 (uncovered 200,000). Count +1 (diff +3) at unit valuation 120,000
-    sc2 = post_stock_count(
-        business=business,
-        effective_date=jalali_to_gregorian("1405/06/12"),
-        lines=[StockCountLineInput(item=neg_item, counted_qty_milli=1_000, unit_valuation_rial=120_000)],
-        actor=accountant_user,
-    )
-    # 5102 should ONLY be credited 120,000 (for the +1 positive surplus), while 200,000 settles 5101
-    je_5102 = sum(l.credit - l.debit for l in sc2.journal_entry.lines.filter(account__code="5102"))
-    assert je_5102 == 120_000
+    # Now neg_item is -2 (uncovered 200,000). StockCount must be rejected until negative stock is covered by purchase/opening.
+    with pytest.raises(ValidationError, match="موجودی سیستمی"):
+        post_stock_count(
+            business=business,
+            effective_date=jalali_to_gregorian("1405/06/12"),
+            lines=[StockCountLineInput(item=neg_item, counted_qty_milli=1_000, unit_valuation_rial=120_000)],
+            actor=accountant_user,
+        )
     assert rebuild_stock_balance(business=business, item=neg_item, warehouse=wh)["value_diff"] == 0
 
     # Invoice reversal blocked when return exists; allowed after reversing return
