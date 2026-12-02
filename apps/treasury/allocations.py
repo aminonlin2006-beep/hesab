@@ -822,38 +822,93 @@ def release_allocation(
     if not clean_reason:
         raise ValidationError("ذکر دلیل آزادسازی تخصیص الزامی است.")
 
+    # Unlocked pre-read to discover party, source, and target before calling canonical lock planner (Fix-10b)
+    alloc_ref = Allocation.objects.filter(pk=allocation.pk).first()
+    if alloc_ref is None:
+        raise ValidationError("تخصیص یافت نشد.")
+    rel_party_id = None
+    if alloc_ref.source_type == Allocation.SOURCE_CASH_TX:
+        rel_party_id = (
+            CashTransaction.objects.filter(pk=alloc_ref.source_id)
+            .values_list("party_id", flat=True)
+            .first()
+        )
+    elif alloc_ref.source_type == Allocation.SOURCE_RETURN_CREDIT:
+        rel_party_id = (
+            Invoice.objects.filter(pk=alloc_ref.source_id)
+            .values_list("party_id", flat=True)
+            .first()
+        )
+    elif alloc_ref.source_type == Allocation.SOURCE_OPENING_BALANCE_CREDIT:
+        rel_party_id = (
+            OpeningPartyBalance.objects.filter(pk=alloc_ref.source_id)
+            .values_list("party_id", flat=True)
+            .first()
+        )
+    elif alloc_ref.source_type == Allocation.SOURCE_PARTY_ADJUSTMENT:
+        rel_party_id = (
+            PartyAdjustment.objects.filter(pk=alloc_ref.source_id)
+            .values_list("party_id", flat=True)
+            .first()
+        )
+
     with transaction.atomic():
-        locked = Allocation.objects.select_for_update().get(pk=allocation.pk)
+        acquire_posting_locks(
+            business_id=alloc_ref.business_id,
+            party_ids=[rel_party_id] if rel_party_id is not None else [],
+            invoice_ids=[
+                *(
+                    [alloc_ref.source_id]
+                    if alloc_ref.source_type == Allocation.SOURCE_RETURN_CREDIT
+                    else []
+                ),
+                *(
+                    [alloc_ref.target_id]
+                    if alloc_ref.target_type == Allocation.TARGET_INVOICE
+                    else []
+                ),
+            ],
+            cash_tx_ids=[
+                *(
+                    [alloc_ref.source_id]
+                    if alloc_ref.source_type == Allocation.SOURCE_CASH_TX
+                    else []
+                ),
+                *(
+                    [alloc_ref.target_id]
+                    if alloc_ref.target_type in (Allocation.TARGET_REFUND, Allocation.TARGET_ACCRUED_EXPENSE)
+                    else []
+                ),
+            ],
+            opening_balance_ids=[
+                *(
+                    [alloc_ref.source_id]
+                    if alloc_ref.source_type == Allocation.SOURCE_OPENING_BALANCE_CREDIT
+                    else []
+                ),
+                *(
+                    [alloc_ref.target_id]
+                    if alloc_ref.target_type == Allocation.TARGET_OPENING_BALANCE
+                    else []
+                ),
+            ],
+            party_adjustment_ids=[
+                *(
+                    [alloc_ref.source_id]
+                    if alloc_ref.source_type == Allocation.SOURCE_PARTY_ADJUSTMENT
+                    else []
+                ),
+                *(
+                    [alloc_ref.target_id]
+                    if alloc_ref.target_type == Allocation.TARGET_PARTY_ADJUSTMENT
+                    else []
+                ),
+            ],
+            allocation_ids=[alloc_ref.pk],
+        )
+        locked = Allocation.objects.get(pk=alloc_ref.pk)
         if locked.status != Allocation.STATUS_ACTIVE:
             raise ValidationError("این تخصیص پیش‌تر آزاد شده است.")
-        # Lock Party row when releasing allocation (Fix-11)
-        rel_party_id = None
-        if locked.source_type == Allocation.SOURCE_CASH_TX:
-            rel_party_id = (
-                CashTransaction.objects.filter(pk=locked.source_id)
-                .values_list("party_id", flat=True)
-                .first()
-            )
-        elif locked.source_type == Allocation.SOURCE_RETURN_CREDIT:
-            rel_party_id = (
-                Invoice.objects.filter(pk=locked.source_id)
-                .values_list("party_id", flat=True)
-                .first()
-            )
-        elif locked.source_type == Allocation.SOURCE_OPENING_BALANCE_CREDIT:
-            rel_party_id = (
-                OpeningPartyBalance.objects.filter(pk=locked.source_id)
-                .values_list("party_id", flat=True)
-                .first()
-            )
-        elif locked.source_type == Allocation.SOURCE_PARTY_ADJUSTMENT:
-            rel_party_id = (
-                PartyAdjustment.objects.filter(pk=locked.source_id)
-                .values_list("party_id", flat=True)
-                .first()
-            )
-        if rel_party_id is not None:
-            Party.objects.select_for_update().filter(pk=rel_party_id).first()
         locked.status = Allocation.STATUS_RELEASED
         locked.released_at = timezone.now()
         locked.release_reason = clean_reason

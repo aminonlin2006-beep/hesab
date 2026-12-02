@@ -18,14 +18,17 @@ def acquire_posting_locks(
     invoice_ids: Sequence[int] = (),
     cash_tx_ids: Sequence[int] = (),
     opening_balance_ids: Sequence[int] = (),
+    opening_batch_ids: Sequence[int] = (),
     party_adjustment_ids: Sequence[int] = (),
+    allocation_ids: Sequence[int] = (),
 ) -> None:
     """Acquire row locks in strict canonical order inside an active transaction:
     1. Business & FiscalYear (FOR SHARE on PostgreSQL)
     2. StockBalance ordered by (item_id, warehouse_id) (INSERT ON CONFLICT DO NOTHING, then FOR UPDATE)
     3. FinancialAccount ordered by id (FOR UPDATE)
     4. Party ordered by id (FOR UPDATE)
-    5. Invoice / CashTransaction / OpeningPartyBalance / PartyAdjustment ordered by id (FOR UPDATE)
+    5. Invoice / CashTransaction / OpeningPartyBalance / OpeningBatch / PartyAdjustment ordered by id (FOR UPDATE)
+    6. Allocation ordered by id (FOR UPDATE)
     """
     is_pg = connection.vendor == "postgresql"
 
@@ -132,11 +135,30 @@ def acquire_posting_locks(
             .order_by("id")
         )
 
+    unique_batches = sorted({bid for bid in opening_batch_ids if bid is not None})
+    if unique_batches:
+        OpeningBatch = apps.get_model("treasury", "OpeningBatch")
+        list(
+            OpeningBatch.objects.select_for_update()
+            .filter(business_id=business_id, id__in=unique_batches)
+            .order_by("id")
+        )
+
     unique_adjs = sorted({aid for aid in party_adjustment_ids if aid is not None})
     if unique_adjs:
         PartyAdjustment = apps.get_model("treasury", "PartyAdjustment")
         list(
             PartyAdjustment.objects.select_for_update()
             .filter(business_id=business_id, id__in=unique_adjs)
+            .order_by("id")
+        )
+
+    # 6. Allocation ordered by id (last of all)
+    unique_allocs = sorted({al_id for al_id in allocation_ids if al_id is not None})
+    if unique_allocs:
+        Allocation = apps.get_model("treasury", "Allocation")
+        list(
+            Allocation.objects.select_for_update()
+            .filter(business_id=business_id, id__in=unique_allocs)
             .order_by("id")
         )

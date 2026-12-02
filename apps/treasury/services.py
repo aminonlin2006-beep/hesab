@@ -578,24 +578,29 @@ def post_opening_balance(
     fa_ids = sorted(
         {r["financial_account"].id for r in resolved if r["line_kind"] == OpeningBatchLine.KIND_CASH_BANK}
     )
+    party_ids = sorted(
+        {r["party"].id for r in resolved if r["line_kind"] == OpeningBatchLine.KIND_PARTY}
+    )
 
     try:
         with transaction.atomic():
-            for _, _, item_obj, wh_obj in goods_pairs:
-                ensure_stock_balance_row(business=business, item=item_obj, warehouse=wh_obj)
-            if goods_pairs:
-                list(
-                    StockBalance.objects.select_for_update()
-                    .filter(business=business, item_id__in=[g[0] for g in goods_pairs])
-                    .order_by("item_id", "warehouse_id")
-                )
-
-            if fa_ids:
-                list(
-                    FinancialAccount.objects.select_for_update()
-                    .filter(business=business, id__in=fa_ids)
-                    .order_by("id")
-                )
+            acquire_posting_locks(
+                business_id=business.id,
+                fiscal_year_id=fy.id,
+                stock_items=[(it_id, wh_id) for it_id, wh_id, _, _ in goods_pairs],
+                financial_account_ids=fa_ids,
+                party_ids=party_ids,
+            )
+            locked_biz = Business.objects.get(pk=business.id)
+            if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
+                raise ValidationError("تاریخ افتتاحیه در بازه قفل‌شده قرار دارد.")
+            locked_fy = FiscalYear.objects.get(pk=fy.id)
+            if locked_fy.status != FiscalYear.STATUS_OPEN:
+                raise ValidationError("سال مالی باز متناظر با تاریخ افتتاحیه یافت نشد.")
+            if OpeningBatch.objects.filter(
+                business=locked_biz, status=OpeningBatch.STATUS_POSTED
+            ).exists():
+                raise ValidationError("سند افتتاحیه شروع کار پیش‌تر ثبت شده است.")
 
             batch = OpeningBatch.objects.create(
                 business=business,
@@ -803,33 +808,43 @@ def reverse_opening_balance(
     if business.lock_date is not None and effective_date <= business.lock_date:
         raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
 
+    pre_lines = list(
+        batch.lines.select_related("financial_account", "item", "warehouse").order_by(
+            "line_no", "id"
+        )
+    )
+    default_wh = ensure_default_warehouse(business)
+    pre_stock = [
+        (l.item_id, (l.warehouse_id or default_wh.id))
+        for l in pre_lines
+        if l.item_id is not None
+    ]
+    pre_fas = sorted({l.financial_account_id for l in pre_lines if l.financial_account_id is not None})
+    pre_parties = sorted({l.party_id for l in pre_lines if l.party_id is not None})
+
     with transaction.atomic():
-        locked_batch = OpeningBatch.objects.select_for_update().get(pk=batch.pk)
+        acquire_posting_locks(
+            business_id=business.id,
+            fiscal_year_id=batch.fiscal_year_id,
+            stock_items=pre_stock,
+            financial_account_ids=pre_fas,
+            party_ids=pre_parties,
+            opening_batch_ids=[batch.id],
+        )
+        locked_biz = Business.objects.get(pk=business.id)
+        locked_batch = OpeningBatch.objects.get(pk=batch.pk)
         if locked_batch.status != OpeningBatch.STATUS_POSTED:
             raise ValidationError("این دسته افتتاحیه پیش‌تر معکوس شده است.")
+        if effective_date < locked_batch.effective_date:
+            raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ افتتاحیه باشد.")
+        if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
+            raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
 
         lines = list(
             locked_batch.lines.select_related("financial_account", "item", "warehouse").order_by(
                 "line_no", "id"
             )
         )
-
-        item_ids = sorted({l.item_id for l in lines if l.item_id is not None})
-        if item_ids:
-            list(
-                StockBalance.objects.select_for_update()
-                .filter(business=business, item_id__in=item_ids)
-                .order_by("item_id", "warehouse_id")
-            )
-        fa_ids = sorted(
-            {l.financial_account_id for l in lines if l.financial_account_id is not None}
-        )
-        if fa_ids:
-            list(
-                FinancialAccount.objects.select_for_update()
-                .filter(business=business, id__in=fa_ids)
-                .order_by("id")
-            )
 
         inv_by_wh: dict[int, tuple[Warehouse, list[Item]]] = {}
         for line in lines:
@@ -2114,30 +2129,80 @@ def reverse_cash_transaction(
         if business.lock_date is not None and effective_date <= business.lock_date:
             raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
 
+        fa_ids = sorted(
+            {
+                fid
+                for fid in (tx.financial_account_id, tx.destination_financial_account_id)
+                if fid is not None
+            }
+        )
+        # Unlocked pre-read of related allocations to collect parties & allocation IDs for canonical lock planner
+        pre_alloc_rows = list(
+            Allocation.objects.filter(
+                business=business,
+                status=Allocation.STATUS_ACTIVE,
+                source_type=Allocation.SOURCE_CASH_TX,
+                source_id=tx.id,
+            ).values("id", "target_type", "target_id")
+        ) + list(
+            Allocation.objects.filter(
+                business=business,
+                status=Allocation.STATUS_ACTIVE,
+                target_type__in=(Allocation.TARGET_REFUND, Allocation.TARGET_ACCRUED_EXPENSE),
+                target_id=tx.id,
+            ).values("id", "source_type", "source_id")
+        )
+        pre_alloc_ids = [r["id"] for r in pre_alloc_rows]
+        pre_party_ids = {tx.party_id} if tx.party_id is not None else set()
+        for r in pre_alloc_rows:
+            if r.get("source_type") == Allocation.SOURCE_CASH_TX:
+                pid = CashTransaction.objects.filter(pk=r["source_id"]).values_list("party_id", flat=True).first()
+                if pid:
+                    pre_party_ids.add(pid)
+            elif r.get("source_type") == Allocation.SOURCE_RETURN_CREDIT:
+                pid = Invoice.objects.filter(pk=r["source_id"]).values_list("party_id", flat=True).first()
+                if pid:
+                    pre_party_ids.add(pid)
+
         with transaction.atomic():
-            fa_ids = sorted(
-                {
-                    fid
-                    for fid in (tx.financial_account_id, tx.destination_financial_account_id)
-                    if fid is not None
-                }
+            acquire_posting_locks(
+                business_id=business.id,
+                fiscal_year_id=tx.fiscal_year_id,
+                financial_account_ids=fa_ids,
+                party_ids=sorted(pre_party_ids),
+                cash_tx_ids=[tx.id],
+                allocation_ids=pre_alloc_ids,
             )
+            locked_biz = Business.objects.get(pk=business.id)
             locked_fas: dict[int, FinancialAccount] = {}
             if fa_ids:
                 for lfa in (
-                    FinancialAccount.objects.select_for_update()
-                    .filter(business=business, id__in=fa_ids)
+                    FinancialAccount.objects.filter(business=business, id__in=fa_ids)
                     .order_by("id")
                 ):
                     locked_fas[lfa.id] = lfa
 
-            locked_tx = CashTransaction.objects.select_for_update().get(pk=tx.pk)
+            locked_tx = CashTransaction.objects.get(pk=tx.pk)
             if locked_tx.status != CashTransaction.STATUS_POSTED:
                 raise ValidationError("این تراکنش پیش‌تر معکوس شده است.")
+            if effective_date < locked_tx.effective_date:
+                raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ تراکنش باشد.")
+            if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
+                raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
+
+            # Fix-10b: Block reversing a receipt/payment that has active allocations to a Refund (P-22/P-23)
+            if Allocation.objects.filter(
+                business=business,
+                source_type=Allocation.SOURCE_CASH_TX,
+                source_id=locked_tx.id,
+                target_type=Allocation.TARGET_REFUND,
+                status=Allocation.STATUS_ACTIVE,
+            ).exists():
+                raise ValidationError("این تراکنش دارای استرداد فعال است؛ ابتدا سند استرداد را معکوس کنید.")
 
             # Release any active allocations linked as source or target
             now = timezone.now()
-            for alloc in Allocation.objects.select_for_update().filter(
+            for alloc in Allocation.objects.filter(
                 business=business,
                 source_type=Allocation.SOURCE_CASH_TX,
                 source_id=locked_tx.id,
@@ -2148,7 +2213,7 @@ def reverse_cash_transaction(
                 alloc.release_reason = f"معکوس سند خزانه: {clean_reason}"
                 alloc.save(update_fields=["status", "released_at", "release_reason"])
 
-            for alloc in Allocation.objects.select_for_update().filter(
+            for alloc in Allocation.objects.filter(
                 business=business,
                 target_type__in=(Allocation.TARGET_REFUND, Allocation.TARGET_ACCRUED_EXPENSE),
                 target_id=locked_tx.id,
@@ -2339,14 +2404,21 @@ def post_party_adjustment(
         ).hexdigest()
 
         with transaction.atomic():
-            if clean_idem is not None:
-                existing = PartyAdjustment.objects.filter(
-                    business=business, idempotency_key=clean_idem
-                ).first()
-                if existing is not None:
-                    if existing.payload_hash == payload_hash:
-                        return existing
-                    raise ValidationError("کلید یکتایی تکراری با محتوای متفاوت ارسال شده است.")
+            slot, is_dup = acquire_idempotency_slot(business, clean_idem, payload_hash)
+            if is_dup and slot is not None and slot.result_id is not None:
+                return PartyAdjustment.objects.get(business=business, pk=slot.result_id)
+
+            acquire_posting_locks(
+                business_id=business.id,
+                fiscal_year_id=fy.id,
+                party_ids=[party_obj.id],
+            )
+            locked_biz = Business.objects.get(pk=business.id)
+            if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
+                raise ValidationError("تاریخ سند تعدیل در بازه قفل‌شده قرار دارد.")
+            locked_fy = FiscalYear.objects.get(pk=fy.id)
+            if locked_fy.status != FiscalYear.STATUS_OPEN:
+                raise ValidationError("سال مالی باز متناظر با تاریخ سند یافت نشد.")
 
             adj = PartyAdjustment.objects.create(
                 business=business,
@@ -2431,6 +2503,7 @@ def post_party_adjustment(
                 update_fields=["number", "journal_entry", "status", "posted_by", "posted_at"]
             )
             verify_source_parity(business, "party_adjustment", adj.id)
+            complete_idempotency_slot(slot, "party_adjustment", adj.id)
 
             record_audit_event(
                 event_type="party_adjustment_posted",
@@ -2491,10 +2564,38 @@ def reverse_party_adjustment(
     if business.lock_date is not None and effective_date <= business.lock_date:
         raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
 
+    pre_alloc_ids = list(
+        Allocation.objects.filter(
+            business=business,
+            status=Allocation.STATUS_ACTIVE,
+            source_type=Allocation.SOURCE_PARTY_ADJUSTMENT,
+            source_id=adjustment.id,
+        ).values_list("id", flat=True)
+    ) + list(
+        Allocation.objects.filter(
+            business=business,
+            status=Allocation.STATUS_ACTIVE,
+            target_type=Allocation.TARGET_PARTY_ADJUSTMENT,
+            target_id=adjustment.id,
+        ).values_list("id", flat=True)
+    )
+
     with transaction.atomic():
-        locked = PartyAdjustment.objects.select_for_update().get(pk=adjustment.pk)
+        acquire_posting_locks(
+            business_id=business.id,
+            fiscal_year_id=adjustment.fiscal_year_id,
+            party_ids=[adjustment.party_id],
+            party_adjustment_ids=[adjustment.id],
+            allocation_ids=pre_alloc_ids,
+        )
+        locked_biz = Business.objects.get(pk=business.id)
+        locked = PartyAdjustment.objects.get(pk=adjustment.pk)
         if locked.status != PartyAdjustment.STATUS_POSTED:
             raise ValidationError("این سند تعدیل پیش‌تر معکوس شده است.")
+        if effective_date < locked.effective_date:
+            raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ سند تعدیل باشد.")
+        if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
+            raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
         has_active_alloc = (
             Allocation.objects.filter(
                 business=business,

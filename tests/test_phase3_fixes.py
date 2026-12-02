@@ -558,3 +558,269 @@ def test_fix15_cash_outflow_balance_query_count(manager_user, accountant_user):
         )
     assert len(ctx) <= 5
     assert res["would_go_negative"] is False
+
+
+@pytest.mark.django_db(transaction=True)
+def test_fix10b_1_concurrent_reverse_receipt_and_refund(manager_user, accountant_user):
+    """Fix-10b.1: 100k unallocated receipt, concurrent reverse_cash_transaction & 100k refund -> strictly 1 succeeds."""
+    from apps.treasury.services import reverse_cash_transaction
+
+    env = _setup_p3_biz("p3-fix10b-1", manager_user, accountant_user)
+    biz = env["business"]
+    cash1 = env["cash1"]
+    cust = env["customer"]
+
+    rcpt = post_cash_transaction(
+        business=biz,
+        tx_type=CashTransaction.TX_RECEIPT,
+        effective_date=jalali_to_gregorian("1405/02/01"),
+        amount_rial=100_000,
+        financial_account=cash1,
+        party=cust,
+        actor=accountant_user,
+    )
+
+    def do_reverse():
+        try:
+            reverse_cash_transaction(
+                tx=rcpt,
+                effective_date=jalali_to_gregorian("1405/02/02"),
+                reason="معکوس همزمان",
+                actor=accountant_user,
+            )
+            return "ok"
+        except ValidationError:
+            return "rejected"
+        finally:
+            connections.close_all()
+
+    def do_refund():
+        try:
+            post_cash_transaction(
+                business=biz,
+                tx_type=CashTransaction.TX_CUSTOMER_REFUND,
+                effective_date=jalali_to_gregorian("1405/02/02"),
+                amount_rial=100_000,
+                financial_account=cash1,
+                party=cust,
+                actor=accountant_user,
+            )
+            return "ok"
+        except ValidationError:
+            return "rejected"
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(do_reverse)
+        f2 = pool.submit(do_refund)
+        results = sorted([f1.result(), f2.result()])
+    assert results == ["ok", "rejected"]
+    assert check_integrity(biz) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_fix10b_2_concurrent_reverse_receipt_and_close_fy(manager_user, accountant_user):
+    """Fix-10b.2: Concurrent reverse_cash_transaction on last day of FY & close_fiscal_year."""
+    from apps.treasury.services import reverse_cash_transaction
+
+    env = _setup_p3_biz("p3-fix10b-2", manager_user, accountant_user)
+    biz = env["business"]
+    fy = env["fy"]
+    cash1 = env["cash1"]
+    cust = env["customer"]
+    next_fy = create_fiscal_year(
+        business=biz,
+        name="۱۴۰۶",
+        start_date=jalali_to_gregorian("1406/01/01"),
+        end_date=jalali_to_gregorian("1406/12/29"),
+        actor=manager_user,
+    )
+    rcpt = post_cash_transaction(
+        business=biz,
+        tx_type=CashTransaction.TX_RECEIPT,
+        effective_date=jalali_to_gregorian("1405/12/29"),
+        amount_rial=100_000,
+        financial_account=cash1,
+        party=cust,
+        actor=accountant_user,
+    )
+
+    def do_reverse():
+        try:
+            reverse_cash_transaction(
+                tx=rcpt,
+                effective_date=jalali_to_gregorian("1405/12/29"),
+                reason="معکوس روز آخر",
+                actor=accountant_user,
+            )
+            return "reversed"
+        except ValidationError:
+            return "rejected"
+        finally:
+            connections.close_all()
+
+    def do_close():
+        try:
+            close_fiscal_year(
+                business=biz,
+                fiscal_year=fy,
+                next_fiscal_year=next_fy,
+                actor=manager_user,
+            )
+            return "closed"
+        except ValidationError:
+            return "close_rejected"
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(do_reverse)
+        f2 = pool.submit(do_close)
+        f1.result()
+        f2.result()
+
+    assert check_integrity(biz) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_fix10b_3_no_deadlock_release_allocate_reverse_30_iters(manager_user, accountant_user):
+    """Fix-10b.3: 30 iterations of concurrent release_allocation, allocate_amount, reverse_cash_transaction -> 0 deadlocks."""
+    from apps.treasury.allocations import release_allocation
+    from apps.treasury.services import reverse_cash_transaction
+
+    env = _setup_p3_biz("p3-fix10b-3", manager_user, accountant_user)
+    biz = env["business"]
+    cash1 = env["cash1"]
+    cust = env["customer"]
+    goods = env["goods"]
+
+    inv = post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_SALES,
+        effective_date=jalali_to_gregorian("1405/02/01"),
+        party=cust,
+        lines=[InvoiceLineInput(item=goods, qty_milli=30_000, unit_price_rial=100_000)],
+        actor=accountant_user,
+    )
+
+    for i in range(30):
+        rcpt1 = post_cash_transaction(
+            business=biz,
+            tx_type=CashTransaction.TX_RECEIPT,
+            effective_date=jalali_to_gregorian("1405/02/02"),
+            amount_rial=50_000,
+            financial_account=cash1,
+            party=cust,
+            actor=accountant_user,
+        )
+        rcpt2 = post_cash_transaction(
+            business=biz,
+            tx_type=CashTransaction.TX_RECEIPT,
+            effective_date=jalali_to_gregorian("1405/02/02"),
+            amount_rial=50_000,
+            financial_account=cash1,
+            party=cust,
+            actor=accountant_user,
+        )
+        alloc1 = allocate_amount(
+            business=biz,
+            source_type=Allocation.SOURCE_CASH_TX,
+            source_id=rcpt1.id,
+            target_type=Allocation.TARGET_INVOICE,
+            target_id=inv.id,
+            amount_rial=50_000,
+            actor=accountant_user,
+        )
+
+        def do_release():
+            try:
+                release_allocation(allocation=alloc1, reason="تست همزمانی", actor=accountant_user)
+            except ValidationError:
+                pass
+            finally:
+                connections.close_all()
+
+        def do_alloc():
+            try:
+                allocate_amount(
+                    business=biz,
+                    source_type=Allocation.SOURCE_CASH_TX,
+                    source_id=rcpt2.id,
+                    target_type=Allocation.TARGET_INVOICE,
+                    target_id=inv.id,
+                    amount_rial=50_000,
+                    actor=accountant_user,
+                )
+            except ValidationError:
+                pass
+            finally:
+                connections.close_all()
+
+        def do_rev():
+            try:
+                reverse_cash_transaction(
+                    tx=rcpt1,
+                    effective_date=jalali_to_gregorian("1405/02/03"),
+                    reason="معکوس همزمان",
+                    actor=accountant_user,
+                )
+            except ValidationError:
+                pass
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f1 = pool.submit(do_release)
+            f2 = pool.submit(do_alloc)
+            f3 = pool.submit(do_rev)
+            f1.result()
+            f2.result()
+            f3.result()
+
+    assert check_integrity(biz) == []
+
+
+def test_fix10b_4_structural_all_posting_functions_use_acquire_posting_locks():
+    """Fix-10b.4: AST structural check that every public post_*/reverse_*/allocate_amount/release_allocation calls acquire_posting_locks."""
+    import ast
+    from pathlib import Path
+    from django.conf import settings
+
+    # Explicit allowlist with documented architectural reasons
+    ALLOWLIST = {
+        ("apps/ledger/services.py", "post_journal_entry"): "Low-level ledger primitive invoked inside domain services that already hold acquire_posting_locks",
+        ("apps/ledger/services.py", "reverse_journal_entry"): "Low-level ledger primitive invoked inside domain services that already hold acquire_posting_locks",
+        ("apps/ledger/services.py", "post_closing_entry_p19"): "Closing primitive invoked inside close_fiscal_year under Business/FiscalYear FOR UPDATE",
+        ("apps/ledger/services.py", "post_opening_carryforward_entry_p20"): "Closing primitive invoked inside close_fiscal_year under Business/FiscalYear FOR UPDATE",
+        ("apps/inventory/services.py", "reverse_stock_movements_for_source"): "Internal stock reversal helper invoked inside reverse_invoice / reverse_opening_balance under acquire_posting_locks",
+    }
+
+    target_names = {"allocate_amount", "release_allocation"}
+    base = Path(settings.BASE_DIR)
+    files = sorted((base / "apps").glob("*/services.py")) + [
+        base / "apps" / "treasury" / "allocations.py"
+    ]
+
+    missing: list[str] = []
+    for fpath in files:
+        rel = str(fpath.relative_to(base))
+        tree = ast.parse(fpath.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef):
+                fn = node.name
+                if fn.startswith("post_") or fn.startswith("reverse_") or fn in target_names:
+                    if (rel, fn) in ALLOWLIST:
+                        continue
+                    called = any(
+                        isinstance(sub, ast.Call)
+                        and (
+                            (isinstance(sub.func, ast.Name) and sub.func.id == "acquire_posting_locks")
+                            or (isinstance(sub.func, ast.Attribute) and sub.func.attr == "acquire_posting_locks")
+                        )
+                        for sub in ast.walk(node)
+                    )
+                    if not called:
+                        missing.append(f"{rel}:{fn}")
+
+    assert missing == [], f"Functions missing acquire_posting_locks: {missing}"
