@@ -383,3 +383,29 @@ class DocumentCounter(models.Model):
             cursor.execute(sql, [business_id, doc_type, fiscal_year_id])
             row = cursor.fetchone()
         return int(row[0])
+
+
+class IdempotencyKey(models.Model):
+    """Concurrency-safe idempotency slot table (Fix-13)."""
+
+    business = models.ForeignKey(
+        Business, on_delete=models.PROTECT, related_name="idempotency_keys"
+    )
+    key = models.CharField("کلید یکتایی", max_length=128)
+    request_hash = models.CharField("هش درخواست", max_length=64)
+    result_type = models.CharField("نوع نتیجه", max_length=32, blank=True, default="")
+    result_id = models.BigIntegerField("شناسه نتیجه", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "کلید یکتایی"
+        verbose_name_plural = "کلیدهای یکتایی"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["business", "key"],
+                name="uq_core_idempotency_key",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.business_id}:{self.key} -> {self.result_type}#{self.result_id}"

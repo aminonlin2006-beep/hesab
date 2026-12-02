@@ -22,6 +22,8 @@ from apps.treasury.allocations import (
     get_invoice_open_balance,
     get_opening_balance_open_amount,
     get_source_remaining_capacity,
+    list_party_credit_sources,
+    list_party_open_targets,
 )
 from apps.treasury.models import (
     CashMovement,
@@ -397,6 +399,17 @@ def party_balances_report(
         elif t in (CashTransaction.TX_VENDOR_REFUND, CashTransaction.TX_EXPENSE_ACCRUED):
             ap_by_party[pid] += amt
 
+    for adj in PartyAdjustment.objects.filter(
+        business=business,
+        status=PartyAdjustment.STATUS_POSTED,
+        effective_date__lte=end,
+    ):
+        delta = adj.amount_rial if adj.direction == PartyAdjustment.DIR_INCREASE else -adj.amount_rial
+        if adj.account_code == PartyAdjustment.ACCOUNT_AR:
+            ar_by_party[adj.party_id] += delta
+        else:
+            ap_by_party[adj.party_id] += delta
+
     parties = list(Party.objects.filter(business=business).order_by("-is_system", "name"))
     rows: list[dict[str, Any]] = []
     total_ar = 0
@@ -433,91 +446,48 @@ def open_invoices_report(
     party: Party | None = None,
     invoice_type: str | None = None,
 ) -> dict[str, Any]:
-    """Open sales/purchase invoices and open AR/AP opening balances with remaining amounts."""
+    """Open AR/AP targets from list_party_open_targets (Fix-09b)."""
     business = fiscal_year.business
-    qs = (
-        Invoice.objects.filter(
-            business=business,
-            status=Invoice.STATUS_POSTED,
-            invoice_type__in=(Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE),
-            effective_date__lte=fiscal_year.end_date,
-        )
-        .select_related("party")
-        .order_by("effective_date", "number", "id")
+    parties = [party] if party is not None else list(
+        Party.objects.filter(business=business).order_by("-is_system", "name")
     )
-    if party is not None:
-        qs = qs.filter(party=party)
-    if invoice_type in (Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE):
-        qs = qs.filter(invoice_type=invoice_type)
+    sides: list[str] = []
+    if invoice_type == Invoice.TYPE_SALES:
+        sides = ["customer"]
+    elif invoice_type == Invoice.TYPE_PURCHASE:
+        sides = ["vendor"]
+    else:
+        sides = ["customer", "vendor"]
 
     rows: list[dict[str, Any]] = []
     total_open_ar = 0
     total_open_ap = 0
-    for inv in qs:
-        bal_info = get_invoice_open_balance(inv)
-        if bal_info["open_balance"] <= 0:
-            continue
-        if inv.invoice_type == Invoice.TYPE_SALES:
-            total_open_ar += bal_info["open_balance"]
-        else:
-            total_open_ap += bal_info["open_balance"]
-        rows.append(
-            {
-                "kind": "invoice",
-                "invoice": inv,
-                "party": inv.party,
-                "doc_label": inv.get_invoice_type_display(),
-                "doc_number": inv.number,
-                "effective_date": inv.effective_date,
-                "effective_net": bal_info["effective_net"],
-                "allocated": bal_info["active_allocations"],
-                "open_balance": bal_info["open_balance"],
-                "settlement_status": bal_info["settlement_status"],
-            }
-        )
+    for p in parties:
+        for side in sides:
+            for tgt in list_party_open_targets(
+                business, p, side, up_to_date=fiscal_year.end_date
+            ):
+                amt = tgt["open_balance"]
+                if side == "customer":
+                    total_open_ar += amt
+                else:
+                    total_open_ap += amt
+                rows.append(
+                    {
+                        "kind": tgt["target_type"],
+                        "invoice": tgt["obj"] if tgt["target_type"] == "invoice" else None,
+                        "party": p,
+                        "doc_label": tgt["doc_label"],
+                        "doc_number": tgt["doc_number"],
+                        "effective_date": tgt["effective_date"],
+                        "effective_net": tgt["original_amount"],
+                        "allocated": tgt["allocated_amount"],
+                        "open_balance": amt,
+                        "settlement_status": tgt["settlement_status"],
+                    }
+                )
 
-    opb_qs = (
-        OpeningPartyBalance.objects.filter(
-            business=business,
-            status=OpeningPartyBalance.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-        )
-        .select_related("party")
-        .order_by("effective_date", "id")
-    )
-    if party is not None:
-        opb_qs = opb_qs.filter(party=party)
-    for opb in opb_qs:
-        is_ar_open = opb.account_code == OpeningPartyBalance.ACC_AR and opb.direction == OpeningPartyBalance.DIR_DEBIT
-        is_ap_open = opb.account_code == OpeningPartyBalance.ACC_AP and opb.direction == OpeningPartyBalance.DIR_CREDIT
-        if not (is_ar_open or is_ap_open):
-            continue
-        if invoice_type == Invoice.TYPE_SALES and not is_ar_open:
-            continue
-        if invoice_type == Invoice.TYPE_PURCHASE and not is_ap_open:
-            continue
-        open_amt = get_opening_balance_open_amount(opb)
-        if open_amt <= 0:
-            continue
-        if is_ar_open:
-            total_open_ar += open_amt
-        else:
-            total_open_ap += open_amt
-        rows.append(
-            {
-                "kind": "opening_balance",
-                "opening_balance": opb,
-                "party": opb.party,
-                "doc_label": "مانده افتتاحیه",
-                "doc_number": f"OPB-{opb.id}",
-                "effective_date": opb.effective_date,
-                "effective_net": opb.amount_rial,
-                "allocated": opb.amount_rial - open_amt,
-                "open_balance": open_amt,
-                "settlement_status": "partially_paid" if open_amt < opb.amount_rial else "open",
-            }
-        )
-
+    rows.sort(key=lambda r: (r["effective_date"], str(r["doc_number"])))
     meta = _report_meta(
         fiscal_year, date_from=fiscal_year.start_date, date_to=fiscal_year.end_date
     )
@@ -534,91 +504,42 @@ def unallocated_advances_report(
     fiscal_year: FiscalYear,
     party: Party | None = None,
 ) -> dict[str, Any]:
-    """Unallocated customer receipts (advances), vendor prepayments, and excess return credits."""
+    """Unallocated customer/vendor credit sources from list_party_credit_sources (Fix-09b)."""
     business = fiscal_year.business
+    parties = [party] if party is not None else list(
+        Party.objects.filter(business=business).order_by("-is_system", "name")
+    )
     rows: list[dict[str, Any]] = []
     total_customer_advance = 0
     total_vendor_advance = 0
 
-    tx_qs = (
-        CashTransaction.objects.filter(
-            business=business,
-            status=CashTransaction.STATUS_POSTED,
-            party__isnull=False,
-            effective_date__lte=fiscal_year.end_date,
-            tx_type__in=(CashTransaction.TX_RECEIPT, CashTransaction.TX_PAYMENT),
-        )
-        .select_related("party")
-        .order_by("effective_date", "number", "id")
-    )
-    if party is not None:
-        tx_qs = tx_qs.filter(party=party)
+    for p in parties:
+        for side in ("customer", "vendor"):
+            for src in list_party_credit_sources(
+                business, p, side, up_to_date=fiscal_year.end_date
+            ):
+                rem = src["remaining_capacity"]
+                if side == "customer":
+                    total_customer_advance += rem
+                else:
+                    total_vendor_advance += rem
+                rows.append(
+                    {
+                        "source_type": src["source_type"],
+                        "source_id": src["source_id"],
+                        "party": p,
+                        "side": side,
+                        "side_label": src["side_label"],
+                        "doc_label": src["doc_label"],
+                        "doc_number": src["doc_number"],
+                        "effective_date": src["effective_date"],
+                        "total_amount": src["total_amount"],
+                        "allocated_amount": src["allocated_amount"],
+                        "unallocated_amount": rem,
+                    }
+                )
 
-    for tx in tx_qs:
-        rem, tx_party, side = get_source_remaining_capacity(
-            business=business, source_type="cash_tx", source_id=tx.id
-        )
-        if rem <= 0:
-            continue
-        if side == "customer":
-            total_customer_advance += rem
-        else:
-            total_vendor_advance += rem
-        rows.append(
-            {
-                "source_type": "cash_tx",
-                "source_id": tx.id,
-                "party": tx_party,
-                "side": side,
-                "side_label": "پیش‌دریافت / بستانکاری مشتری" if side == "customer" else "پیش‌پرداخت به فروشنده",
-                "doc_label": tx.get_tx_type_display(),
-                "doc_number": str(tx.number or tx.id),
-                "effective_date": tx.effective_date,
-                "total_amount": tx.amount_rial,
-                "allocated_amount": tx.amount_rial - rem,
-                "unallocated_amount": rem,
-            }
-        )
-
-    ret_qs = (
-        Invoice.objects.filter(
-            business=business,
-            status=Invoice.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-            invoice_type__in=(Invoice.TYPE_SALES_RETURN, Invoice.TYPE_PURCHASE_RETURN),
-        )
-        .select_related("party", "reference_invoice")
-        .order_by("effective_date", "number", "id")
-    )
-    if party is not None:
-        ret_qs = ret_qs.filter(party=party)
-
-    for ret_inv in ret_qs:
-        rem, ret_party, side = get_source_remaining_capacity(
-            business=business, source_type="return_credit", source_id=ret_inv.id
-        )
-        if rem <= 0:
-            continue
-        if side == "customer":
-            total_customer_advance += rem
-        else:
-            total_vendor_advance += rem
-        rows.append(
-            {
-                "source_type": "return_credit",
-                "source_id": ret_inv.id,
-                "party": ret_party,
-                "side": side,
-                "side_label": "اعتبار مازاد برگشت از فروش" if side == "customer" else "اعتبار مازاد برگشت از خرید",
-                "doc_label": ret_inv.get_invoice_type_display(),
-                "doc_number": str(ret_inv.number or ret_inv.id),
-                "effective_date": ret_inv.effective_date,
-                "total_amount": ret_inv.net_total_rial,
-                "allocated_amount": max(0, ret_inv.net_total_rial - rem),
-                "unallocated_amount": rem,
-            }
-        )
-
+    rows.sort(key=lambda r: (r["effective_date"], r["source_type"], r["source_id"]))
     meta = _report_meta(
         fiscal_year, date_from=fiscal_year.start_date, date_to=fiscal_year.end_date
     )
@@ -635,7 +556,7 @@ def party_aging_report(
     fiscal_year: FiscalYear,
     as_of_date: datetime.date | None = None,
 ) -> dict[str, Any]:
-    """AR and AP aging analysis across 0-30, 31-60, 61-90, and 90+ day buckets."""
+    """AR and AP aging analysis across 0-30, 31-60, 61-90, and 90+ day buckets using list_party_open_targets (Fix-09b)."""
     business = fiscal_year.business
     ref_date = as_of_date or min(today_tehran(), fiscal_year.end_date)
     if ref_date < fiscal_year.start_date:
@@ -668,47 +589,15 @@ def party_aging_report(
             }
         return store[p.id]
 
-    for inv in (
-        Invoice.objects.filter(
-            business=business,
-            status=Invoice.STATUS_POSTED,
-            invoice_type__in=(Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE),
-            effective_date__lte=ref_date,
-        )
-        .select_related("party")
-        .order_by("effective_date", "id")
-    ):
-        bal_info = get_invoice_open_balance(inv)
-        amt = bal_info["open_balance"]
-        if amt <= 0:
-            continue
-        target_store = ar_by_party if inv.invoice_type == Invoice.TYPE_SALES else ap_by_party
-        row = _ensure_bucket(target_store, inv.party)
-        bk = _bucket_key(inv.effective_date)
-        row[f"b_{bk}"] += amt
-        row["total"] += amt
-
-    for opb in (
-        OpeningPartyBalance.objects.filter(
-            business=business,
-            status=OpeningPartyBalance.STATUS_POSTED,
-            effective_date__lte=ref_date,
-        )
-        .select_related("party")
-        .order_by("effective_date", "id")
-    ):
-        is_ar = opb.account_code == OpeningPartyBalance.ACC_AR and opb.direction == OpeningPartyBalance.DIR_DEBIT
-        is_ap = opb.account_code == OpeningPartyBalance.ACC_AP and opb.direction == OpeningPartyBalance.DIR_CREDIT
-        if not (is_ar or is_ap):
-            continue
-        amt = get_opening_balance_open_amount(opb)
-        if amt <= 0:
-            continue
-        target_store = ar_by_party if is_ar else ap_by_party
-        row = _ensure_bucket(target_store, opb.party)
-        bk = _bucket_key(opb.effective_date)
-        row[f"b_{bk}"] += amt
-        row["total"] += amt
+    for p in Party.objects.filter(business=business).order_by("id"):
+        for side in ("customer", "vendor"):
+            target_store = ar_by_party if side == "customer" else ap_by_party
+            for tgt in list_party_open_targets(business, p, side, up_to_date=ref_date):
+                amt = tgt["open_balance"]
+                row = _ensure_bucket(target_store, p)
+                bk = _bucket_key(tgt["effective_date"])
+                row[f"b_{bk}"] += amt
+                row["total"] += amt
 
     def _summarize(store: dict[int, dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, int]]:
         rows = sorted(store.values(), key=lambda r: (-r["total"], r["party"].name))

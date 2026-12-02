@@ -1,5 +1,6 @@
 from django.contrib import admin
 
+from apps.core.admin import ReadOnlyAdminMixin
 from apps.inventory.models import (
     Item,
     StockBalance,
@@ -28,11 +29,11 @@ class UnitConversionAdmin(admin.ModelAdmin):
 
 
 @admin.register(StockBalance)
-class StockBalanceAdmin(admin.ModelAdmin):
+class StockBalanceAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     list_display = ("item", "warehouse", "qty_milli", "value_rial", "last_purchase_unit_cost")
 
 
 @admin.register(StockMovement)
-class StockMovementAdmin(admin.ModelAdmin):
+class StockMovementAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     list_display = ("effective_date", "item", "movement_type", "direction", "qty_milli", "value_rial")
     list_filter = ("business", "movement_type", "direction")

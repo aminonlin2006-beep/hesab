@@ -120,6 +120,9 @@ BEGIN
     ELSE
         EXECUTE format('ALTER ROLE hesabb WITH LOGIN PASSWORD %L CREATEDB', '${DB_PASSWORD}');
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hesabb_migrator') THEN
+        EXECUTE format('CREATE ROLE hesabb_migrator WITH LOGIN PASSWORD %L SUPERUSER', '${DB_PASSWORD}');
+    END IF;
 END
 \$\$;
 SQLEOF

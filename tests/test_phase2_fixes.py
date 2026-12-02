@@ -432,3 +432,123 @@ def test_fix09_party_adjustment_p25_and_p06_fixed_asset(p2_env):
     assert ("1201", 50_000_000, 0) in pa_lines
     assert ("2101", 0, 50_000_000) in pa_lines
     assert check_integrity(biz) == []
+
+
+@pytest.mark.django_db
+def test_fix09b_reports_use_unified_open_targets_and_credit_sources(p2_env):
+    """Fix-09b: open_invoices_report, party_aging_report, unallocated_advances_report use unified helpers."""
+    from apps.reporting.services import (
+        open_invoices_report,
+        party_aging_report,
+        unallocated_advances_report,
+    )
+    from apps.treasury.services import post_party_adjustment
+
+    biz = p2_env["business"]
+    fy = p2_env["fy"]
+    cust = p2_env["customer"]
+    cust2 = p2_env["cust2"]
+    vendor = p2_env["vendor"]
+    mgr = p2_env["manager"]
+    acc = p2_env["accountant"]
+
+    # 1. P-11 accrued expense 500,000 with vendor -> visible in party_aging_report AP
+    exp_acc = Account.objects.get(business=biz, code="6101")
+    post_cash_transaction(
+        business=biz,
+        tx_type=CashTransaction.TX_EXPENSE_ACCRUED,
+        effective_date=jalali_to_gregorian("1405/01/10"),
+        amount_rial=500_000,
+        party=vendor,
+        contra_account=exp_acc,
+        actor=acc,
+    )
+
+    # 2. P-25 increasing 200,000 for customer -> visible in open_invoices_report & party_aging_report AR
+    other_acc = Account.objects.get(business=biz, code="4201")
+    post_party_adjustment(
+        business=biz,
+        effective_date=jalali_to_gregorian("1405/01/11"),
+        party=cust,
+        direction="increase",
+        contra_account=other_acc,
+        amount_rial=200_000,
+        description="بدهی متفرقه",
+        actor=mgr,
+    )
+
+    # 3. Opening 1104 credit 300,000 (cust2) & 4. P-25 decreasing 100,000 unallocated (cust3) -> unallocated_advances_report
+    cust3 = create_party(business=biz, name="مشتری تعدیل بستانکار", is_customer=True, actor=acc)
+    bad_debt_acc = Account.objects.get(business=biz, code="6108")
+    post_party_adjustment(
+        business=biz,
+        effective_date=jalali_to_gregorian("1405/01/12"),
+        party=cust3,
+        direction="decrease",
+        contra_account=bad_debt_acc,
+        amount_rial=100_000,
+        description="تعدیل بستانکار",
+        actor=mgr,
+    )
+
+    aging = party_aging_report(fiscal_year=fy, as_of_date=jalali_to_gregorian("1405/01/15"))
+    ap_map = {r["party"].id: r["total"] for r in aging["ap_rows"]}
+    ar_map = {r["party"].id: r["total"] for r in aging["ar_rows"]}
+    assert ap_map.get(vendor.id) == 500_000
+    assert ar_map.get(cust.id) == 200_000
+
+    open_rep = open_invoices_report(fiscal_year=fy, party=cust)
+    assert open_rep["total_open_ar"] == 200_000
+    assert any(r["open_balance"] == 200_000 for r in open_rep["rows"])
+
+    adv_rep = unallocated_advances_report(fiscal_year=fy)
+    adv_by_party = {(r["party"].id, r["source_type"]): r["unallocated_amount"] for r in adv_rep["rows"]}
+    assert adv_by_party.get((cust2.id, Allocation.SOURCE_OPENING_BALANCE_CREDIT)) == 300_000
+    assert adv_by_party.get((cust3.id, Allocation.SOURCE_PARTY_ADJUSTMENT)) == 100_000
+    assert check_integrity(biz) == []
+
+
+@pytest.mark.django_db
+@pytest.mark.skip_integrity
+def test_fix09b_inv8_negative_integrity(p2_env):
+    """Fix-09b: Inv-8 detects mismatch between (open targets - unused sources) and GL 1104/2101."""
+    from django.utils import timezone
+    from apps.ledger.models import JournalEntry, JournalLine
+
+    biz = p2_env["business"]
+    cust = p2_env["customer"]
+    mgr = p2_env["manager"]
+    fy = p2_env["fy"]
+
+    # Create a posted journal entry with 1104[cust] without any subledger document
+    je = JournalEntry.objects.create(
+        business=biz,
+        fiscal_year=fy,
+        number=999999,
+        effective_date=jalali_to_gregorian("1405/01/15"),
+        description="سند نامنطبق برای تست Inv-8",
+        status=JournalEntry.STATUS_POSTED,
+        posted_at=timezone.now(),
+        created_by=mgr,
+        posted_by=mgr,
+    )
+    ar_acc = Account.objects.get(business=biz, code="1104")
+    rev_acc = Account.objects.get(business=biz, code="4201")
+    JournalLine.objects.create(
+        journal_entry=je,
+        line_no=1,
+        account=ar_acc,
+        debit=1_000,
+        credit=0,
+        dimension_type=Account.DIM_PARTY,
+        dimension_id=cust.id,
+    )
+    JournalLine.objects.create(
+        journal_entry=je,
+        line_no=2,
+        account=rev_acc,
+        debit=0,
+        credit=1_000,
+    )
+    errs = check_integrity(biz)
+    assert any("[Inv-8]" in e for e in errs)

@@ -1,6 +1,7 @@
 """PostgreSQL settings for Hesabb (primary environment & pytest target)."""
 
 import os
+import sys
 
 from .base import *  # noqa: F401, F403
 
@@ -17,12 +18,24 @@ SECURE_SSL_REDIRECT = HESABB_SECURE_SSL
 SESSION_COOKIE_SECURE = HESABB_SECURE_SSL
 CSRF_COOKIE_SECURE = HESABB_SECURE_SSL
 
+_is_migrate = len(sys.argv) > 1 and sys.argv[1] in ("migrate", "makemigrations")
+_db_user = (
+    os.environ.get("DB_MIGRATOR_USER")
+    if (_is_migrate and os.environ.get("DB_MIGRATOR_USER"))
+    else os.environ.get("DB_USER", "hesabb")
+)
+_db_password = (
+    os.environ.get("DB_MIGRATOR_PASSWORD")
+    if (_is_migrate and os.environ.get("DB_MIGRATOR_USER"))
+    else os.environ.get("DB_PASSWORD", "")
+)
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("DB_NAME", "hesabb_dev"),
-        "USER": os.environ.get("DB_USER", "hesabb"),
-        "PASSWORD": os.environ.get("DB_PASSWORD", ""),
+        "USER": _db_user,
+        "PASSWORD": _db_password,
         "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
         "PORT": os.environ.get("DB_PORT", "5432"),
         "ATOMIC_REQUESTS": False,

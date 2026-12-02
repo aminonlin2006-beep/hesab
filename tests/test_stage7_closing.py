@@ -317,28 +317,29 @@ def test_t23_blocking_checks_and_atomic_fiscal_year_closing(s7_env):
     draft_sc.delete()
 
     # 2. Blocking Check 3: Control reconciliation mismatch blocks closing
-    # Inject a temporary cash movement discrepancy and clean it up right after checking
-    bad_mv = CashMovement.objects.create(
-        business=biz,
-        financial_account=s7_env["cash_acc"],
-        bucket=CashMovement.BUCKET_SETTLED,
-        effective_date=jalali_to_gregorian("1404/11/10"),
-        direction=CashMovement.DIR_IN,
-        amount_rial=1_000,
-        method=CashMovement.METHOD_OTHER,
-        source_type="synthetic_test",
-        source_id=999999,
-        source_line_id=1,
-    )
-    chk_bad = preview_close_fiscal_year(business=biz, fiscal_year=fy1, actor=mgr)
-    assert chk_bad["can_close"] is False
-    assert chk_bad["reconciliation_ok"] is False
-    assert any(m.code == "1101" and m.diff == -1_000 for m in chk_bad["mismatches"])
-    with pytest.raises(ValidationError):
-        close_fiscal_year(business=biz, fiscal_year=fy1, actor=mgr)
-    with connection.cursor() as cursor:
-        cursor.execute("SET LOCAL hesabb.migrating = on")
-        CashMovement._base_manager.filter(pk=bad_mv.pk).delete()
+    # Inject a temporary cash movement discrepancy inside a rolled-back savepoint
+    from django.db import transaction
+
+    with transaction.atomic():
+        CashMovement.objects.create(
+            business=biz,
+            financial_account=s7_env["cash_acc"],
+            bucket=CashMovement.BUCKET_SETTLED,
+            effective_date=jalali_to_gregorian("1404/11/10"),
+            direction=CashMovement.DIR_IN,
+            amount_rial=1_000,
+            method=CashMovement.METHOD_OTHER,
+            source_type="synthetic_test",
+            source_id=999999,
+            source_line_id=1,
+        )
+        chk_bad = preview_close_fiscal_year(business=biz, fiscal_year=fy1, actor=mgr)
+        assert chk_bad["can_close"] is False
+        assert chk_bad["reconciliation_ok"] is False
+        assert any(m.code == "1101" and m.diff == -1_000 for m in chk_bad["mismatches"])
+        with pytest.raises(ValidationError):
+            close_fiscal_year(business=biz, fiscal_year=fy1, actor=mgr)
+        transaction.set_rollback(True)
 
     # Record expected net profit & subledger counts BEFORE close
     inc_before = simple_income_statement_report(fiscal_year=fy1)

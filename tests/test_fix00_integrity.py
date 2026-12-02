@@ -111,7 +111,29 @@ def test_fix00_check_integrity_and_command_pass_on_clean_business(business, mana
     call_command("check_integrity", business_id=business.id)
 
 
-@pytest.mark.django_db
+def _exec_as_migrator(sql: str, params=None) -> None:
+    """Execute SQL connected as hesabb_migrator (used only by negative integrity tests)."""
+    import os
+    import psycopg
+    from django.db import connection, connections
+
+    connections.close_all()
+    cfg = connection.settings_dict
+    user = os.environ.get("DB_MIGRATOR_USER", "hesabb_migrator")
+    password = os.environ.get("DB_MIGRATOR_PASSWORD", cfg.get("PASSWORD", ""))
+    with psycopg.connect(
+        dbname=cfg["NAME"],
+        user=user,
+        password=password,
+        host=cfg.get("HOST") or "127.0.0.1",
+        port=cfg.get("PORT") or 5432,
+        autocommit=True,
+    ) as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.skip_integrity
 def test_fix00_inv1_unbalanced_journal_entry(business, manager_user, accountant_user):
     fy, _, _, _, _, _ = _setup_basic_env(business, manager_user, accountant_user)
@@ -128,19 +150,14 @@ def test_fix00_inv1_unbalanced_journal_entry(business, manager_user, accountant_
         is_manual=True,
     )
     line = je.lines.filter(debit__gt=0).first()
-    with transaction.atomic():
-        with connection.cursor() as cur:
-            cur.execute("SET LOCAL hesabb.migrating = 'on'")
-            cur.execute("UPDATE ledger_journalline SET debit = debit + 1 WHERE id = %s", [line.id])
-
-    errs = check_integrity(business)
-    assert any("[Inv-1]" in e for e in errs)
-
-    # Restore line balance before Django teardown runs SET CONSTRAINTS ALL IMMEDIATE
-    with transaction.atomic():
-        with connection.cursor() as cur:
-            cur.execute("SET LOCAL hesabb.migrating = 'on'")
-            cur.execute("UPDATE ledger_journalline SET debit = debit - 1 WHERE id = %s", [line.id])
+    _exec_as_migrator("ALTER TABLE ledger_journalline DISABLE TRIGGER hesabb_journal_line_balanced")
+    try:
+        _exec_as_migrator("UPDATE ledger_journalline SET debit = debit + 1 WHERE id = %s", [line.id])
+        errs = check_integrity(business)
+        assert any("[Inv-1]" in e for e in errs)
+        _exec_as_migrator("UPDATE ledger_journalline SET debit = debit - 1 WHERE id = %s", [line.id])
+    finally:
+        _exec_as_migrator("ALTER TABLE ledger_journalline ENABLE TRIGGER hesabb_journal_line_balanced")
 
 
 @pytest.mark.django_db
@@ -172,7 +189,7 @@ def test_fix00_inv3_extra_cash_movement_without_gl(business, manager_user, accou
     assert any("[Inv-3]" in e for e in errs)
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.skip_integrity
 def test_fix00_inv4_party_dimension_mismatch_same_total(business, manager_user, accountant_user):
     _, _, _, goods, cust1, cust2 = _setup_basic_env(business, manager_user, accountant_user)
@@ -185,13 +202,10 @@ def test_fix00_inv4_party_dimension_mismatch_same_total(business, manager_user, 
         actor=accountant_user,
     )
     ar_line = inv.journal_entry.lines.filter(account__code="1104").first()
-    with transaction.atomic():
-        with connection.cursor() as cur:
-            cur.execute("SET LOCAL hesabb.migrating = 'on'")
-            cur.execute(
-                "UPDATE ledger_journalline SET dimension_id = %s WHERE id = %s",
-                [cust2.id, ar_line.id],
-            )
+    _exec_as_migrator(
+        "UPDATE ledger_journalline SET dimension_id = %s WHERE id = %s",
+        [cust2.id, ar_line.id],
+    )
     errs = check_integrity(business)
     assert any("[Inv-4]" in e for e in errs)
 

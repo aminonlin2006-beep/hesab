@@ -10,6 +10,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.commerce.models import Invoice, OpeningPartyBalance, Party
+from apps.core.locking import acquire_posting_locks
 from apps.core.models import AuditEvent, Business, User
 from apps.core.permissions import PERM_POST_DOCUMENT
 from apps.core.services import record_audit_event, require_business_permission
@@ -167,7 +168,11 @@ def get_party_adjustment_open_amount(adj: PartyAdjustment) -> int:
 
 
 def list_party_credit_sources(
-    business: Business, party: Party, side: str
+    business: Business,
+    party: Party,
+    side: str,
+    *,
+    up_to_date: Any = None,
 ) -> list[dict[str, Any]]:
     """Return FIFO-ordered list of credit sources with remaining_capacity > 0 for (party, side)."""
     sources: list[dict[str, Any]] = []
@@ -177,16 +182,48 @@ def list_party_credit_sources(
         opb_acc = OpeningPartyBalance.ACC_AR
         opb_dir = OpeningPartyBalance.DIR_CREDIT
         adj_acc = PartyAdjustment.ACCOUNT_AR
+        side_label_cash = "پیش‌دریافت / بستانکاری مشتری"
+        side_label_ret = "اعتبار مازاد برگشت از فروش"
+        side_label_opb = "مانده افتتاحیه بستانکار مشتری"
+        side_label_adj = "تعدیل کاهنده بدهی مشتری (P-25)"
     else:
         tx_type = CashTransaction.TX_PAYMENT
         inv_type = Invoice.TYPE_PURCHASE_RETURN
         opb_acc = OpeningPartyBalance.ACC_AP
         opb_dir = OpeningPartyBalance.DIR_DEBIT
         adj_acc = PartyAdjustment.ACCOUNT_AP
+        side_label_cash = "پیش‌پرداخت به فروشنده"
+        side_label_ret = "اعتبار مازاد برگشت از خرید"
+        side_label_opb = "مانده افتتاحیه بدهکار فروشنده"
+        side_label_adj = "تعدیل کاهنده بدهی به فروشنده (P-25)"
 
-    for tx in CashTransaction.objects.filter(
+    tx_qs = CashTransaction.objects.filter(
         business=business, party=party, tx_type=tx_type, status=CashTransaction.STATUS_POSTED
-    ).order_by("effective_date", "id"):
+    )
+    ret_qs = Invoice.objects.filter(
+        business=business, party=party, invoice_type=inv_type, status=Invoice.STATUS_POSTED
+    )
+    opb_qs = OpeningPartyBalance.objects.filter(
+        business=business,
+        party=party,
+        account_code=opb_acc,
+        direction=opb_dir,
+        status=OpeningPartyBalance.STATUS_POSTED,
+    )
+    adj_qs = PartyAdjustment.objects.filter(
+        business=business,
+        party=party,
+        account_code=adj_acc,
+        direction=PartyAdjustment.DIR_DECREASE,
+        status=PartyAdjustment.STATUS_POSTED,
+    )
+    if up_to_date is not None:
+        tx_qs = tx_qs.filter(effective_date__lte=up_to_date)
+        ret_qs = ret_qs.filter(effective_date__lte=up_to_date)
+        opb_qs = opb_qs.filter(effective_date__lte=up_to_date)
+        adj_qs = adj_qs.filter(effective_date__lte=up_to_date)
+
+    for tx in tx_qs.order_by("effective_date", "id"):
         cap, _, _ = get_source_remaining_capacity(business, Allocation.SOURCE_CASH_TX, tx.id)
         if cap > 0:
             sources.append(
@@ -194,14 +231,19 @@ def list_party_credit_sources(
                     "effective_date": tx.effective_date,
                     "source_type": Allocation.SOURCE_CASH_TX,
                     "source_id": tx.id,
+                    "party": party,
+                    "side": side,
+                    "side_label": side_label_cash,
+                    "doc_label": tx.get_tx_type_display(),
+                    "doc_number": str(tx.number or tx.id),
+                    "total_amount": tx.amount_rial,
+                    "allocated_amount": tx.amount_rial - cap,
                     "remaining_capacity": cap,
                     "label": f"{tx.get_tx_type_display()} {tx.number}",
                 }
             )
 
-    for ret_inv in Invoice.objects.filter(
-        business=business, party=party, invoice_type=inv_type, status=Invoice.STATUS_POSTED
-    ).order_by("effective_date", "id"):
+    for ret_inv in ret_qs.order_by("effective_date", "id"):
         cap, _, _ = get_source_remaining_capacity(business, Allocation.SOURCE_RETURN_CREDIT, ret_inv.id)
         if cap > 0:
             sources.append(
@@ -209,18 +251,19 @@ def list_party_credit_sources(
                     "effective_date": ret_inv.effective_date,
                     "source_type": Allocation.SOURCE_RETURN_CREDIT,
                     "source_id": ret_inv.id,
+                    "party": party,
+                    "side": side,
+                    "side_label": side_label_ret,
+                    "doc_label": ret_inv.get_invoice_type_display(),
+                    "doc_number": str(ret_inv.number or ret_inv.id),
+                    "total_amount": ret_inv.net_total_rial,
+                    "allocated_amount": max(0, ret_inv.net_total_rial - cap),
                     "remaining_capacity": cap,
                     "label": f"{ret_inv.get_invoice_type_display()} {ret_inv.number}",
                 }
             )
 
-    for opb in OpeningPartyBalance.objects.filter(
-        business=business,
-        party=party,
-        account_code=opb_acc,
-        direction=opb_dir,
-        status=OpeningPartyBalance.STATUS_POSTED,
-    ).order_by("effective_date", "id"):
+    for opb in opb_qs.order_by("effective_date", "id"):
         cap, _, _ = get_source_remaining_capacity(
             business, Allocation.SOURCE_OPENING_BALANCE_CREDIT, opb.id
         )
@@ -230,18 +273,19 @@ def list_party_credit_sources(
                     "effective_date": opb.effective_date,
                     "source_type": Allocation.SOURCE_OPENING_BALANCE_CREDIT,
                     "source_id": opb.id,
+                    "party": party,
+                    "side": side,
+                    "side_label": side_label_opb,
+                    "doc_label": "مانده افتتاحیه",
+                    "doc_number": f"OPB-{opb.id}",
+                    "total_amount": opb.amount_rial,
+                    "allocated_amount": opb.amount_rial - cap,
                     "remaining_capacity": cap,
                     "label": f"مانده افتتاحیه بستانکار/پیش‌پرداخت #{opb.id}",
                 }
             )
 
-    for adj in PartyAdjustment.objects.filter(
-        business=business,
-        party=party,
-        account_code=adj_acc,
-        direction=PartyAdjustment.DIR_DECREASE,
-        status=PartyAdjustment.STATUS_POSTED,
-    ).order_by("effective_date", "id"):
+    for adj in adj_qs.order_by("effective_date", "id"):
         cap, _, _ = get_source_remaining_capacity(
             business, Allocation.SOURCE_PARTY_ADJUSTMENT, adj.id
         )
@@ -251,6 +295,13 @@ def list_party_credit_sources(
                     "effective_date": adj.effective_date,
                     "source_type": Allocation.SOURCE_PARTY_ADJUSTMENT,
                     "source_id": adj.id,
+                    "party": party,
+                    "side": side,
+                    "side_label": side_label_adj,
+                    "doc_label": "سند تعدیل طرف‌حساب (P-25)",
+                    "doc_number": str(adj.number or adj.id),
+                    "total_amount": adj.amount_rial,
+                    "allocated_amount": adj.amount_rial - cap,
                     "remaining_capacity": cap,
                     "label": f"سند تعدیل طرف‌حساب {adj.number}",
                 }
@@ -258,6 +309,148 @@ def list_party_credit_sources(
 
     sources.sort(key=lambda s: (s["effective_date"], s["source_type"], s["source_id"]))
     return sources
+
+
+def list_party_open_targets(
+    business: Business,
+    party: Party,
+    side: str,
+    *,
+    up_to_date: Any = None,
+) -> list[dict[str, Any]]:
+    """Fix-09b: Single source of truth for open targets (invoices, opening balances, P-11, increasing P-25)."""
+    targets: list[dict[str, Any]] = []
+    if side == "customer":
+        inv_type = Invoice.TYPE_SALES
+        opb_acc = OpeningPartyBalance.ACC_AR
+        opb_dir = OpeningPartyBalance.DIR_DEBIT
+        adj_acc = PartyAdjustment.ACCOUNT_AR
+        opb_label = "مانده افتتاحیه بدهکار"
+    else:
+        inv_type = Invoice.TYPE_PURCHASE
+        opb_acc = OpeningPartyBalance.ACC_AP
+        opb_dir = OpeningPartyBalance.DIR_CREDIT
+        adj_acc = PartyAdjustment.ACCOUNT_AP
+        opb_label = "مانده افتتاحیه بستانکار"
+
+    inv_qs = Invoice.objects.filter(
+        business=business, party=party, invoice_type=inv_type, status=Invoice.STATUS_POSTED
+    )
+    opb_qs = OpeningPartyBalance.objects.filter(
+        business=business,
+        party=party,
+        account_code=opb_acc,
+        direction=opb_dir,
+        status=OpeningPartyBalance.STATUS_POSTED,
+    )
+    adj_qs = PartyAdjustment.objects.filter(
+        business=business,
+        party=party,
+        account_code=adj_acc,
+        direction=PartyAdjustment.DIR_INCREASE,
+        status=PartyAdjustment.STATUS_POSTED,
+    )
+    if up_to_date is not None:
+        inv_qs = inv_qs.filter(effective_date__lte=up_to_date)
+        opb_qs = opb_qs.filter(effective_date__lte=up_to_date)
+        adj_qs = adj_qs.filter(effective_date__lte=up_to_date)
+
+    for inv in inv_qs.order_by("effective_date", "id"):
+        bal_info = get_invoice_open_balance(inv)
+        rem = bal_info["open_balance"]
+        if rem > 0:
+            targets.append(
+                {
+                    "effective_date": inv.effective_date,
+                    "target_type": Allocation.TARGET_INVOICE,
+                    "target_id": inv.id,
+                    "party": party,
+                    "side": side,
+                    "doc_label": inv.get_invoice_type_display(),
+                    "doc_number": inv.number,
+                    "original_amount": bal_info["effective_net"],
+                    "allocated_amount": bal_info["active_allocations"],
+                    "open_balance": rem,
+                    "settlement_status": bal_info["settlement_status"],
+                    "label": f"{inv.get_invoice_type_display()} {inv.number}",
+                    "obj": inv,
+                }
+            )
+
+    for opb in opb_qs.order_by("effective_date", "id"):
+        rem = get_opening_balance_open_amount(opb)
+        if rem > 0:
+            targets.append(
+                {
+                    "effective_date": opb.effective_date,
+                    "target_type": Allocation.TARGET_OPENING_BALANCE,
+                    "target_id": opb.id,
+                    "party": party,
+                    "side": side,
+                    "doc_label": opb_label,
+                    "doc_number": f"OPB-{opb.id}",
+                    "original_amount": opb.amount_rial,
+                    "allocated_amount": opb.amount_rial - rem,
+                    "open_balance": rem,
+                    "settlement_status": "partially_paid" if rem < opb.amount_rial else "open",
+                    "label": opb_label,
+                    "obj": opb,
+                }
+            )
+
+    if side == "vendor":
+        acc_qs = CashTransaction.objects.filter(
+            business=business,
+            party=party,
+            tx_type=CashTransaction.TX_EXPENSE_ACCRUED,
+            status=CashTransaction.STATUS_POSTED,
+        )
+        if up_to_date is not None:
+            acc_qs = acc_qs.filter(effective_date__lte=up_to_date)
+        for accrued_tx in acc_qs.order_by("effective_date", "id"):
+            rem = get_accrued_expense_open_amount(accrued_tx)
+            if rem > 0:
+                targets.append(
+                    {
+                        "effective_date": accrued_tx.effective_date,
+                        "target_type": Allocation.TARGET_ACCRUED_EXPENSE,
+                        "target_id": accrued_tx.id,
+                        "party": party,
+                        "side": side,
+                        "doc_label": "هزینه معوق (P-11)",
+                        "doc_number": accrued_tx.number,
+                        "original_amount": accrued_tx.amount_rial,
+                        "allocated_amount": accrued_tx.amount_rial - rem,
+                        "open_balance": rem,
+                        "settlement_status": "partially_paid" if rem < accrued_tx.amount_rial else "open",
+                        "label": f"هزینه معوق (P-11) {accrued_tx.number}",
+                        "obj": accrued_tx,
+                    }
+                )
+
+    for adj in adj_qs.order_by("effective_date", "id"):
+        rem = get_party_adjustment_open_amount(adj)
+        if rem > 0:
+            targets.append(
+                {
+                    "effective_date": adj.effective_date,
+                    "target_type": Allocation.TARGET_PARTY_ADJUSTMENT,
+                    "target_id": adj.id,
+                    "party": party,
+                    "side": side,
+                    "doc_label": "سند تعدیل طرف‌حساب (P-25)",
+                    "doc_number": adj.number,
+                    "original_amount": adj.amount_rial,
+                    "allocated_amount": adj.amount_rial - rem,
+                    "open_balance": rem,
+                    "settlement_status": "partially_paid" if rem < adj.amount_rial else "open",
+                    "label": f"سند تعدیل طرف‌حساب {adj.number}",
+                    "obj": adj,
+                }
+            )
+
+    targets.sort(key=lambda t: (t["effective_date"], t["target_type"], t["target_id"]))
+    return targets
 
 
 def get_party_unused_credit_1104(business: Business, party: Party) -> int:
@@ -392,22 +585,81 @@ def allocate_amount(
         raise ValidationError("مبلغ تخصیص باید بزرگ‌تر از صفر باشد.")
 
     with transaction.atomic():
+        # Fix-10/11: Resolve party_id and lock Party + source + target in canonical order
+        src_party_id = None
         if source_type == Allocation.SOURCE_CASH_TX:
-            CashTransaction.objects.select_for_update().filter(
-                business=business, pk=source_id
-            ).first()
+            src_party_id = (
+                CashTransaction.objects.filter(business=business, pk=source_id)
+                .values_list("party_id", flat=True)
+                .first()
+            )
         elif source_type == Allocation.SOURCE_RETURN_CREDIT:
-            Invoice.objects.select_for_update().filter(
-                business=business, pk=source_id
-            ).first()
+            src_party_id = (
+                Invoice.objects.filter(business=business, pk=source_id)
+                .values_list("party_id", flat=True)
+                .first()
+            )
         elif source_type == Allocation.SOURCE_OPENING_BALANCE_CREDIT:
-            OpeningPartyBalance.objects.select_for_update().filter(
-                business=business, pk=source_id
-            ).first()
+            src_party_id = (
+                OpeningPartyBalance.objects.filter(business=business, pk=source_id)
+                .values_list("party_id", flat=True)
+                .first()
+            )
         elif source_type == Allocation.SOURCE_PARTY_ADJUSTMENT:
-            PartyAdjustment.objects.select_for_update().filter(
-                business=business, pk=source_id
-            ).first()
+            src_party_id = (
+                PartyAdjustment.objects.filter(business=business, pk=source_id)
+                .values_list("party_id", flat=True)
+                .first()
+            )
+
+        acquire_posting_locks(
+            business_id=business.id,
+            party_ids=[src_party_id] if src_party_id is not None else [],
+            invoice_ids=[
+                *(
+                    [source_id]
+                    if source_type == Allocation.SOURCE_RETURN_CREDIT
+                    else []
+                ),
+                *(
+                    [target_id]
+                    if target_type == Allocation.TARGET_INVOICE
+                    else []
+                ),
+            ],
+            cash_tx_ids=[
+                *([source_id] if source_type == Allocation.SOURCE_CASH_TX else []),
+                *(
+                    [target_id]
+                    if target_type in (Allocation.TARGET_REFUND, Allocation.TARGET_ACCRUED_EXPENSE)
+                    else []
+                ),
+            ],
+            opening_balance_ids=[
+                *(
+                    [source_id]
+                    if source_type == Allocation.SOURCE_OPENING_BALANCE_CREDIT
+                    else []
+                ),
+                *(
+                    [target_id]
+                    if target_type == Allocation.TARGET_OPENING_BALANCE
+                    else []
+                ),
+            ],
+            party_adjustment_ids=[
+                *(
+                    [source_id]
+                    if source_type == Allocation.SOURCE_PARTY_ADJUSTMENT
+                    else []
+                ),
+                *(
+                    [target_id]
+                    if target_type == Allocation.TARGET_PARTY_ADJUSTMENT
+                    else []
+                ),
+            ],
+        )
 
         cap, source_party, side = get_source_remaining_capacity(
             business, source_type, source_id
@@ -574,6 +826,34 @@ def release_allocation(
         locked = Allocation.objects.select_for_update().get(pk=allocation.pk)
         if locked.status != Allocation.STATUS_ACTIVE:
             raise ValidationError("این تخصیص پیش‌تر آزاد شده است.")
+        # Lock Party row when releasing allocation (Fix-11)
+        rel_party_id = None
+        if locked.source_type == Allocation.SOURCE_CASH_TX:
+            rel_party_id = (
+                CashTransaction.objects.filter(pk=locked.source_id)
+                .values_list("party_id", flat=True)
+                .first()
+            )
+        elif locked.source_type == Allocation.SOURCE_RETURN_CREDIT:
+            rel_party_id = (
+                Invoice.objects.filter(pk=locked.source_id)
+                .values_list("party_id", flat=True)
+                .first()
+            )
+        elif locked.source_type == Allocation.SOURCE_OPENING_BALANCE_CREDIT:
+            rel_party_id = (
+                OpeningPartyBalance.objects.filter(pk=locked.source_id)
+                .values_list("party_id", flat=True)
+                .first()
+            )
+        elif locked.source_type == Allocation.SOURCE_PARTY_ADJUSTMENT:
+            rel_party_id = (
+                PartyAdjustment.objects.filter(pk=locked.source_id)
+                .values_list("party_id", flat=True)
+                .first()
+            )
+        if rel_party_id is not None:
+            Party.objects.select_for_update().filter(pk=rel_party_id).first()
         locked.status = Allocation.STATUS_RELEASED
         locked.released_at = timezone.now()
         locked.release_reason = clean_reason
@@ -601,115 +881,23 @@ def suggest_fifo_allocations(
     side: str,
     available_amount: int,
 ) -> list[dict[str, Any]]:
-    """Read-only FIFO allocation preview across open OpeningPartyBalance and open Invoices."""
+    """Read-only FIFO allocation preview using list_party_open_targets."""
     if available_amount <= 0:
         return []
 
-    candidates: list[tuple[Any, int, str, int, int, str]] = []
-    if side == "customer":
-        for opb in OpeningPartyBalance.objects.filter(
-            business=business,
-            party=party,
-            account_code=OpeningPartyBalance.ACC_AR,
-            direction=OpeningPartyBalance.DIR_DEBIT,
-            status=OpeningPartyBalance.STATUS_POSTED,
-        ).order_by("effective_date", "id"):
-            rem = get_opening_balance_open_amount(opb)
-            if rem > 0:
-                candidates.append(
-                    (opb.effective_date, opb.id, Allocation.TARGET_OPENING_BALANCE, opb.id, rem, "مانده افتتاحیه بدهکار")
-                )
-        for inv in Invoice.objects.filter(
-            business=business,
-            party=party,
-            invoice_type=Invoice.TYPE_SALES,
-            status=Invoice.STATUS_POSTED,
-        ).order_by("effective_date", "id"):
-            rem = get_invoice_open_balance(inv)["open_balance"]
-            if rem > 0:
-                candidates.append(
-                    (inv.effective_date, inv.id, Allocation.TARGET_INVOICE, inv.id, rem, f"فاکتور فروش {inv.number}")
-                )
-    else:
-        for opb in OpeningPartyBalance.objects.filter(
-            business=business,
-            party=party,
-            account_code=OpeningPartyBalance.ACC_AP,
-            direction=OpeningPartyBalance.DIR_CREDIT,
-            status=OpeningPartyBalance.STATUS_POSTED,
-        ).order_by("effective_date", "id"):
-            rem = get_opening_balance_open_amount(opb)
-            if rem > 0:
-                candidates.append(
-                    (opb.effective_date, opb.id, Allocation.TARGET_OPENING_BALANCE, opb.id, rem, "مانده افتتاحیه بستانکار")
-                )
-        for inv in Invoice.objects.filter(
-            business=business,
-            party=party,
-            invoice_type=Invoice.TYPE_PURCHASE,
-            status=Invoice.STATUS_POSTED,
-        ).order_by("effective_date", "id"):
-            rem = get_invoice_open_balance(inv)["open_balance"]
-            if rem > 0:
-                candidates.append(
-                    (inv.effective_date, inv.id, Allocation.TARGET_INVOICE, inv.id, rem, f"فاکتور خرید {inv.number}")
-                )
-        for accrued_tx in CashTransaction.objects.filter(
-            business=business,
-            party=party,
-            tx_type=CashTransaction.TX_EXPENSE_ACCRUED,
-            status=CashTransaction.STATUS_POSTED,
-        ).order_by("effective_date", "id"):
-            rem = get_accrued_expense_open_amount(accrued_tx)
-            if rem > 0:
-                candidates.append(
-                    (
-                        accrued_tx.effective_date,
-                        accrued_tx.id,
-                        Allocation.TARGET_ACCRUED_EXPENSE,
-                        accrued_tx.id,
-                        rem,
-                        f"هزینه معوق (P-11) {accrued_tx.number}",
-                    )
-                )
-
-    target_adj_acc = (
-        PartyAdjustment.ACCOUNT_AR if side == "customer" else PartyAdjustment.ACCOUNT_AP
-    )
-    for adj in PartyAdjustment.objects.filter(
-        business=business,
-        party=party,
-        account_code=target_adj_acc,
-        direction=PartyAdjustment.DIR_INCREASE,
-        status=PartyAdjustment.STATUS_POSTED,
-    ).order_by("effective_date", "id"):
-        rem = get_party_adjustment_open_amount(adj)
-        if rem > 0:
-            candidates.append(
-                (
-                    adj.effective_date,
-                    adj.id,
-                    Allocation.TARGET_PARTY_ADJUSTMENT,
-                    adj.id,
-                    rem,
-                    f"سند تعدیل طرف‌حساب {adj.number}",
-                )
-            )
-
-    candidates.sort(key=lambda c: (c[0], c[1]))
     rem_budget = available_amount
     suggestions: list[dict[str, Any]] = []
-    for eff_date, _, t_type, t_id, open_amt, label in candidates:
+    for tgt in list_party_open_targets(business, party, side):
         if rem_budget <= 0:
             break
-        take = min(rem_budget, open_amt)
+        take = min(rem_budget, tgt["open_balance"])
         suggestions.append(
             {
-                "target_type": t_type,
-                "target_id": t_id,
-                "effective_date": eff_date,
-                "label": label,
-                "open_balance": open_amt,
+                "target_type": tgt["target_type"],
+                "target_id": tgt["target_id"],
+                "effective_date": tgt["effective_date"],
+                "label": tgt["label"],
+                "open_balance": tgt["open_balance"],
                 "suggested_amount": take,
             }
         )

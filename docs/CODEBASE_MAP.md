@@ -24,6 +24,9 @@ workspace/
 │   │   │   • BusinessMembership
 │   │   │   • AuditEvent                    → sanitize_audit_details(), SENSITIVE_AUDIT_KEY_FRAGMENTS
 │   │   │   • DocumentCounter               → next_value() with atomic increment
+│   │   │   • IdempotencyKey                → business, key, request_hash, result_type, result_id
+│   │   ├─ locking.py                       → acquire_posting_locks() canonical lock planner (Fix-10)
+│   │   ├─ idempotency.py                   → acquire_idempotency_slot(), complete_idempotency_slot() (Fix-13)
 │   │   ├─ permissions.py
 │   │   │   • ROLE_* (manager, accountant, operator, viewer)
 │   │   │   • PERM_* (view_reports, post_document, apply_discount, manual_journal,

@@ -2,11 +2,12 @@
 
 from django.contrib import admin
 
+from apps.core.admin import ReadOnlyAdminMixin
 from apps.ledger.models import Account, FiscalYear, JournalEntry, JournalLine
 
 
 @admin.register(FiscalYear)
-class FiscalYearAdmin(admin.ModelAdmin):
+class FiscalYearAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     list_display = ("name", "business", "start_date", "end_date", "status")
     list_filter = ("business", "status")
 
@@ -25,7 +26,7 @@ class JournalLineInline(admin.TabularInline):
 
 
 @admin.register(JournalEntry)
-class JournalEntryAdmin(admin.ModelAdmin):
+class JournalEntryAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     list_display = ("number", "business", "fiscal_year", "effective_date", "status", "entry_role", "rule_code")
     list_filter = ("business", "fiscal_year", "status", "entry_role")
     inlines = [JournalLineInline]

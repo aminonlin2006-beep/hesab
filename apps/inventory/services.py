@@ -14,6 +14,8 @@ from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.core.idempotency import acquire_idempotency_slot, complete_idempotency_slot
+from apps.core.locking import acquire_posting_locks
 from apps.core.models import AuditEvent, Business, DocumentCounter, SettingChange, User
 from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
@@ -1067,6 +1069,22 @@ def post_stock_count(
 
     try:
         with transaction.atomic():
+            slot, is_dup = acquire_idempotency_slot(business, clean_idem, payload_hash)
+            if is_dup and slot is not None and slot.result_id is not None:
+                return StockCount.objects.get(business=business, pk=slot.result_id)
+
+            acquire_posting_locks(
+                business_id=business.id,
+                fiscal_year_id=fy.id,
+                stock_items=[(it.id, wh.id) for it, _, _ in resolved_items],
+            )
+            locked_biz = Business.objects.get(pk=business.id)
+            if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
+                raise ValidationError("تاریخ شمارش در بازه قفل‌شده قرار دارد.")
+            locked_fy = FiscalYear.objects.get(pk=fy.id)
+            if locked_fy.status != FiscalYear.STATUS_OPEN:
+                raise ValidationError("سال مالی باز متناظر با تاریخ شمارش یافت نشد.")
+
             bal_map = lock_stock_balances_for_items(
                 business=business,
                 warehouse=wh,
@@ -1212,6 +1230,7 @@ def post_stock_count(
             sc.posted_at = timezone.now()
             sc.save(update_fields=["number", "journal_entry", "status", "posted_by", "posted_at"])
             verify_source_parity(business, "stock_count", sc.id)
+            complete_idempotency_slot(slot, "stock_count", sc.id)
 
             record_audit_event(
                 event_type="stock_count_posted",

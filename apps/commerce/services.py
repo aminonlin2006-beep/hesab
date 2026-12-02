@@ -15,6 +15,8 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.commerce.models import Invoice, InvoiceLine, Party, ProvisionalCostSettlement
+from apps.core.idempotency import acquire_idempotency_slot, complete_idempotency_slot
+from apps.core.locking import acquire_posting_locks
 from apps.core.models import AuditEvent, Business, DocumentCounter, User
 from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
@@ -1143,16 +1145,46 @@ def post_invoice(
         ]
 
         with transaction.atomic():
-            if clean_idem is not None:
-                existing_locked = (
-                    Invoice.objects.select_for_update()
-                    .filter(business=business, idempotency_key=clean_idem)
-                    .first()
+            slot, is_dup = acquire_idempotency_slot(business, clean_idem, payload_hash)
+            if is_dup and slot is not None and slot.result_id is not None:
+                return Invoice.objects.get(business=business, pk=slot.result_id)
+
+            inv_ids_to_lock = []
+            if reference_invoice is not None:
+                inv_ids_to_lock.append(reference_invoice.id)
+            if draft_invoice is not None:
+                inv_ids_to_lock.append(draft_invoice.id)
+
+            acquire_posting_locks(
+                business_id=business.id,
+                fiscal_year_id=fy.id,
+                stock_items=[(it.id, wh.id) for it in goods_items],
+                party_ids=[party_obj.id],
+                invoice_ids=inv_ids_to_lock,
+            )
+
+            # Fix-11: Re-check lock_date, FY status, and return plan AFTER acquiring locks
+            locked_biz = Business.objects.get(pk=business.id)
+            if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
+                raise ValidationError("تاریخ فاکتور در بازه قفل‌شده قرار دارد.")
+            locked_fy = FiscalYear.objects.get(pk=fy.id)
+            if locked_fy.status != FiscalYear.STATUS_OPEN:
+                raise ValidationError("سال مالی باز متناظر با تاریخ فاکتور یافت نشد.")
+            if reference_invoice is not None:
+                locked_ref = Invoice.objects.get(pk=reference_invoice.id)
+                if locked_ref.status != Invoice.STATUS_POSTED:
+                    raise ValidationError("فاکتور مرجع باید در وضعیت قطعی باشد.")
+                plan = _compute_invoice_plan(
+                    business=locked_biz,
+                    invoice_type=invoice_type,
+                    effective_date=effective_date,
+                    party=party_obj,
+                    lines=line_inputs,
+                    invoice_discount_rial=invoice_discount_rial,
+                    direct_cost_rial=direct_cost_rial,
+                    refunded_direct_cost_rial=refunded_direct_cost_rial,
+                    reference_invoice=locked_ref,
                 )
-                if existing_locked is not None:
-                    if existing_locked.payload_hash == payload_hash:
-                        return existing_locked
-                    raise ValidationError("کلید یکتایی تکراری با محتوای متفاوت ارسال شده است.")
 
             # Step 3a (Section 5.2): Lock StockBalance rows in ascending item_id order
             bal_map = lock_stock_balances_for_items(
@@ -1608,6 +1640,7 @@ def post_invoice(
                 for hook in _POST_RETURN_HOOKS:
                     hook(inv, actor, ip_address)
             verify_source_parity(business, f"invoice_{invoice_type}", inv.id)
+            complete_idempotency_slot(slot, "invoice", inv.id)
 
             record_audit_event(
                 event_type="invoice_posted",
@@ -1666,23 +1699,39 @@ def reverse_invoice(
     try:
         if not clean_reason:
             raise ValidationError("ذکر دلیل معکوس‌کردن فاکتور الزامی است.")
-        if invoice.status != Invoice.STATUS_POSTED:
-            raise ValidationError("فقط فاکتور قطعی قابل معکوس‌کردن است.")
-        if Invoice.objects.filter(
-            reference_invoice=invoice, status=Invoice.STATUS_POSTED
-        ).exists():
-            raise ValidationError("ابتدا فاکتورهای برگشت متصل به این فاکتور را معکوس کنید.")
-        for validator in _PRE_REVERSE_VALIDATORS:
-            validator(invoice)
-        if effective_date < invoice.effective_date:
-            raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ فاکتور باشد.")
-        if business.lock_date is not None and effective_date <= business.lock_date:
-            raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
 
         with transaction.atomic():
-            locked_inv = Invoice.objects.select_for_update().get(pk=invoice.pk)
+            wh_init = invoice.warehouse or ensure_default_warehouse(business)
+            init_lines = list(
+                invoice.lines.select_related("item").order_by("line_no", "id")
+            )
+            init_goods = [
+                ln.item
+                for ln in init_lines
+                if ln.item is not None and ln.item.item_type == Item.TYPE_GOODS
+            ]
+            acquire_posting_locks(
+                business_id=business.id,
+                fiscal_year_id=invoice.fiscal_year_id,
+                stock_items=[(it.id, wh_init.id) for it in init_goods],
+                party_ids=[invoice.party_id],
+                invoice_ids=[invoice.id],
+            )
+
+            locked_biz = Business.objects.get(pk=business.id)
+            locked_inv = Invoice.objects.get(pk=invoice.pk)
             if locked_inv.status != Invoice.STATUS_POSTED:
-                raise ValidationError("فاکتور پیش‌تر معکوس شده است.")
+                raise ValidationError("فقط فاکتور قطعی قابل معکوس‌کردن است.")
+            if Invoice.objects.filter(
+                reference_invoice=locked_inv, status=Invoice.STATUS_POSTED
+            ).exists():
+                raise ValidationError("ابتدا فاکتورهای برگشت متصل به این فاکتور را معکوس کنید.")
+            for validator in _PRE_REVERSE_VALIDATORS:
+                validator(locked_inv)
+            if effective_date < locked_inv.effective_date:
+                raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ فاکتور باشد.")
+            if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
+                raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
 
             wh = locked_inv.warehouse or ensure_default_warehouse(business)
             lines = list(

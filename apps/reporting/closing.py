@@ -272,129 +272,124 @@ def close_fiscal_year(
         action_label="close_fiscal_year",
     )
 
-    checklist = preview_close_fiscal_year(
-        business=business,
-        fiscal_year=fiscal_year,
-        actor=actor,
-        next_fiscal_year=next_fiscal_year,
-        ip_address=ip_address,
-    )
+    try:
+        with transaction.atomic():
+            locked_biz = Business.objects.select_for_update().get(pk=business.pk)
+            target_next = next_fiscal_year or _find_consecutive_next_fiscal_year(
+                locked_biz, fiscal_year
+            )
+            lock_ids = sorted({fiscal_year.id} | ({target_next.id} if target_next is not None else set()))
+            locked_fys = {
+                f.id: f
+                for f in FiscalYear.objects.select_for_update()
+                .filter(business=locked_biz, id__in=lock_ids)
+                .order_by("id")
+            }
+            fy_locked = locked_fys[fiscal_year.id]
+            next_locked = locked_fys.get(target_next.id) if target_next is not None else None
 
-    if checklist["blocking_reasons"]:
-        msg = " | ".join(checklist["blocking_reasons"])
-        record_audit_event(
-            event_type="fiscal_year_close_rejected",
-            status=AuditEvent.STATUS_REJECTED,
-            business=business,
-            actor=actor,
-            resource_type="FiscalYear",
-            resource_id=str(fiscal_year.pk),
-            details={"blocking_reasons": checklist["blocking_reasons"]},
-            ip_address=ip_address,
-        )
-        raise ValidationError(msg)
-
-    if checklist["has_warnings"] and not confirm_warnings:
-        msg = "بستن سال مالی دارای هشدار (مانده منفی نقد/انبار) نیازمند تأیید صریح مدیر است."
-        record_audit_event(
-            event_type="fiscal_year_close_rejected",
-            status=AuditEvent.STATUS_REJECTED,
-            business=business,
-            actor=actor,
-            resource_type="FiscalYear",
-            resource_id=str(fiscal_year.pk),
-            details={"warnings": checklist["warnings"], "reason": "confirm_warnings_required"},
-            ip_address=ip_address,
-        )
-        raise ValidationError(msg)
-
-    target_next_fy = checklist["next_fiscal_year"]
-
-    with transaction.atomic():
-        locked_biz = Business.objects.select_for_update().get(pk=business.pk)
-        locked_fys = {
-            f.id: f
-            for f in FiscalYear.objects.select_for_update()
-            .filter(business=locked_biz, id__in=[fiscal_year.id, target_next_fy.id])
-            .order_by("id")
-        }
-        fy_locked = locked_fys[fiscal_year.id]
-        next_locked = locked_fys[target_next_fy.id]
-
-        if fy_locked.status == FiscalYear.STATUS_CLOSED:
-            raise ValidationError("این سال مالی پیش‌تر بسته شده است.")
-        if next_locked.status != FiscalYear.STATUS_OPEN:
-            raise ValidationError("سال مالی بعدی باز نیست.")
-        if next_locked.opening_entry_id is not None:
-            raise ValidationError("سال مالی بعدی پیش‌تر دارای سند افتتاحیه است.")
-
-        generation = next_closing_generation(locked_biz, fy_locked)
-        p19 = post_closing_entry_p19(
-            business=locked_biz,
-            fiscal_year=fy_locked,
-            generation=generation,
-            actor=actor,
-            ip_address=ip_address,
-        )
-        p20 = post_opening_carryforward_entry_p20(
-            business=locked_biz,
-            closed_fiscal_year=fy_locked,
-            next_fiscal_year=next_locked,
-            generation=generation,
-            actor=actor,
-            ip_address=ip_address,
-        )
-
-        fy_locked.closing_entry = p19
-        fy_locked.status = FiscalYear.STATUS_CLOSED
-        fy_locked.save(update_fields=["closing_entry", "status"])
-
-        next_locked.opening_entry = p20
-        next_locked.save(update_fields=["opening_entry"])
-
-        old_lock = locked_biz.lock_date
-        new_lock = fy_locked.end_date if old_lock is None else max(old_lock, fy_locked.end_date)
-        if new_lock != old_lock:
-            locked_biz.lock_date = new_lock
-            locked_biz.save(update_fields=["lock_date", "updated_at"])
-            SettingChange.objects.create(
+            checklist = preview_close_fiscal_year(
                 business=locked_biz,
+                fiscal_year=fy_locked,
                 actor=actor,
-                setting_key="lock_date",
-                old_value=old_lock.isoformat() if old_lock else None,
-                new_value=new_lock.isoformat(),
-                reason=f"بستن خودکار سال مالی {fy_locked.name}",
+                next_fiscal_year=next_locked,
+                ip_address=ip_address,
             )
 
+            if checklist["blocking_reasons"]:
+                raise ValidationError(" | ".join(checklist["blocking_reasons"]))
+
+            if checklist["has_warnings"] and not confirm_warnings:
+                raise ValidationError(
+                    "بستن سال مالی دارای هشدار (مانده منفی نقد/انبار) نیازمند تأیید صریح مدیر است."
+                )
+
+            if fy_locked.status == FiscalYear.STATUS_CLOSED:
+                raise ValidationError("این سال مالی پیش‌تر بسته شده است.")
+            if next_locked is None or next_locked.status != FiscalYear.STATUS_OPEN:
+                raise ValidationError("سال مالی بعدی باز نیست.")
+            if next_locked.opening_entry_id is not None:
+                raise ValidationError("سال مالی بعدی پیش‌تر دارای سند افتتاحیه است.")
+
+            generation = next_closing_generation(locked_biz, fy_locked)
+            p19 = post_closing_entry_p19(
+                business=locked_biz,
+                fiscal_year=fy_locked,
+                generation=generation,
+                actor=actor,
+                ip_address=ip_address,
+            )
+            p20 = post_opening_carryforward_entry_p20(
+                business=locked_biz,
+                closed_fiscal_year=fy_locked,
+                next_fiscal_year=next_locked,
+                generation=generation,
+                actor=actor,
+                ip_address=ip_address,
+            )
+
+            fy_locked.closing_entry = p19
+            fy_locked.status = FiscalYear.STATUS_CLOSED
+            fy_locked.save(update_fields=["closing_entry", "status"])
+
+            next_locked.opening_entry = p20
+            next_locked.save(update_fields=["opening_entry"])
+
+            old_lock = locked_biz.lock_date
+            new_lock = fy_locked.end_date if old_lock is None else max(old_lock, fy_locked.end_date)
+            if new_lock != old_lock:
+                locked_biz.lock_date = new_lock
+                locked_biz.save(update_fields=["lock_date", "updated_at"])
+                SettingChange.objects.create(
+                    business=locked_biz,
+                    actor=actor,
+                    setting_key="lock_date",
+                    old_value=old_lock.isoformat() if old_lock else None,
+                    new_value=new_lock.isoformat(),
+                    reason=f"بستن خودکار سال مالی {fy_locked.name}",
+                )
+
+            record_audit_event(
+                event_type="fiscal_year_closed",
+                status=AuditEvent.STATUS_SUCCESS,
+                business=locked_biz,
+                actor=actor,
+                resource_type="FiscalYear",
+                resource_id=str(fy_locked.pk),
+                flags=["closing_warnings_confirmed"] if checklist["has_warnings"] else [],
+                details={
+                    "fiscal_year_id": fy_locked.id,
+                    "next_fiscal_year_id": next_locked.id,
+                    "generation": generation,
+                    "p19_entry_id": p19.id if p19 else None,
+                    "p19_number": p19.number if p19 else None,
+                    "p20_entry_id": p20.id if p20 else None,
+                    "p20_number": p20.number if p20 else None,
+                    "new_lock_date": new_lock.isoformat(),
+                    "negative_cash_accounts": checklist["negative_cash_accounts"],
+                    "negative_provisional_stock": checklist["negative_provisional_stock"],
+                },
+                ip_address=ip_address,
+            )
+    except ValidationError as exc:
         record_audit_event(
-            event_type="fiscal_year_closed",
-            status=AuditEvent.STATUS_SUCCESS,
-            business=locked_biz,
+            event_type="fiscal_year_close_rejected",
+            status=AuditEvent.STATUS_REJECTED,
+            business=business,
             actor=actor,
             resource_type="FiscalYear",
-            resource_id=str(fy_locked.pk),
-            flags=["closing_warnings_confirmed"] if checklist["has_warnings"] else [],
-            details={
-                "fiscal_year_id": fy_locked.id,
-                "next_fiscal_year_id": next_locked.id,
-                "generation": generation,
-                "p19_entry_id": p19.id if p19 else None,
-                "p19_number": p19.number if p19 else None,
-                "p20_entry_id": p20.id if p20 else None,
-                "p20_number": p20.number if p20 else None,
-                "new_lock_date": new_lock.isoformat(),
-                "negative_cash_accounts": checklist["negative_cash_accounts"],
-                "negative_provisional_stock": checklist["negative_provisional_stock"],
-            },
+            resource_id=str(fiscal_year.pk),
+            details={"error": str(exc)},
             ip_address=ip_address,
         )
+        raise
 
     fiscal_year.refresh_from_db()
-    target_next_fy.refresh_from_db()
+    next_locked.refresh_from_db()
     business.refresh_from_db()
     return {
         "fiscal_year": fiscal_year,
-        "next_fiscal_year": target_next_fy,
+        "next_fiscal_year": next_locked,
         "generation": generation,
         "p19": p19,
         "p20": p20,

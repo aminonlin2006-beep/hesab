@@ -16,6 +16,8 @@ from django.utils import timezone
 
 from apps.commerce.models import Invoice, OpeningPartyBalance, Party
 from apps.commerce.services import InvoiceLineInput, post_invoice
+from apps.core.idempotency import acquire_idempotency_slot, complete_idempotency_slot
+from apps.core.locking import acquire_posting_locks
 from apps.core.models import AuditEvent, Business, DocumentCounter, SettingChange, User
 from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
@@ -106,35 +108,63 @@ def check_cash_outflow_balance(
     effective_date: datetime.date,
     outbound_amount: int,
 ) -> dict[str, Any]:
-    """Verify min end-of-day balance across all dates >= effective_date (Section 9.1 & T-18)."""
-    movements = list(
-        CashMovement.objects.filter(
-            business_id=financial_account.business_id,
-            financial_account=financial_account,
-            bucket=bucket,
-        ).order_by("effective_date", "id")
+    """Verify min end-of-day balance across all dates >= effective_date in 2 SQL queries (Fix-15)."""
+    from django.db import connection
+    from django.db.models import BigIntegerField, Case, F, When
+    from django.db.models.functions import Coalesce
+
+    pre_agg = CashMovement.objects.filter(
+        business_id=financial_account.business_id,
+        financial_account=financial_account,
+        bucket=bucket,
+        effective_date__lt=effective_date,
+    ).aggregate(
+        net=Coalesce(
+            Sum(
+                Case(
+                    When(direction=CashMovement.DIR_IN, then=F("amount_rial")),
+                    default=-F("amount_rial"),
+                    output_field=BigIntegerField(),
+                )
+            ),
+            0,
+        )
     )
+    balance_before = int(pre_agg["net"] or 0)
 
-    balance_before = 0
-    by_date: dict[datetime.date, int] = defaultdict(int)
-    for mv in movements:
-        delta = mv.amount_rial if mv.direction == CashMovement.DIR_IN else -mv.amount_rial
-        if mv.effective_date < effective_date:
-            balance_before += delta
-        else:
-            by_date[mv.effective_date] += delta
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            WITH daily AS (
+                SELECT effective_date,
+                       SUM(CASE WHEN direction = 'in' THEN amount_rial ELSE -amount_rial END) AS day_net
+                FROM treasury_cashmovement
+                WHERE business_id = %s AND financial_account_id = %s AND bucket = %s AND effective_date >= %s
+                GROUP BY effective_date
+            )
+            SELECT effective_date,
+                   SUM(day_net) OVER (ORDER BY effective_date ASC) AS cum_net
+            FROM daily
+            ORDER BY effective_date ASC
+            """,
+            [financial_account.business_id, financial_account.id, bucket, effective_date],
+        )
+        daily_rows = cur.fetchall()
 
-    running = balance_before + by_date.get(effective_date, 0)
-    min_eod_before = running
+    if daily_rows and daily_rows[0][0] == effective_date:
+        min_eod_before = balance_before + int(daily_rows[0][1])
+    else:
+        min_eod_before = balance_before
+
     first_negative_date: datetime.date | None = (
-        effective_date if (running - outbound_amount) < 0 else None
+        effective_date if (min_eod_before - outbound_amount) < 0 else None
     )
 
-    for dt in sorted(d for d in by_date if d > effective_date):
-        running += by_date[dt]
-        if running < min_eod_before:
-            min_eod_before = running
-        if first_negative_date is None and (running - outbound_amount) < 0:
+    for dt, cum_net in daily_rows:
+        eod = balance_before + int(cum_net)
+        if eod < min_eod_before:
+            min_eod_before = eod
+        if first_negative_date is None and (eod - outbound_amount) < 0:
             first_negative_date = dt
 
     min_eod_after = min_eod_before - outbound_amount
@@ -1284,23 +1314,29 @@ def post_cash_transaction(
 
         negative_flag = False
         with transaction.atomic():
-            if clean_idem is not None:
-                existing_locked = (
-                    CashTransaction.objects.select_for_update()
-                    .filter(business=business, idempotency_key=clean_idem)
-                    .first()
-                )
-                if existing_locked is not None:
-                    if existing_locked.payload_hash == payload_hash:
-                        return existing_locked
-                    raise ValidationError("کلید یکتایی تکراری با محتوای متفاوت ارسال شده است.")
+            slot, is_dup = acquire_idempotency_slot(business, clean_idem, payload_hash)
+            if is_dup and slot is not None and slot.result_id is not None:
+                return CashTransaction.objects.get(business=business, pk=slot.result_id)
 
-            # Lock FinancialAccount parent rows in ascending id order BEFORE reading balances
+            acquire_posting_locks(
+                business_id=business.id,
+                fiscal_year_id=fy.id,
+                financial_account_ids=fa_ids_to_lock,
+                party_ids=[party_obj.id] if party_obj is not None else [],
+            )
+
+            # Fix-11: Re-check lock_date and FY status after acquiring locks
+            locked_biz = Business.objects.get(pk=business.id)
+            if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
+                raise ValidationError("تاریخ تراکنش در بازه قفل‌شده قرار دارد.")
+            locked_fy = FiscalYear.objects.get(pk=fy.id)
+            if locked_fy.status != FiscalYear.STATUS_OPEN:
+                raise ValidationError("سال مالی باز متناظر با تاریخ تراکنش یافت نشد.")
+
             locked_fas: dict[int, FinancialAccount] = {}
             if fa_ids_to_lock:
                 for locked_fa in (
-                    FinancialAccount.objects.select_for_update()
-                    .filter(business=business, id__in=fa_ids_to_lock)
+                    FinancialAccount.objects.filter(business=business, id__in=fa_ids_to_lock)
                     .order_by("id")
                 ):
                     locked_fas[locked_fa.id] = locked_fa
@@ -1898,6 +1934,7 @@ def post_cash_transaction(
                 if rem_refund != 0:
                     raise ValidationError("ظرفیت منابع اعتبار برای پوشش کامل استرداد کافی نیست.")
             verify_source_parity(business, "cash_tx", tx.id)
+            complete_idempotency_slot(slot, "cash_tx", tx.id)
 
             record_audit_event(
                 event_type="cash_tx_posted",
@@ -1950,19 +1987,70 @@ def post_cash_sale_invoice(
     if fa is None or not fa.is_active:
         raise ValidationError("صندوق یا حساب بانکی فعال برای فروش نقدی الزامی است.")
 
-    inv_idem = f"{idempotency_key}:inv" if idempotency_key else None
-    rcpt_idem = f"{idempotency_key}:rcpt" if idempotency_key else None
+    party_id = party.id if isinstance(party, Party) else party
+    wh = ensure_default_warehouse(business)
+    fy = FiscalYear.objects.filter(
+        business=business, start_date__lte=effective_date, end_date__gte=effective_date
+    ).first()
+
+    # Collect goods item IDs up-front so acquire_posting_locks locks StockBalance -> FinancialAccount -> Party
+    line_list = list(lines)
+    stock_items: list[tuple[int, int]] = []
+    for raw_ln in line_list:
+        it_ref = raw_ln.item if isinstance(raw_ln, InvoiceLineInput) else raw_ln.get("item")
+        if isinstance(it_ref, Item) and it_ref.item_type == Item.TYPE_GOODS:
+            stock_items.append((it_ref.id, wh.id))
+        elif isinstance(it_ref, int):
+            it_obj = Item.objects.filter(business=business, pk=it_ref, item_type=Item.TYPE_GOODS).first()
+            if it_obj is not None:
+                stock_items.append((it_obj.id, wh.id))
+
+    clean_idem = (idempotency_key or "").strip() or None
+    cs_hash = hashlib.sha256(
+        json.dumps(
+            {
+                "business_id": business.id,
+                "effective_date": effective_date.isoformat(),
+                "party_id": party_id,
+                "fa_id": fa.id,
+                "method": method,
+                "invoice_discount_rial": invoice_discount_rial,
+                "lines_count": len(line_list),
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
 
     with transaction.atomic():
+        slot, is_dup = acquire_idempotency_slot(business, clean_idem, cs_hash)
+        if is_dup and slot is not None and slot.result_id is not None:
+            inv = Invoice.objects.get(business=business, pk=slot.result_id)
+            alloc = Allocation.objects.get(
+                business=business,
+                target_type=Allocation.TARGET_INVOICE,
+                target_id=inv.id,
+                status=Allocation.STATUS_ACTIVE,
+            )
+            receipt = CashTransaction.objects.get(business=business, pk=alloc.source_id)
+            return inv, receipt, alloc
+
+        acquire_posting_locks(
+            business_id=business.id,
+            fiscal_year_id=fy.id if fy is not None else None,
+            stock_items=stock_items,
+            financial_account_ids=[fa.id],
+            party_ids=[party_id] if isinstance(party_id, int) else [],
+        )
+
         inv = post_invoice(
             business=business,
             invoice_type=Invoice.TYPE_SALES,
             effective_date=effective_date,
             party=party,
-            lines=lines,
+            lines=line_list,
             invoice_discount_rial=invoice_discount_rial,
             description=description,
-            idempotency_key=inv_idem,
+            idempotency_key=None,
             confirm_warnings=confirm_warnings,
             actor=actor,
             ip_address=ip_address,
@@ -1976,7 +2064,7 @@ def post_cash_sale_invoice(
             financial_account=fa,
             party=inv.party,
             description=f"دریافت نقدی بابت فاکتور فروش {inv.number}",
-            idempotency_key=rcpt_idem,
+            idempotency_key=None,
             actor=actor,
             ip_address=ip_address,
         )
@@ -1990,6 +2078,7 @@ def post_cash_sale_invoice(
             actor=actor,
             ip_address=ip_address,
         )
+        complete_idempotency_slot(slot, "cash_sale", inv.id)
     return inv, receipt, alloc
 
 

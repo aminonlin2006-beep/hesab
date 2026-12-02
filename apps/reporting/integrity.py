@@ -432,4 +432,22 @@ def check_integrity(business: Business) -> list[str]:
         if total > cap:
             errors.append(f"[Inv-7] جمع تخصیص مقصد {ttype}#{tid} ({total}) از سقف ({cap}) بیشتر است.")
 
+    # Invariant 8: Per-party open targets - unused credit sources == GL balance (1104/2101, non-P-20)
+    from apps.treasury.allocations import list_party_credit_sources, list_party_open_targets
+
+    for p in Party.objects.filter(business=business).order_by("id"):
+        for side, acc_label, gl_bal in (
+            ("customer", "۱۱۰۴", gl_ar.get(p.id, 0)),
+            ("vendor", "۲۱۰۱", gl_ap.get(p.id, 0)),
+        ):
+            open_sum = sum(t["open_balance"] for t in list_party_open_targets(business, p, side))
+            unused_sum = sum(
+                s["remaining_capacity"] for s in list_party_credit_sources(business, p, side)
+            )
+            if open_sum - unused_sum != gl_bal:
+                errors.append(
+                    f"[Inv-8] عدم انطباق اقلام باز/علی‌الحساب طرف‌حساب #{p.id} ({acc_label}): "
+                    f"اقلام باز={open_sum}، منابع={unused_sum}، کل={gl_bal}"
+                )
+
     return errors
