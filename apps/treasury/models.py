@@ -208,6 +208,7 @@ class OpeningBatch(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     posted_at = models.DateTimeField(null=True, blank=True)
+    reversal_date = models.DateField("تاریخ معکوس", null=True, blank=True, db_index=True)
 
     class Meta:
         verbose_name = "دسته افتتاحیه (P-18)"
@@ -428,6 +429,7 @@ class CashTransaction(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     posted_at = models.DateTimeField(null=True, blank=True)
+    reversal_date = models.DateField("تاریخ معکوس", null=True, blank=True, db_index=True)
 
     class Meta:
         verbose_name = "تراکنش خزانه"
@@ -614,6 +616,7 @@ class PartyAdjustment(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     posted_at = models.DateTimeField(null=True, blank=True)
+    reversal_date = models.DateField("تاریخ معکوس", null=True, blank=True, db_index=True)
 
     class Meta:
         verbose_name = "سند تعدیل طرف‌حساب (P-25)"

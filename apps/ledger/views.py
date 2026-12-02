@@ -18,6 +18,7 @@ from apps.core.permissions import (
     PERM_MANAGE_SETTINGS,
     PERM_MANUAL_JOURNAL,
     PERM_REVERSE_DOCUMENT,
+    PERM_VIEW_PROFIT_COST,
     PERM_VIEW_REPORTS,
 )
 from apps.core.services import extract_client_ip, require_business_permission
@@ -321,7 +322,7 @@ def journal_entry_detail_view(request: HttpRequest, entry_id: int) -> HttpRespon
     require_business_permission(
         request.user,
         business,
-        PERM_VIEW_REPORTS,
+        PERM_VIEW_PROFIT_COST,
         resource_type="JournalEntry",
         resource_id=str(entry_id),
         ip_address=extract_client_ip(request),
@@ -466,7 +467,7 @@ def general_journal_report_view(request: HttpRequest) -> HttpResponse:
         return redirect("core:business_select")
 
     require_business_permission(
-        request.user, business, PERM_VIEW_REPORTS, resource_type="Report", ip_address=extract_client_ip(request)
+        request.user, business, PERM_VIEW_PROFIT_COST, resource_type="Report", ip_address=extract_client_ip(request)
     )
     fiscal_years, fy, date_from, date_to, error = _resolve_report_fy_and_dates(request, business)
     report = None
@@ -491,7 +492,7 @@ def account_turnover_report_view(request: HttpRequest) -> HttpResponse:
         return redirect("core:business_select")
 
     require_business_permission(
-        request.user, business, PERM_VIEW_REPORTS, resource_type="Report", ip_address=extract_client_ip(request)
+        request.user, business, PERM_VIEW_PROFIT_COST, resource_type="Report", ip_address=extract_client_ip(request)
     )
     accounts = list(
         Account.objects.filter(business=business, level=Account.LEVEL_SUBSIDIARY).order_by("code")
@@ -537,13 +538,13 @@ def trial_balance_report_view(request: HttpRequest) -> HttpResponse:
         return redirect("core:business_select")
 
     require_business_permission(
-        request.user, business, PERM_VIEW_REPORTS, resource_type="Report", ip_address=extract_client_ip(request)
+        request.user, business, PERM_VIEW_PROFIT_COST, resource_type="Report", ip_address=extract_client_ip(request)
     )
     fiscal_years, fy, date_from, date_to, error = _resolve_report_fy_and_dates(request, business)
 
     raw_level = request.GET.get("level", "3")
     raw_cols = request.GET.get("columns", "6")
-    level = int(raw_level) if raw_level in {"1", "2", "3"} else 3
+    level = int(raw_level) if raw_level in {"1", "2", "3", "4"} else 3
     columns = int(raw_cols) if raw_cols in {"2", "4", "6"} else 6
 
     report = None

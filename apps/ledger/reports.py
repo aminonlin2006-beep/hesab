@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.core.exceptions import ValidationError
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from apps.ledger.models import Account, FiscalYear, JournalEntry, JournalLine
 
@@ -176,6 +176,55 @@ class TrialBalanceRow:
     period_credit: int
     ending_debit: int
     ending_credit: int
+    dimension_type: str = ""
+    dimension_id: int | None = None
+    dimension_name: str = ""
+
+
+def _p20_q() -> Q:
+    return Q(journal_entry__entry_role=JournalEntry.ROLE_OPENING) | Q(
+        journal_entry__rule_code="P-20"
+    )
+
+
+def _closing_q() -> Q:
+    return Q(journal_entry__entry_role=JournalEntry.ROLE_CLOSING) | Q(
+        journal_entry__reversed_entry__entry_role=JournalEntry.ROLE_CLOSING
+    )
+
+
+def _virtual_opening_by_account_dim(
+    fiscal_year: FiscalYear,
+) -> dict[tuple[int, str, int | None], tuple[int, int]]:
+    """Compute virtual opening balances from prior fiscal year when P-20 is not posted (Fix-17)."""
+    if fiscal_year.opening_entry_id is not None:
+        return {}
+    prev_fy = (
+        FiscalYear.objects.filter(
+            business=fiscal_year.business, end_date__lt=fiscal_year.start_date
+        )
+        .order_by("-end_date")
+        .first()
+    )
+    if prev_fy is None:
+        return {}
+
+    res: dict[tuple[int, str, int | None], tuple[int, int]] = _virtual_opening_by_account_dim(prev_fy)
+    qs = (
+        JournalLine.objects.filter(
+            journal_entry__business=fiscal_year.business,
+            journal_entry__fiscal_year=prev_fy,
+            journal_entry__status__in=FINALIZED_ENTRY_STATUSES,
+        )
+        .exclude(_closing_q())
+        .values("account_id", "dimension_type", "dimension_id")
+        .annotate(d=Sum("debit"), c=Sum("credit"))
+    )
+    for row in qs:
+        key = (row["account_id"], row["dimension_type"] or "", row["dimension_id"])
+        pd, pc = res.get(key, (0, 0))
+        res[key] = (pd + int(row["d"] or 0), pc + int(row["c"] or 0))
+    return res
 
 
 def trial_balance_report(
@@ -185,10 +234,11 @@ def trial_balance_report(
     columns: int = 6,
     date_from: datetime.date | None = None,
     date_to: datetime.date | None = None,
+    include_closing: bool = False,
 ) -> dict[str, Any]:
-    """Trial Balance (2-, 4-, or 6-column) at Group (1), General (2), or Subsidiary (3) level."""
-    if level not in (Account.LEVEL_GROUP, Account.LEVEL_GENERAL, Account.LEVEL_SUBSIDIARY):
-        raise ValidationError("سطح تراز آزمایشی باید ۱، ۲ یا ۳ باشد.")
+    """Trial Balance (2-, 4-, or 6-column) at Group (1), General (2), Subsidiary (3), or Tafsili (4) level (Fix-17)."""
+    if level not in (Account.LEVEL_GROUP, Account.LEVEL_GENERAL, Account.LEVEL_SUBSIDIARY, 4):
+        raise ValidationError("سطح تراز آزمایشی باید ۱، ۲، ۳ یا ۴ باشد.")
     if columns not in (2, 4, 6):
         raise ValidationError("تعداد ستون تراز آزمایشی باید ۲، ۴ یا ۶ باشد.")
 
@@ -201,44 +251,100 @@ def trial_balance_report(
     by_id = {acc.id: acc for acc in accounts}
 
     def target_account_for_level(acc: Account) -> Account:
+        if level == 4:
+            return acc
         curr = acc
         while curr.level > level and curr.parent_id is not None:
             curr = by_id[curr.parent_id]
         return curr
 
-    opening_by_acc: dict[int, tuple[int, int]] = {}
-    opening_qs = (
-        JournalLine.objects.filter(
-            journal_entry__business=business,
-            journal_entry__fiscal_year=fiscal_year,
-            journal_entry__status__in=FINALIZED_ENTRY_STATUSES,
+    base_qs = JournalLine.objects.filter(
+        journal_entry__business=business,
+        journal_entry__fiscal_year=fiscal_year,
+        journal_entry__status__in=FINALIZED_ENTRY_STATUSES,
+    )
+    if not include_closing:
+        base_qs = base_qs.exclude(_closing_q())
+
+    opening_by_key: dict[tuple[int, str, int | None], tuple[int, int]] = {}
+
+    # P-20 opening entry in this fiscal_year -> always goes to Opening column
+    p20_qs = list(
+        base_qs.filter(_p20_q())
+        .values("account_id", "dimension_type", "dimension_id")
+        .annotate(d=Sum("debit"), c=Sum("credit"))
+    )
+    for item in p20_qs:
+        target = target_account_for_level(by_id[item["account_id"]])
+        key = (
+            target.id,
+            (item["dimension_type"] or "") if level == 4 else "",
+            item["dimension_id"] if level == 4 else None,
+        )
+        pd, pc = opening_by_key.get(key, (0, 0))
+        opening_by_key[key] = (pd + int(item["d"] or 0), pc + int(item["c"] or 0))
+
+    if not p20_qs and fiscal_year.opening_entry_id is None:
+        for (acc_id, dt, did), (d_val, c_val) in _virtual_opening_by_account_dim(fiscal_year).items():
+            target = target_account_for_level(by_id[acc_id])
+            key = (target.id, dt if level == 4 else "", did if level == 4 else None)
+            pd, pc = opening_by_key.get(key, (0, 0))
+            opening_by_key[key] = (pd + d_val, pc + c_val)
+
+    # Turnover strictly before `start` (excluding P-20) -> goes to Opening column
+    pre_qs = (
+        base_qs.exclude(_p20_q())
+        .filter(
             journal_entry__effective_date__gte=fiscal_year.start_date,
             journal_entry__effective_date__lt=start,
         )
-        .values("account_id")
+        .values("account_id", "dimension_type", "dimension_id")
         .annotate(d=Sum("debit"), c=Sum("credit"))
     )
-    for item in opening_qs:
+    for item in pre_qs:
         target = target_account_for_level(by_id[item["account_id"]])
-        prev_d, prev_c = opening_by_acc.get(target.id, (0, 0))
-        opening_by_acc[target.id] = (prev_d + int(item["d"] or 0), prev_c + int(item["c"] or 0))
+        key = (
+            target.id,
+            (item["dimension_type"] or "") if level == 4 else "",
+            item["dimension_id"] if level == 4 else None,
+        )
+        pd, pc = opening_by_key.get(key, (0, 0))
+        opening_by_key[key] = (pd + int(item["d"] or 0), pc + int(item["c"] or 0))
 
-    period_by_acc: dict[int, tuple[int, int]] = {}
+    # Period turnover [start, end] (excluding P-20!)
+    period_by_key: dict[tuple[int, str, int | None], tuple[int, int]] = {}
     period_qs = (
-        JournalLine.objects.filter(
-            journal_entry__business=business,
-            journal_entry__fiscal_year=fiscal_year,
-            journal_entry__status__in=FINALIZED_ENTRY_STATUSES,
+        base_qs.exclude(_p20_q())
+        .filter(
             journal_entry__effective_date__gte=start,
             journal_entry__effective_date__lte=end,
         )
-        .values("account_id")
+        .values("account_id", "dimension_type", "dimension_id")
         .annotate(d=Sum("debit"), c=Sum("credit"))
     )
     for item in period_qs:
         target = target_account_for_level(by_id[item["account_id"]])
-        prev_d, prev_c = period_by_acc.get(target.id, (0, 0))
-        period_by_acc[target.id] = (prev_d + int(item["d"] or 0), prev_c + int(item["c"] or 0))
+        key = (
+            target.id,
+            (item["dimension_type"] or "") if level == 4 else "",
+            item["dimension_id"] if level == 4 else None,
+        )
+        pd, pc = period_by_key.get(key, (0, 0))
+        period_by_key[key] = (pd + int(item["d"] or 0), pc + int(item["c"] or 0))
+
+    dim_names: dict[tuple[str, int], str] = {}
+    if level == 4:
+        from apps.commerce.models import Party
+        from apps.inventory.models import Item
+        from apps.treasury.models import FinancialAccount
+
+        for p in Party.objects.filter(business=business).values("id", "name"):
+            dim_names[("party", p["id"])] = p["name"]
+        for fa in FinancialAccount.objects.filter(business=business).values("id", "name"):
+            dim_names[("cash_account", fa["id"])] = fa["name"]
+            dim_names[("bank_account", fa["id"])] = fa["name"]
+        for it in Item.objects.filter(business=business).values("id", "name"):
+            dim_names[("item", it["id"])] = it["name"]
 
     rows: list[TrialBalanceRow] = []
     totals = {
@@ -250,15 +356,24 @@ def trial_balance_report(
         "ending_credit": 0,
     }
 
-    for acc in accounts:
-        if acc.level != level:
-            continue
-        op_raw_d, op_raw_c = opening_by_acc.get(acc.id, (0, 0))
+    all_keys = set(opening_by_key.keys()) | set(period_by_key.keys())
+    if level != 4:
+        ordered_keys = [(acc.id, "", None) for acc in accounts if acc.level == level]
+    else:
+        ordered_keys = sorted(
+            all_keys,
+            key=lambda k: (by_id[k[0]].code, k[1], k[2] or 0),
+        )
+
+    for key in ordered_keys:
+        acc_id, dt, did = key
+        acc = by_id[acc_id]
+        op_raw_d, op_raw_c = opening_by_key.get(key, (0, 0))
         op_net = op_raw_d - op_raw_c
         op_d = max(0, op_net)
         op_c = max(0, -op_net)
 
-        per_d, per_c = period_by_acc.get(acc.id, (0, 0))
+        per_d, per_c = period_by_key.get(key, (0, 0))
         end_net = (op_d - op_c) + (per_d - per_c)
         end_d = max(0, end_net)
         end_c = max(0, -end_net)
@@ -266,17 +381,22 @@ def trial_balance_report(
         if op_d == op_c == per_d == per_c == end_d == end_c == 0:
             continue
 
+        d_name = dim_names.get((dt, did), "") if (dt and did is not None) else ""
+        row_name = f"{acc.name} — {d_name}" if d_name else acc.name
         rows.append(
             TrialBalanceRow(
                 code=acc.code,
-                name=acc.name,
-                level=acc.level,
+                name=row_name,
+                level=level,
                 opening_debit=op_d,
                 opening_credit=op_c,
                 period_debit=per_d,
                 period_credit=per_c,
                 ending_debit=end_d,
                 ending_credit=end_c,
+                dimension_type=dt,
+                dimension_id=did,
+                dimension_name=d_name,
             )
         )
         totals["opening_debit"] += op_d
@@ -286,14 +406,18 @@ def trial_balance_report(
         totals["ending_debit"] += end_d
         totals["ending_credit"] += end_c
 
-    assert totals["opening_debit"] == totals["opening_credit"]
-    assert totals["period_debit"] == totals["period_credit"]
-    assert totals["ending_debit"] == totals["ending_credit"]
+    if (
+        totals["opening_debit"] != totals["opening_credit"]
+        or totals["period_debit"] != totals["period_credit"]
+        or totals["ending_debit"] != totals["ending_credit"]
+    ):
+        raise ValidationError("تراز آزمایشی متوازن نیست؛ مغایرت در مانده‌ها یا گردش وجود دارد.")
 
     return {
         "fiscal_year": fiscal_year,
         "level": level,
         "columns": columns,
+        "include_closing": include_closing,
         "date_from": start,
         "date_to": end,
         "display_currency": business.display_currency,

@@ -26,6 +26,8 @@ PERM_CHANGE_NEGATIVE_POLICY = "change_negative_policy"
 PERM_MANAGE_SETTINGS = "manage_settings"
 PERM_MANAGE_USERS = "manage_users"
 PERM_ADD_ACCOUNT = "add_account"
+PERM_POST_STOCK_COUNT = "post_stock_count"
+PERM_OWNER_EQUITY = "owner_equity"
 
 ALL_PERMISSIONS: tuple[str, ...] = (
     PERM_VIEW_REPORTS,
@@ -40,6 +42,8 @@ ALL_PERMISSIONS: tuple[str, ...] = (
     PERM_MANAGE_SETTINGS,
     PERM_MANAGE_USERS,
     PERM_ADD_ACCOUNT,
+    PERM_POST_STOCK_COUNT,
+    PERM_OWNER_EQUITY,
 )
 
 PERMISSION_LABELS: dict[str, str] = {
@@ -55,6 +59,8 @@ PERMISSION_LABELS: dict[str, str] = {
     PERM_MANAGE_SETTINGS: "تغییر تنظیمات کسب‌وکار",
     PERM_MANAGE_USERS: "مدیریت کاربران و نقش‌ها",
     PERM_ADD_ACCOUNT: "افزودن حساب معین در کدینگ",
+    PERM_POST_STOCK_COUNT: "ثبت شمارش و تعدیل انبار",
+    PERM_OWNER_EQUITY: "برداشت و آورده مالک",
 }
 
 ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
@@ -68,6 +74,7 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
         PERM_VIEW_PROFIT_COST,
         PERM_FULL_EXPORT,
         PERM_ADD_ACCOUNT,
+        PERM_POST_STOCK_COUNT,
     ],
     ROLE_OPERATOR: [
         PERM_VIEW_REPORTS,

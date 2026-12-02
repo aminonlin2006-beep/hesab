@@ -247,6 +247,11 @@ static/
 | `tests/test_stage6_*.py` | – | – |
 | `tests/test_stage7_closing.py` | t23 | Fiscal‑year close, draft‑entry deletion via GUC bypass |
 | `tests/test_stage8_hardening.py` | – | Raw‑SQL immutability, lockout after 5 failures, session revocation, PWA/rtl, concurrent counter/payment |
+| `tests/test_fix00_integrity.py` | Fix‑00 | `check_integrity` (Inv‑1..Inv‑7), `assert_source_parity` rollback |
+| `tests/test_phase1_fixes.py` | Fix‑01..06, Fix‑02b | Inventory integrity, reversals, weighted avg, provisional cost settlements |
+| `tests/test_phase2_fixes.py` | Fix‑07..09, Fix‑09b | Return credit allocation, P‑22/P‑23/P‑11, P‑25, `list_party_open_targets`, Inv‑8 |
+| `tests/test_phase3_fixes.py` | Fix‑10..15, Fix‑10b | Lock planner, post-lock checks, idempotency, DB triggers, cash window check |
+| `tests/test_phase4_fixes.py` | Fix‑16..19 | As-of-date `reversal_date`, detailed reconciliation, TB level 4 & P‑20, ledger RBAC, operator restrictions |
 
 (Each test maps to one or more `P‑xx` / `T‑xx` rules.)
 

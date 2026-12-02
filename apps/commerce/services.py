@@ -1774,7 +1774,8 @@ def reverse_invoice(
             ).update(status=ProvisionalCostSettlement.STATUS_REVERSED)
 
             locked_inv.status = Invoice.STATUS_REVERSED
-            locked_inv.save(update_fields=["status"])
+            locked_inv.reversal_date = effective_date
+            locked_inv.save(update_fields=["status", "reversal_date"])
             if locked_inv.invoice_type in (
                 Invoice.TYPE_SALES_RETURN,
                 Invoice.TYPE_PURCHASE_RETURN,

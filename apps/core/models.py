@@ -124,7 +124,7 @@ class Business(models.Model):
         "پیشوند شماره‌گذاری اسناد", default=dict, blank=True
     )
     operator_discount_cap_pct = models.PositiveSmallIntegerField(
-        "سقف تخفیف اپراتور (درصد)", null=True, blank=True
+        "سقف تخفیف اپراتور (درصد)", default=10, null=True, blank=True
     )
 
     created_at = models.DateTimeField(auto_now_add=True)

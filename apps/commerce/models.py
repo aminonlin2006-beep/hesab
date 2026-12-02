@@ -231,6 +231,7 @@ class Invoice(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     posted_at = models.DateTimeField(null=True, blank=True)
+    reversal_date = models.DateField("تاریخ معکوس", null=True, blank=True, db_index=True)
 
     class Meta:
         verbose_name = "فاکتور"

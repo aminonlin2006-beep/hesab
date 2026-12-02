@@ -152,7 +152,7 @@ def _party_chronological_events(
     invoices = Invoice.objects.filter(
         business=business,
         party=party,
-        status=Invoice.STATUS_POSTED,
+        status__in=(Invoice.STATUS_POSTED, Invoice.STATUS_REVERSED),
         effective_date__lte=up_to_date,
     ).order_by("effective_date", "number", "id")
     for inv in invoices:
@@ -187,11 +187,31 @@ def _party_chronological_events(
                 "credit": credit,
             }
         )
+        if (
+            inv.status == Invoice.STATUS_REVERSED
+            and inv.reversal_date is not None
+            and inv.reversal_date <= up_to_date
+        ):
+            events.append(
+                {
+                    "effective_date": inv.reversal_date,
+                    "sort_order": 2,
+                    "doc_id": inv.id,
+                    "doc_type": "invoice_reversal",
+                    "doc_label": f"معکوس {inv.get_invoice_type_display()}",
+                    "doc_number": str(inv.number or inv.id),
+                    "description": f"معکوس {inv.get_invoice_type_display()} {inv.number or inv.id}",
+                    "ar_delta": -ar_delta,
+                    "ap_delta": -ap_delta,
+                    "debit": credit,
+                    "credit": debit,
+                }
+            )
 
     txs = CashTransaction.objects.filter(
         business=business,
         party=party,
-        status=CashTransaction.STATUS_POSTED,
+        status__in=(CashTransaction.STATUS_POSTED, CashTransaction.STATUS_REVERSED),
         effective_date__lte=up_to_date,
         tx_type__in=(
             CashTransaction.TX_RECEIPT,
@@ -236,11 +256,31 @@ def _party_chronological_events(
                 "credit": credit,
             }
         )
+        if (
+            tx.status == CashTransaction.STATUS_REVERSED
+            and tx.reversal_date is not None
+            and tx.reversal_date <= up_to_date
+        ):
+            events.append(
+                {
+                    "effective_date": tx.reversal_date,
+                    "sort_order": 3,
+                    "doc_id": tx.id,
+                    "doc_type": "cash_tx_reversal",
+                    "doc_label": f"معکوس {tx.get_tx_type_display()}",
+                    "doc_number": str(tx.number or tx.id),
+                    "description": f"معکوس {tx.get_tx_type_display()} {tx.number or tx.id}",
+                    "ar_delta": -ar_delta,
+                    "ap_delta": -ap_delta,
+                    "debit": credit,
+                    "credit": debit,
+                }
+            )
 
     for adj in PartyAdjustment.objects.filter(
         business=business,
         party=party,
-        status=PartyAdjustment.STATUS_POSTED,
+        status__in=(PartyAdjustment.STATUS_POSTED, PartyAdjustment.STATUS_REVERSED),
         effective_date__lte=up_to_date,
     ).order_by("effective_date", "number", "id"):
         delta = adj.amount_rial if adj.direction == PartyAdjustment.DIR_INCREASE else -adj.amount_rial
@@ -250,6 +290,8 @@ def _party_chronological_events(
             (adj.account_code == PartyAdjustment.ACCOUNT_AR and adj.direction == PartyAdjustment.DIR_INCREASE)
             or (adj.account_code == PartyAdjustment.ACCOUNT_AP and adj.direction == PartyAdjustment.DIR_DECREASE)
         )
+        debit = adj.amount_rial if is_debit else 0
+        credit = adj.amount_rial if not is_debit else 0
         events.append(
             {
                 "effective_date": adj.effective_date,
@@ -261,10 +303,30 @@ def _party_chronological_events(
                 "description": adj.description or "سند تعدیل طرف‌حساب (P-25)",
                 "ar_delta": ar_delta,
                 "ap_delta": ap_delta,
-                "debit": adj.amount_rial if is_debit else 0,
-                "credit": adj.amount_rial if not is_debit else 0,
+                "debit": debit,
+                "credit": credit,
             }
         )
+        if (
+            adj.status == PartyAdjustment.STATUS_REVERSED
+            and adj.reversal_date is not None
+            and adj.reversal_date <= up_to_date
+        ):
+            events.append(
+                {
+                    "effective_date": adj.reversal_date,
+                    "sort_order": 4,
+                    "doc_id": adj.id,
+                    "doc_type": "party_adjustment_reversal",
+                    "doc_label": "معکوس تعدیل طرف‌حساب (P-25)",
+                    "doc_number": str(adj.number or adj.id),
+                    "description": f"معکوس سند تعدیل {adj.number or adj.id}",
+                    "ar_delta": -ar_delta,
+                    "ap_delta": -ap_delta,
+                    "debit": credit,
+                    "credit": debit,
+                }
+            )
 
     events.sort(key=lambda e: (e["effective_date"], e["sort_order"], e["doc_id"]))
     return events
@@ -349,12 +411,11 @@ def party_balances_report(
             delta = opb.amount_rial if opb.direction == OpeningPartyBalance.DIR_CREDIT else -opb.amount_rial
             ap_by_party[opb.party_id] += delta
 
+    active_inv_q = Q(status=Invoice.STATUS_POSTED, effective_date__lte=end) | Q(
+        status=Invoice.STATUS_REVERSED, effective_date__lte=end, reversal_date__gt=end
+    )
     for row in (
-        Invoice.objects.filter(
-            business=business,
-            status=Invoice.STATUS_POSTED,
-            effective_date__lte=end,
-        )
+        Invoice.objects.filter(active_inv_q, business=business)
         .values("party_id", "invoice_type")
         .annotate(total=Sum("net_total_rial"))
     ):
@@ -370,12 +431,14 @@ def party_balances_report(
         elif t == Invoice.TYPE_PURCHASE_RETURN:
             ap_by_party[pid] -= amt
 
+    active_tx_q = Q(status=CashTransaction.STATUS_POSTED, effective_date__lte=end) | Q(
+        status=CashTransaction.STATUS_REVERSED, effective_date__lte=end, reversal_date__gt=end
+    )
     for row in (
         CashTransaction.objects.filter(
+            active_tx_q,
             business=business,
-            status=CashTransaction.STATUS_POSTED,
             party__isnull=False,
-            effective_date__lte=end,
             tx_type__in=(
                 CashTransaction.TX_RECEIPT,
                 CashTransaction.TX_PAYMENT,
@@ -399,11 +462,10 @@ def party_balances_report(
         elif t in (CashTransaction.TX_VENDOR_REFUND, CashTransaction.TX_EXPENSE_ACCRUED):
             ap_by_party[pid] += amt
 
-    for adj in PartyAdjustment.objects.filter(
-        business=business,
-        status=PartyAdjustment.STATUS_POSTED,
-        effective_date__lte=end,
-    ):
+    active_adj_q = Q(status=PartyAdjustment.STATUS_POSTED, effective_date__lte=end) | Q(
+        status=PartyAdjustment.STATUS_REVERSED, effective_date__lte=end, reversal_date__gt=end
+    )
+    for adj in PartyAdjustment.objects.filter(active_adj_q, business=business):
         delta = adj.amount_rial if adj.direction == PartyAdjustment.DIR_INCREASE else -adj.amount_rial
         if adj.account_code == PartyAdjustment.ACCOUNT_AR:
             ar_by_party[adj.party_id] += delta

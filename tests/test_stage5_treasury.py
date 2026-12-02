@@ -222,7 +222,7 @@ def test_t07_allocations_status_transitions_return_and_refund_cap(
 
 
 @pytest.mark.django_db
-def test_t08_transfer_with_fee(business, s5_env, accountant_user):
+def test_t08_transfer_with_fee(business, s5_env, manager_user, accountant_user):
     """T-08: Cash 5,000,000 -> transfer 2,000,000 + fee 5,000 -> Cash 2,995,000, Bank 2,000,000, 6106 Dr 5,000."""
     fy = s5_env["fy"]
     cash = s5_env["cash"]
@@ -234,7 +234,7 @@ def test_t08_transfer_with_fee(business, s5_env, accountant_user):
         effective_date=jalali_to_gregorian("1405/02/01"),
         amount_rial=5_000_000,
         financial_account=cash,
-        actor=accountant_user,
+        actor=manager_user,
     )
     tr = post_cash_transaction(
         business=business,
@@ -271,7 +271,7 @@ def test_t10_t18_t21_negative_cash_guard_and_backdated_check(
         effective_date=jalali_to_gregorian("1405/03/01"),
         amount_rial=500_000,
         financial_account=cash,
-        actor=accountant_user,
+        actor=manager_user,
     )
     with pytest.raises(ValidationError):
         post_cash_transaction(
@@ -717,7 +717,7 @@ def test_t24_concurrent_cash_payment_under_block():
         effective_date=jalali_to_gregorian("1405/09/01"),
         amount_rial=500_000,
         financial_account=cash,
-        actor=acc,
+        actor=mgr,
     )
 
     def pay_400k(_):

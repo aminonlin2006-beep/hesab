@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
 from apps.core.context_processors import get_request_business
-from apps.core.permissions import PERM_ADD_ACCOUNT, PERM_POST_DOCUMENT, PERM_VIEW_REPORTS
+from apps.core.permissions import PERM_ADD_ACCOUNT, PERM_POST_STOCK_COUNT, PERM_VIEW_REPORTS
 from apps.core.services import extract_client_ip, require_business_permission
 from apps.core.types import format_jalali, jalali_to_gregorian, parse_qty_milli, parse_rial, today_tehran
 from apps.inventory.models import (
@@ -190,7 +190,7 @@ def stock_count_list_view(request: HttpRequest) -> HttpResponse:
 
     if request.method == "POST":
         require_business_permission(
-            request.user, business, PERM_POST_DOCUMENT, resource_type="StockCount", ip_address=ip_addr
+            request.user, business, PERM_POST_STOCK_COUNT, resource_type="StockCount", ip_address=ip_addr
         )
         try:
             eff_date = jalali_to_gregorian(request.POST.get("effective_date_jalali", ""))

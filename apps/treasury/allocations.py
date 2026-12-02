@@ -12,7 +12,7 @@ from django.utils import timezone
 from apps.commerce.models import Invoice, OpeningPartyBalance, Party
 from apps.core.locking import acquire_posting_locks
 from apps.core.models import AuditEvent, Business, User
-from apps.core.permissions import PERM_POST_DOCUMENT
+from apps.core.permissions import PERM_POST_DOCUMENT, PERM_REVERSE_DOCUMENT
 from apps.core.services import record_audit_event, require_business_permission
 from apps.treasury.models import Allocation, CashTransaction, PartyAdjustment
 
@@ -812,7 +812,7 @@ def release_allocation(
     require_business_permission(
         actor,
         allocation.business,
-        PERM_POST_DOCUMENT,
+        PERM_REVERSE_DOCUMENT,
         resource_type="Allocation",
         resource_id=str(allocation.pk),
         ip_address=ip_address,

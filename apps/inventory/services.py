@@ -21,6 +21,7 @@ from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
     PERM_CHANGE_NEGATIVE_POLICY,
     PERM_POST_DOCUMENT,
+    PERM_POST_STOCK_COUNT,
     PERM_REVERSE_DOCUMENT,
 )
 from apps.core.services import record_audit_event, require_business_permission
@@ -987,7 +988,7 @@ def post_stock_count(
     require_business_permission(
         actor,
         business,
-        PERM_POST_DOCUMENT,
+        PERM_POST_STOCK_COUNT,
         resource_type="StockCount",
         ip_address=ip_address,
         action_label="post_stock_count",

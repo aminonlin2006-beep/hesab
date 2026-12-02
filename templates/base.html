@@ -40,7 +40,9 @@
         <a href="{% url 'treasury:account_list' %}" class="text-slate-700 hover:text-teal-700">صندوق/بانک</a>
         <a href="{% url 'ledger:coa_list' %}" class="text-slate-700 hover:text-teal-700">کدینگ</a>
         <a href="{% url 'ledger:entry_list' %}" class="text-slate-700 hover:text-teal-700">اسناد</a>
+        {% if "view_profit_cost" in user_permissions %}
         <a href="{% url 'ledger:report_trial_balance' %}" class="text-slate-700 hover:text-teal-700">تراز</a>
+        {% endif %}
         {% if "add_account" in user_permissions %}
         <a href="{% url 'reporting:imports' %}" class="text-slate-700 hover:text-teal-700">ایمپورت</a>
         {% endif %}
@@ -96,9 +98,11 @@
         <a href="{% url 'ledger:coa_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">کدینگ حساب‌ها</a>
         <a href="{% url 'ledger:fiscal_years' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">سال مالی و قفل</a>
         <a href="{% url 'ledger:entry_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">اسناد حسابداری</a>
+        {% if "view_profit_cost" in user_permissions %}
         <a href="{% url 'ledger:report_journal' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">دفتر روزنامه</a>
         <a href="{% url 'ledger:report_turnover' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">گردش حساب</a>
         <a href="{% url 'ledger:report_trial_balance' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">تراز آزمایشی</a>
+        {% endif %}
         <a href="{% url 'core:business_select' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">کسب‌وکارها</a>
         {% if "manage_settings" in user_permissions %}
         <a href="{% url 'core:settings' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">تنظیمات کسب‌وکار</a>

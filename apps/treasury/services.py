@@ -23,6 +23,7 @@ from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
     PERM_CHANGE_NEGATIVE_POLICY,
     PERM_MANUAL_JOURNAL,
+    PERM_OWNER_EQUITY,
     PERM_POST_DOCUMENT,
     PERM_REVERSE_DOCUMENT,
 )
@@ -902,7 +903,8 @@ def reverse_opening_balance(
         ).update(status=OpeningPartyBalance.STATUS_REVERSED)
 
         locked_batch.status = OpeningBatch.STATUS_REVERSED
-        locked_batch.save(update_fields=["status"])
+        locked_batch.reversal_date = effective_date
+        locked_batch.save(update_fields=["status", "reversal_date"])
         verify_source_parity(business, "opening_batch", locked_batch.id)
 
         record_audit_event(
@@ -1252,11 +1254,15 @@ def post_cash_transaction(
     ip_address: str | None = None,
 ) -> CashTransaction:
     """Post a treasury CashTransaction atomically with account locking, CashMovement, and JournalEntry."""
-    req_perm = (
-        PERM_MANUAL_JOURNAL
-        if tx_type == CashTransaction.TX_FREE_CASH_ENTRY
-        else PERM_POST_DOCUMENT
-    )
+    if tx_type == CashTransaction.TX_FREE_CASH_ENTRY:
+        req_perm = PERM_MANUAL_JOURNAL
+    elif tx_type in (
+        CashTransaction.TX_OWNER_DRAW,
+        CashTransaction.TX_OWNER_CONTRIBUTION,
+    ):
+        req_perm = PERM_OWNER_EQUITY
+    else:
+        req_perm = PERM_POST_DOCUMENT
     require_business_permission(
         actor,
         business,
@@ -2282,7 +2288,8 @@ def reverse_cash_transaction(
             )
 
             locked_tx.status = CashTransaction.STATUS_REVERSED
-            locked_tx.save(update_fields=["status"])
+            locked_tx.reversal_date = effective_date
+            locked_tx.save(update_fields=["status", "reversal_date"])
             verify_source_parity(business, "cash_tx", locked_tx.id)
 
             record_audit_event(
@@ -2622,7 +2629,8 @@ def reverse_party_adjustment(
             _domain_call=True,
         )
         locked.status = PartyAdjustment.STATUS_REVERSED
-        locked.save(update_fields=["status"])
+        locked.reversal_date = effective_date
+        locked.save(update_fields=["status", "reversal_date"])
         verify_source_parity(business, "party_adjustment", locked.id)
 
         record_audit_event(

@@ -326,7 +326,7 @@ def test_t19_full_cycle_reconciliation_trial_balance_and_reports(s6_env):
         amount_rial=500_000,
         financial_account=cash_acc,
         method=CashTransaction.METHOD_CASH,
-        actor=acc_user,
+        actor=s6_env["manager"],
     )
     # Reverse owner draw (reversal check in reconciliation)
     reverse_cash_transaction(

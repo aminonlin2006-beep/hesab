@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from apps.commerce.models import Invoice, OpeningPartyBalance
 from apps.core.types import now_tehran
 from apps.inventory.models import StockMovement
 from apps.ledger.models import FiscalYear, JournalEntry, JournalLine
-from apps.treasury.models import CashMovement, CashTransaction, FinancialAccount
+from apps.treasury.models import (
+    CashMovement,
+    CashTransaction,
+    FinancialAccount,
+    OpeningBatch,
+    PartyAdjustment,
+)
 
 FINALIZED_STATUSES = (JournalEntry.STATUS_POSTED, JournalEntry.STATUS_REVERSED)
 
@@ -70,6 +77,42 @@ def _ledger_account_net_debit(fiscal_year: FiscalYear, code: str) -> int:
             own_net += _ledger_account_net_debit(prev_fy, code)
 
     return own_net
+
+
+def _ledger_dim_net_debit(fiscal_year: FiscalYear, code: str) -> dict[int, int]:
+    """Per-dimension_id GL net debit within fiscal_year, chaining prior years while P-20 is unposted."""
+    res: dict[int, int] = defaultdict(int)
+    for row in (
+        JournalLine.objects.filter(
+            journal_entry__business=fiscal_year.business,
+            journal_entry__fiscal_year=fiscal_year,
+            journal_entry__status__in=FINALIZED_STATUSES,
+            account__code=code,
+            dimension_id__isnull=False,
+        )
+        .values("dimension_id")
+        .annotate(d=Sum("debit"), c=Sum("credit"))
+    ):
+        res[row["dimension_id"]] += int(row["d"] or 0) - int(row["c"] or 0)
+
+    opening_id = (
+        FiscalYear.objects.filter(pk=fiscal_year.pk)
+        .values_list("opening_entry_id", flat=True)
+        .first()
+    )
+    if opening_id is None:
+        prev_fy = (
+            FiscalYear.objects.filter(
+                business=fiscal_year.business,
+                end_date__lt=fiscal_year.start_date,
+            )
+            .order_by("-end_date")
+            .first()
+        )
+        if prev_fy is not None:
+            for dim_id, val in _ledger_dim_net_debit(prev_fy, code).items():
+                res[dim_id] += val
+    return res
 
 
 def _cash_movement_net(
@@ -135,135 +178,153 @@ def control_reconciliation_report(*, fiscal_year: FiscalYear) -> dict[str, Any]:
         fiscal_year, bucket=CashMovement.BUCKET_IN_TRANSIT
     )
 
-    # 1104: Continuous Commercial AR (debit-normal) up to fiscal_year.end_date
-    gl_1104 = _ledger_account_net_debit(fiscal_year, "1104")
-    ar_qs = OpeningPartyBalance.objects.filter(
-        business=business,
-        account_code=OpeningPartyBalance.ACC_AR,
-        status=OpeningPartyBalance.STATUS_POSTED,
-        effective_date__lte=fiscal_year.end_date,
-    )
-    ar_dr = ar_qs.filter(direction=OpeningPartyBalance.DIR_DEBIT).aggregate(s=Sum("amount_rial"))["s"] or 0
-    ar_cr = ar_qs.filter(direction=OpeningPartyBalance.DIR_CREDIT).aggregate(s=Sum("amount_rial"))["s"] or 0
-    sales_total = (
-        Invoice.objects.filter(
+    # 1104 & 2101: Continuous Commercial AR/AP up to fiscal_year.end_date (Fix-16 as-of-date aware)
+    end_dt = fiscal_year.end_date
+    rev_after_batch_ids = set(
+        OpeningBatch.objects.filter(
             business=business,
-            invoice_type=Invoice.TYPE_SALES,
-            status=Invoice.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-        ).aggregate(s=Sum("net_total_rial"))["s"]
-        or 0
+            status=OpeningBatch.STATUS_REVERSED,
+            reversal_date__gt=end_dt,
+        ).values_list("id", flat=True)
     )
-    sales_ret_total = (
-        Invoice.objects.filter(
-            business=business,
-            invoice_type=Invoice.TYPE_SALES_RETURN,
-            status=Invoice.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-        ).aggregate(s=Sum("net_total_rial"))["s"]
-        or 0
+    active_opb_q = Q(status=OpeningPartyBalance.STATUS_POSTED, effective_date__lte=end_dt) | Q(
+        status=OpeningPartyBalance.STATUS_REVERSED,
+        effective_date__lte=end_dt,
+        opening_batch_id__in=rev_after_batch_ids,
     )
-    receipts_total = (
-        CashTransaction.objects.filter(
-            business=business,
-            tx_type=CashTransaction.TX_RECEIPT,
-            status=CashTransaction.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-        ).aggregate(s=Sum("amount_rial"))["s"]
-        or 0
+    active_inv_q = Q(status=Invoice.STATUS_POSTED, effective_date__lte=end_dt) | Q(
+        status=Invoice.STATUS_REVERSED,
+        effective_date__lte=end_dt,
+        reversal_date__gt=end_dt,
     )
-    cust_refunds_total = (
-        CashTransaction.objects.filter(
-            business=business,
-            tx_type=CashTransaction.TX_CUSTOMER_REFUND,
-            status=CashTransaction.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-        ).aggregate(s=Sum("amount_rial"))["s"]
-        or 0
+    active_tx_q = Q(status=CashTransaction.STATUS_POSTED, effective_date__lte=end_dt) | Q(
+        status=CashTransaction.STATUS_REVERSED,
+        effective_date__lte=end_dt,
+        reversal_date__gt=end_dt,
     )
-    sub_1104 = (
-        int(ar_dr)
-        - int(ar_cr)
-        + int(sales_total)
-        - int(sales_ret_total)
-        - int(receipts_total)
-        + int(cust_refunds_total)
+    active_adj_q = Q(status=PartyAdjustment.STATUS_POSTED, effective_date__lte=end_dt) | Q(
+        status=PartyAdjustment.STATUS_REVERSED,
+        effective_date__lte=end_dt,
+        reversal_date__gt=end_dt,
     )
 
-    # 2101: Continuous Commercial AP (credit-normal) up to fiscal_year.end_date
+    gl_1104 = _ledger_account_net_debit(fiscal_year, "1104")
     gl_2101 = -_ledger_account_net_debit(fiscal_year, "2101")
-    ap_qs = OpeningPartyBalance.objects.filter(
-        business=business,
-        account_code=OpeningPartyBalance.ACC_AP,
-        status=OpeningPartyBalance.STATUS_POSTED,
-        effective_date__lte=fiscal_year.end_date,
-    )
-    ap_cr = ap_qs.filter(direction=OpeningPartyBalance.DIR_CREDIT).aggregate(s=Sum("amount_rial"))["s"] or 0
-    ap_dr = ap_qs.filter(direction=OpeningPartyBalance.DIR_DEBIT).aggregate(s=Sum("amount_rial"))["s"] or 0
-    purch_total = (
-        Invoice.objects.filter(
-            business=business,
-            invoice_type=Invoice.TYPE_PURCHASE,
-            status=Invoice.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-        ).aggregate(s=Sum("net_total_rial"))["s"]
-        or 0
-    )
-    purch_ret_total = (
-        Invoice.objects.filter(
-            business=business,
-            invoice_type=Invoice.TYPE_PURCHASE_RETURN,
-            status=Invoice.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-        ).aggregate(s=Sum("net_total_rial"))["s"]
-        or 0
-    )
-    accrued_party_total = (
-        CashTransaction.objects.filter(
-            business=business,
-            tx_type=CashTransaction.TX_EXPENSE_ACCRUED,
-            party__isnull=False,
-            status=CashTransaction.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-        ).aggregate(s=Sum("amount_rial"))["s"]
-        or 0
-    )
-    payments_total = (
-        CashTransaction.objects.filter(
-            business=business,
-            tx_type=CashTransaction.TX_PAYMENT,
-            status=CashTransaction.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-        ).aggregate(s=Sum("amount_rial"))["s"]
-        or 0
-    )
-    vendor_refunds_total = (
-        CashTransaction.objects.filter(
-            business=business,
-            tx_type=CashTransaction.TX_VENDOR_REFUND,
-            status=CashTransaction.STATUS_POSTED,
-            effective_date__lte=fiscal_year.end_date,
-        ).aggregate(s=Sum("amount_rial"))["s"]
-        or 0
-    )
-    sub_2101 = (
-        int(ap_cr)
-        - int(ap_dr)
-        + int(purch_total)
-        - int(purch_ret_total)
-        + int(accrued_party_total)
-        - int(payments_total)
-        + int(vendor_refunds_total)
-    )
+
+    sub_ar_by_party: dict[int, int] = defaultdict(int)
+    sub_ap_by_party: dict[int, int] = defaultdict(int)
+
+    for opb in OpeningPartyBalance.objects.filter(active_opb_q, business=business):
+        if opb.account_code == OpeningPartyBalance.ACC_AR:
+            sub_ar_by_party[opb.party_id] += (
+                opb.amount_rial if opb.direction == OpeningPartyBalance.DIR_DEBIT else -opb.amount_rial
+            )
+        else:
+            sub_ap_by_party[opb.party_id] += (
+                opb.amount_rial if opb.direction == OpeningPartyBalance.DIR_CREDIT else -opb.amount_rial
+            )
+
+    for row in (
+        Invoice.objects.filter(active_inv_q, business=business)
+        .values("party_id", "invoice_type")
+        .annotate(total=Sum("net_total_rial"))
+    ):
+        amt = int(row["total"] or 0)
+        t = row["invoice_type"]
+        if t == Invoice.TYPE_SALES:
+            sub_ar_by_party[row["party_id"]] += amt
+        elif t == Invoice.TYPE_SALES_RETURN:
+            sub_ar_by_party[row["party_id"]] -= amt
+        elif t == Invoice.TYPE_PURCHASE:
+            sub_ap_by_party[row["party_id"]] += amt
+        elif t == Invoice.TYPE_PURCHASE_RETURN:
+            sub_ap_by_party[row["party_id"]] -= amt
+
+    for row in (
+        CashTransaction.objects.filter(active_tx_q, business=business, party__isnull=False)
+        .values("party_id", "tx_type")
+        .annotate(total=Sum("amount_rial"))
+    ):
+        amt = int(row["total"] or 0)
+        t = row["tx_type"]
+        if t == CashTransaction.TX_RECEIPT:
+            sub_ar_by_party[row["party_id"]] -= amt
+        elif t == CashTransaction.TX_CUSTOMER_REFUND:
+            sub_ar_by_party[row["party_id"]] += amt
+        elif t == CashTransaction.TX_PAYMENT:
+            sub_ap_by_party[row["party_id"]] -= amt
+        elif t in (CashTransaction.TX_VENDOR_REFUND, CashTransaction.TX_EXPENSE_ACCRUED):
+            sub_ap_by_party[row["party_id"]] += amt
+
+    for adj in PartyAdjustment.objects.filter(active_adj_q, business=business):
+        delta = adj.amount_rial if adj.direction == PartyAdjustment.DIR_INCREASE else -adj.amount_rial
+        if adj.account_code == PartyAdjustment.ACCOUNT_AR:
+            sub_ar_by_party[adj.party_id] += delta
+        else:
+            sub_ap_by_party[adj.party_id] += delta
+
+    sub_1104 = sum(sub_ar_by_party.values())
+    sub_2101 = sum(sub_ap_by_party.values())
 
     # 1106: Inventory subledger value up to fiscal_year.end_date from immutable StockMovement
     gl_1106 = _ledger_account_net_debit(fiscal_year, "1106")
-    mv_qs = StockMovement.objects.filter(
-        business=business, effective_date__lte=fiscal_year.end_date
-    )
-    inv_in = int(mv_qs.filter(direction=StockMovement.DIR_IN).aggregate(s=Sum("value_rial"))["s"] or 0)
-    inv_out = int(mv_qs.filter(direction=StockMovement.DIR_OUT).aggregate(s=Sum("value_rial"))["s"] or 0)
-    sub_1106 = inv_in - inv_out
+    mv_qs = StockMovement.objects.filter(business=business, effective_date__lte=end_dt)
+    sub_1106_by_item: dict[int, int] = defaultdict(int)
+    for row in mv_qs.values("item_id", "direction").annotate(v=Sum("value_rial")):
+        val = int(row["v"] or 0)
+        sub_1106_by_item[row["item_id"]] += val if row["direction"] == StockMovement.DIR_IN else -val
+    sub_1106 = sum(sub_1106_by_item.values())
+
+    # Fix-16: Per-dimension reconciliation (1101, 1102, 1103, 1104, 1106, 2101)
+    detail_mismatches: list[dict[str, Any]] = []
+
+    gl_1104_dim = _ledger_dim_net_debit(fiscal_year, "1104")
+    for pid in sorted(set(gl_1104_dim.keys()) | set(sub_ar_by_party.keys())):
+        gl_v = gl_1104_dim.get(pid, 0)
+        sub_v = sub_ar_by_party.get(pid, 0)
+        if gl_v != sub_v:
+            detail_mismatches.append(
+                {"code": "1104", "dimension_type": "party", "dimension_id": pid, "ledger": gl_v, "subledger": sub_v, "diff": gl_v - sub_v}
+            )
+
+    gl_2101_dim = _ledger_dim_net_debit(fiscal_year, "2101")
+    for pid in sorted(set(gl_2101_dim.keys()) | set(sub_ap_by_party.keys())):
+        gl_v = -gl_2101_dim.get(pid, 0)
+        sub_v = sub_ap_by_party.get(pid, 0)
+        if gl_v != sub_v:
+            detail_mismatches.append(
+                {"code": "2101", "dimension_type": "party", "dimension_id": pid, "ledger": gl_v, "subledger": sub_v, "diff": gl_v - sub_v}
+            )
+
+    gl_1106_dim = _ledger_dim_net_debit(fiscal_year, "1106")
+    for iid in sorted(set(gl_1106_dim.keys()) | set(sub_1106_by_item.keys())):
+        gl_v = gl_1106_dim.get(iid, 0)
+        sub_v = sub_1106_by_item.get(iid, 0)
+        if gl_v != sub_v:
+            detail_mismatches.append(
+                {"code": "1106", "dimension_type": "item", "dimension_id": iid, "ledger": gl_v, "subledger": sub_v, "diff": gl_v - sub_v}
+            )
+
+    for code, bucket, acc_type in (
+        ("1101", CashMovement.BUCKET_SETTLED, FinancialAccount.TYPE_CASH),
+        ("1102", CashMovement.BUCKET_SETTLED, FinancialAccount.TYPE_BANK),
+        ("1103", CashMovement.BUCKET_IN_TRANSIT, None),
+    ):
+        gl_dim = _ledger_dim_net_debit(fiscal_year, code)
+        sub_dim: dict[int, int] = defaultdict(int)
+        cm_qs = CashMovement.objects.filter(business=business, bucket=bucket, effective_date__lte=end_dt)
+        if acc_type is not None:
+            cm_qs = cm_qs.filter(financial_account__account_type=acc_type)
+        for row in cm_qs.values("financial_account_id", "direction").annotate(v=Sum("amount_rial")):
+            val = int(row["v"] or 0)
+            sub_dim[row["financial_account_id"]] += val if row["direction"] == CashMovement.DIR_IN else -val
+        for fid in sorted(set(gl_dim.keys()) | set(sub_dim.keys())):
+            gl_v = gl_dim.get(fid, 0)
+            sub_v = sub_dim.get(fid, 0)
+            if gl_v != sub_v:
+                detail_mismatches.append(
+                    {"code": code, "dimension_type": "financial_account", "dimension_id": fid, "ledger": gl_v, "subledger": sub_v, "diff": gl_v - sub_v}
+                )
 
     items = [
         ReconciliationItem(
@@ -331,5 +392,6 @@ def control_reconciliation_report(*, fiscal_year: FiscalYear) -> dict[str, Any]:
         "generated_at": now_tehran(),
         "opening_not_posted": opening_not_posted,
         "items": items,
-        "all_reconciled": all(it.is_reconciled for it in items),
+        "detail_mismatches": detail_mismatches,
+        "all_reconciled": all(it.is_reconciled for it in items) and not detail_mismatches,
     }
