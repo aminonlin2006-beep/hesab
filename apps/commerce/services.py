@@ -43,6 +43,7 @@ from apps.ledger.services import (
     JournalLineInput,
     post_journal_entry,
     reverse_journal_entry,
+    verify_source_parity,
 )
 
 WALKIN_PARTY_NAME = "مشتری متفرقه"
@@ -1552,6 +1553,7 @@ def post_invoice(
                     "posted_at",
                 ]
             )
+            verify_source_parity(business, f"invoice_{invoice_type}", inv.id)
 
             record_audit_event(
                 event_type="invoice_posted",
@@ -1688,6 +1690,7 @@ def reverse_invoice(
 
             locked_inv.status = Invoice.STATUS_REVERSED
             locked_inv.save(update_fields=["status"])
+            verify_source_parity(business, f"invoice_{locked_inv.invoice_type}", locked_inv.id)
 
             record_audit_event(
                 event_type="invoice_reversed",

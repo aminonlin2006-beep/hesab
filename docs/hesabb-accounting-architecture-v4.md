@@ -398,3 +398,14 @@
 - **T-23 بستن و بازکردن سال:** با پیش‌نویس باز ← رد. `P-19` و `P-20` بدون دوباره‌شماری انبار/وجه، گروه ۴ تا ۶ صفر. بازکردن سال بسته ← معکوس `P-19`/`P-20` در پایان همان سال و امکان بستن مجدد بدون خطای یکتایی.
 - **T-24 هم‌زمانی (PostgreSQL واقعی):** دو فروش هم‌زمان آخرین ۱ عدد کالا (`block`) ← دقیقاً یکی موفق. دو پرداخت هم‌زمان ۴۰۰٬۰۰۰ روی صندوق ۵۰۰٬۰۰۰ (`block`) ← دقیقاً یکی موفق. ایجاد هم‌زمان شمارنده و `StockBalance` کالای تازه ← بدون خطای تراکنش.
 - **T-25 رابط کاربری:** اندازه‌های ۳۶۰، ۴۱۲، ۷۶۸ و ۱۲۸۰ پیکسل، راست‌به‌چپ، ورودی عدد فارسی/عربی/لاتین و تاریخ شمسی.
+
+
+---
+
+## تغییرات نسبت به v4 — نسخهٔ ۴.۱
+
+### فاز ۰ — نگهبان ثابت‌های مالی (`Fix-00`)
+- افزودن `apps/reporting/integrity.py` شامل:
+  - `check_integrity(business) -> list[str]` برای بررسی ۷ ثابت یکپارچگی مالی (توازن اسناد قطعی/معکوس‌شده، انطباق `1106` به تفکیک کالا با `StockMovement` و `StockBalance` بدون احتساب `P-20`، انطباق `1101`/`1102`/`1103` به تفکیک حساب مالی با `CashMovement`، انطباق `1104`/`2101` به تفکیک طرف‌حساب با اسناد، انطباق هر مبدأ برای موجودی و وجه نقد، صحت `rebuild_stock_balance`، و سقف تخصیص‌های فعال).
+  - `assert_source_parity(source_type, source_id, *, business=None)` برای بررسی هم‌سانی مبدأ پیش از commit در سرویس‌های دامنه (`post_invoice`، `reverse_invoice`، `post_cash_transaction`، `reverse_cash_transaction`، `post_stock_count`، `post_opening_balance` و `reverse_opening_balance`) از طریق قلاب `verify_source_parity` در `apps/ledger/services.py` (ثبت‌شده در `ReportingConfig.ready()` بدون نقض وابستگی یک‌طرفه).
+- افزودن فرمان مدیریتی `python manage.py check_integrity` و fixture خودکار `_auto_check_integrity` در `tests/conftest.py` (قابل معاف‌سازی فقط با نشانگر `@pytest.mark.skip_integrity` در تست‌هایی که عمداً دادهٔ ناسالم می‌سازند).

@@ -49,6 +49,24 @@ class JournalLineInput:
     rule_code: str = ""
 
 
+_SOURCE_PARITY_CHECKER = None
+
+
+def register_source_parity_checker(fn) -> None:
+    """Register Fix-00 assert_source_parity callback from reporting without circular imports."""
+    global _SOURCE_PARITY_CHECKER
+    _SOURCE_PARITY_CHECKER = fn
+
+
+def verify_source_parity(business: Business, source_type: str, source_id: int) -> None:
+    """Invoke registered source-parity check inside atomic posting/reversal transactions."""
+    if _SOURCE_PARITY_CHECKER is None:
+        raise RuntimeError(
+            "assert_source_parity checker is not registered; ensure ReportingConfig.ready() ran."
+        )
+    _SOURCE_PARITY_CHECKER(source_type, source_id, business=business)
+
+
 def _reject(
     *,
     event_type: str,

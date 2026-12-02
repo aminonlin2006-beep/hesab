@@ -38,6 +38,7 @@ from apps.ledger.services import (
     JournalLineInput,
     post_journal_entry,
     reverse_journal_entry,
+    verify_source_parity,
 )
 from apps.treasury.allocations import (  # noqa: F401
     allocate_amount,
@@ -719,6 +720,7 @@ def post_opening_balance(
             batch.posted_by = actor
             batch.posted_at = timezone.now()
             batch.save(update_fields=["journal_entry", "status", "posted_by", "posted_at"])
+            verify_source_parity(business, "opening_batch", batch.id)
 
             record_audit_event(
                 event_type="opening_balance_posted",
@@ -839,6 +841,7 @@ def reverse_opening_balance(
 
         locked_batch.status = OpeningBatch.STATUS_REVERSED
         locked_batch.save(update_fields=["status"])
+        verify_source_parity(business, "opening_batch", locked_batch.id)
 
         record_audit_event(
             event_type="opening_balance_reversed",
@@ -1849,6 +1852,7 @@ def post_cash_transaction(
             tx.save(
                 update_fields=["number", "journal_entry", "status", "posted_by", "posted_at"]
             )
+            verify_source_parity(business, "cash_tx", tx.id)
 
             record_audit_event(
                 event_type="cash_tx_posted",
@@ -2079,6 +2083,7 @@ def reverse_cash_transaction(
 
             locked_tx.status = CashTransaction.STATUS_REVERSED
             locked_tx.save(update_fields=["status"])
+            verify_source_parity(business, "cash_tx", locked_tx.id)
 
             record_audit_event(
                 event_type="cash_tx_reversed",

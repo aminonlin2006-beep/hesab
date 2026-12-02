@@ -61,3 +61,28 @@ def operator_user(make_member):
 @pytest.fixture
 def viewer_user(make_member):
     return make_member("view_neda", ROLE_VIEWER)
+
+
+@pytest.fixture(autouse=True)
+def _auto_check_integrity(request):
+    """Verify Fix-00 financial invariants for every Business after each DB test."""
+    yield
+    if request.node.get_closest_marker("skip_integrity") is not None:
+        return
+    has_db = (
+        request.node.get_closest_marker("django_db") is not None
+        or "db" in request.fixturenames
+        or "transactional_db" in request.fixturenames
+    )
+    if not has_db:
+        return
+
+    from apps.reporting.integrity import check_integrity
+
+    all_errors: list[str] = []
+    for biz in Business.objects.all().order_by("id"):
+        errs = check_integrity(biz)
+        if errs:
+            all_errors.extend(f"[{biz.code}] {e}" for e in errs)
+    if all_errors:
+        pytest.fail("Fix-00 check_integrity failed:\n" + "\n".join(all_errors))

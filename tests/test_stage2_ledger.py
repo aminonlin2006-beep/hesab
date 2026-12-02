@@ -292,13 +292,14 @@ def test_t12_manual_journal_validation_and_control_accounts(
 
     # DB CheckConstraint on JournalLine prevents both sides positive or both zero
     with pytest.raises(IntegrityError):
-        JournalLine.objects.create(
-            journal_entry=entry,
-            line_no=99,
-            account=Account.objects.get(business=business, code="1201"),
-            debit=100,
-            credit=100,
-        )
+        with transaction.atomic():
+            JournalLine.objects.create(
+                journal_entry=entry,
+                line_no=99,
+                account=Account.objects.get(business=business, code="1201"),
+                debit=100,
+                credit=100,
+            )
 
 
 @pytest.mark.django_db

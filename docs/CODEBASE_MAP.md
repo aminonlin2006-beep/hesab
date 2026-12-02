@@ -179,7 +179,8 @@ static/
 - **Views:** account_form, cash_movement_form, transaction_form.
 
 ### reporting
-- **Services:** reconciliation functions, closing checks.
+- **Services:** `integrity.py` (`check_integrity`, `assert_source_parity`), `reconciliation.py`, `closing.py`, `services.py`, `exporters.py`, `importers.py`.
+- **Commands:** `python manage.py check_integrity` (Fix‑00 invariant verifier).
 - **URLs:** various report endpoints.
 - **Views:** report handlers.
 

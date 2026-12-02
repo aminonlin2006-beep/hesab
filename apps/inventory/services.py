@@ -36,6 +36,7 @@ from apps.ledger.services import (
     JournalLineInput,
     post_journal_entry,
     reverse_journal_entry,
+    verify_source_parity,
 )
 
 
@@ -1246,6 +1247,7 @@ def post_stock_count(
             sc.posted_by = actor
             sc.posted_at = timezone.now()
             sc.save(update_fields=["number", "journal_entry", "status", "posted_by", "posted_at"])
+            verify_source_parity(business, "stock_count", sc.id)
 
             record_audit_event(
                 event_type="stock_count_posted",
