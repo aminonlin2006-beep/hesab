@@ -35,7 +35,7 @@ from tests.test_fix00_integrity import _exec_as_migrator
 from apps.reporting.closing import close_fiscal_year, reopen_fiscal_year
 from apps.reporting.integrity import check_integrity
 from apps.reporting.reconciliation import control_reconciliation_report
-from apps.reporting.services import party_statement_report
+from apps.reporting.services import party_balances_report, party_statement_report
 from apps.treasury.allocations import allocate_amount, release_allocation
 from apps.treasury.models import Allocation, CashTransaction, FinancialAccount
 from apps.treasury.services import (
@@ -43,6 +43,7 @@ from apps.treasury.services import (
     create_financial_account,
     post_cash_transaction,
     post_opening_balance,
+    reverse_opening_balance,
 )
 
 
@@ -336,3 +337,169 @@ def test_fix19_operator_restrictions_and_default_discount_cap(manager_user, acco
     with pytest.raises(PermissionDenied):
         release_allocation(allocation=alloc, reason="تلاش اپراتور", actor=operator_user)
     assert check_integrity(biz) == []
+
+
+@pytest.mark.django_db
+def test_fix17b_1_virtual_opening_rolls_pl_to_3103(manager_user, accountant_user):
+    """Fix-17b: Unclosed prior-year P&L (groups 4,5,6) rolls net into 3103 in virtual opening."""
+    roles = Role.ensure_defaults()
+    biz = Business.objects.create(name="تست سودانباشته مجازی", code="p4-fix17b-1")
+    BusinessMembership.objects.create(business=biz, user=manager_user, role=roles[ROLE_MANAGER], is_active=True)
+    BusinessMembership.objects.create(business=biz, user=accountant_user, role=roles[ROLE_ACCOUNTANT], is_active=True)
+    seed_default_coa(biz, manager_user)
+    fy1405 = create_fiscal_year(
+        business=biz,
+        name="۱۴۰۵",
+        start_date=jalali_to_gregorian("1405/01/01"),
+        end_date=jalali_to_gregorian("1405/12/29"),
+        actor=manager_user,
+    )
+    fy1406 = create_fiscal_year(
+        business=biz,
+        name="۱۴۰۶",
+        start_date=jalali_to_gregorian("1406/01/01"),
+        end_date=jalali_to_gregorian("1406/12/29"),
+        actor=manager_user,
+    )
+    wh = ensure_default_warehouse(biz)
+    cust = create_party(business=biz, name="مشتری", is_customer=True, actor=accountant_user)
+    goods = create_item(business=biz, item_type=Item.TYPE_GOODS, code="G-17B", name="کالا", actor=accountant_user)
+    post_opening_balance(
+        business=biz,
+        effective_date=jalali_to_gregorian("1405/01/01"),
+        lines=[OpeningLineInput(line_kind="inventory", item=goods, warehouse=wh, qty_milli=10_000, amount_rial=6_000_000)],
+        actor=manager_user,
+    )
+    post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_SALES,
+        effective_date=jalali_to_gregorian("1405/05/01"),
+        party=cust,
+        lines=[InvoiceLineInput(item=goods, qty_milli=10_000, unit_price_rial=1_000_000)],
+        actor=accountant_user,
+    )
+
+    tb_unclosed = trial_balance_report(
+        fiscal_year=fy1406,
+        level=3,
+        columns=6,
+        date_from=jalali_to_gregorian("1406/01/01"),
+        date_to=jalali_to_gregorian("1406/12/29"),
+    )
+    codes = {r.code: r for r in tb_unclosed["rows"]}
+    assert "4101" not in codes
+    assert "5101" not in codes
+    assert codes["3103"].opening_credit == 4_000_000
+    assert tb_unclosed["totals"]["opening_debit"] == tb_unclosed["totals"]["opening_credit"]
+    assert tb_unclosed["totals"]["ending_debit"] == tb_unclosed["totals"]["ending_credit"]
+
+    close_fiscal_year(business=biz, fiscal_year=fy1405, next_fiscal_year=fy1406, actor=manager_user)
+    tb_closed = trial_balance_report(
+        fiscal_year=fy1406,
+        level=3,
+        columns=6,
+        date_from=jalali_to_gregorian("1406/01/01"),
+        date_to=jalali_to_gregorian("1406/12/29"),
+    )
+    codes_closed = {r.code: r for r in tb_closed["rows"]}
+    assert "4101" not in codes_closed
+    assert "5101" not in codes_closed
+    assert codes_closed["3103"].opening_credit == 4_000_000
+    assert tb_closed["totals"] == tb_unclosed["totals"]
+
+
+@pytest.mark.django_db
+def test_fix17b_2_reversed_p18_stays_in_opening_not_turnover(manager_user, accountant_user):
+    """Fix-17b: Reversed P-18 and its reversal stay in Opening column, not Turnover."""
+    roles = Role.ensure_defaults()
+    biz = Business.objects.create(name="تست معکوس افتتاحیه", code="p4-fix17b-2")
+    BusinessMembership.objects.create(business=biz, user=manager_user, role=roles[ROLE_MANAGER], is_active=True)
+    seed_default_coa(biz, manager_user)
+    fy1405 = create_fiscal_year(
+        business=biz,
+        name="۱۴۰۵",
+        start_date=jalali_to_gregorian("1405/01/01"),
+        end_date=jalali_to_gregorian("1405/12/29"),
+        actor=manager_user,
+    )
+    cash = create_financial_account(
+        business=biz, account_type=FinancialAccount.TYPE_CASH, name="صندوق", actor=manager_user
+    )
+    batch1 = post_opening_balance(
+        business=biz,
+        effective_date=jalali_to_gregorian("1405/01/01"),
+        lines=[OpeningLineInput(line_kind="cash_bank", financial_account=cash, amount_rial=1_000_000)],
+        actor=manager_user,
+    )
+    reverse_opening_balance(
+        batch=batch1,
+        effective_date=jalali_to_gregorian("1405/01/05"),
+        reason="اصلاح افتتاحیه",
+        actor=manager_user,
+    )
+    post_opening_balance(
+        business=biz,
+        effective_date=jalali_to_gregorian("1405/01/06"),
+        lines=[OpeningLineInput(line_kind="cash_bank", financial_account=cash, amount_rial=1_500_000)],
+        actor=manager_user,
+    )
+
+    tb = trial_balance_report(
+        fiscal_year=fy1405,
+        level=3,
+        columns=6,
+        date_from=jalali_to_gregorian("1405/01/01"),
+        date_to=jalali_to_gregorian("1405/12/29"),
+    )
+    row_1101 = next(r for r in tb["rows"] if r.code == "1101")
+    assert row_1101.opening_debit == 1_500_000
+    assert row_1101.period_debit == 0
+    assert row_1101.period_credit == 0
+    assert row_1101.ending_debit == 1_500_000
+
+
+@pytest.mark.django_db
+def test_fix17b_3_opening_party_balance_reversal_as_of_date(manager_user, accountant_user):
+    """Fix-17b: OpeningPartyBalance follows reversal_date in statement & party_balances_report."""
+    roles = Role.ensure_defaults()
+    biz = Business.objects.create(name="تست تاریخچه افتتاحیه طرف‌حساب", code="p4-fix17b-3")
+    BusinessMembership.objects.create(business=biz, user=manager_user, role=roles[ROLE_MANAGER], is_active=True)
+    BusinessMembership.objects.create(business=biz, user=accountant_user, role=roles[ROLE_ACCOUNTANT], is_active=True)
+    seed_default_coa(biz, manager_user)
+    fy1405 = create_fiscal_year(
+        business=biz,
+        name="۱۴۰۵",
+        start_date=jalali_to_gregorian("1405/01/01"),
+        end_date=jalali_to_gregorian("1405/12/29"),
+        actor=manager_user,
+    )
+    cust = create_party(business=biz, name="مشتری افتتاحیه", is_customer=True, actor=accountant_user)
+    batch = post_opening_balance(
+        business=biz,
+        effective_date=jalali_to_gregorian("1405/01/01"),
+        lines=[OpeningLineInput(line_kind="party", party=cust, party_account_code="1104", direction="debit", amount_rial=300_000)],
+        actor=manager_user,
+    )
+    reverse_opening_balance(
+        batch=batch,
+        effective_date=jalali_to_gregorian("1405/03/01"),
+        reason="معکوس افتتاحیه مشتری",
+        actor=manager_user,
+    )
+
+    d_before = jalali_to_gregorian("1405/02/31")
+    d_after = jalali_to_gregorian("1405/03/01")
+
+    stmt_before = party_statement_report(fiscal_year=fy1405, party=cust, date_to=d_before)
+    assert stmt_before["ending_ar"] == 300_000
+    bal_before = party_balances_report(fiscal_year=fy1405, as_of_date=d_before)
+    row_before = next((r for r in bal_before["rows"] if r["party"].id == cust.id), None)
+    assert row_before is not None and row_before["ar_balance"] == 300_000
+
+    stmt_after = party_statement_report(fiscal_year=fy1405, party=cust, date_to=d_after)
+    assert stmt_after["ending_ar"] == 0
+    bal_after = party_balances_report(fiscal_year=fy1405, as_of_date=d_after)
+    row_after = next((r for r in bal_after["rows"] if r["party"].id == cust.id), None)
+    assert row_after is None or row_after["ar_balance"] == 0
+
+    assert control_reconciliation_report(fiscal_year=fy1405)["all_reconciled"] is True

@@ -29,6 +29,7 @@ from apps.treasury.models import (
     CashMovement,
     CashTransaction,
     FinancialAccount,
+    OpeningBatch,
     PartyAdjustment,
 )
 from apps.treasury.services import get_financial_account_balance
@@ -120,12 +121,24 @@ def _party_chronological_events(
     business = fiscal_year.business
     events: list[dict[str, Any]] = []
 
-    opbs = OpeningPartyBalance.objects.filter(
-        business=business,
-        party=party,
-        status=OpeningPartyBalance.STATUS_POSTED,
-        effective_date__lte=up_to_date,
-    ).order_by("effective_date", "id")
+    opbs = list(
+        OpeningPartyBalance.objects.filter(
+            business=business,
+            party=party,
+            status__in=(OpeningPartyBalance.STATUS_POSTED, OpeningPartyBalance.STATUS_REVERSED),
+            effective_date__lte=up_to_date,
+        ).order_by("effective_date", "id")
+    )
+    batch_reversal_dates = (
+        dict(
+            OpeningBatch.objects.filter(
+                id__in={o.opening_batch_id for o in opbs if o.opening_batch_id},
+                status=OpeningBatch.STATUS_REVERSED,
+            ).values_list("id", "reversal_date")
+        )
+        if opbs
+        else {}
+    )
     for opb in opbs:
         ar_delta = 0
         ap_delta = 0
@@ -133,6 +146,8 @@ def _party_chronological_events(
             ar_delta = opb.amount_rial if opb.direction == OpeningPartyBalance.DIR_DEBIT else -opb.amount_rial
         else:
             ap_delta = opb.amount_rial if opb.direction == OpeningPartyBalance.DIR_CREDIT else -opb.amount_rial
+        debit = opb.amount_rial if opb.direction == OpeningPartyBalance.DIR_DEBIT else 0
+        credit = opb.amount_rial if opb.direction == OpeningPartyBalance.DIR_CREDIT else 0
         events.append(
             {
                 "effective_date": opb.effective_date,
@@ -144,10 +159,28 @@ def _party_chronological_events(
                 "description": f"افتتاحیه {opb.get_account_code_display()}",
                 "ar_delta": ar_delta,
                 "ap_delta": ap_delta,
-                "debit": opb.amount_rial if opb.direction == OpeningPartyBalance.DIR_DEBIT else 0,
-                "credit": opb.amount_rial if opb.direction == OpeningPartyBalance.DIR_CREDIT else 0,
+                "debit": debit,
+                "credit": credit,
             }
         )
+        if opb.status == OpeningPartyBalance.STATUS_REVERSED:
+            rev_date = batch_reversal_dates.get(opb.opening_batch_id)
+            if rev_date is not None and rev_date <= up_to_date:
+                events.append(
+                    {
+                        "effective_date": rev_date,
+                        "sort_order": 1,
+                        "doc_id": opb.id,
+                        "doc_type": "opening_party_balance_reversal",
+                        "doc_label": "معکوس مانده افتتاحیه",
+                        "doc_number": f"REV-OPB-{opb.id}",
+                        "description": f"معکوس افتتاحیه {opb.get_account_code_display()}",
+                        "ar_delta": -ar_delta,
+                        "ap_delta": -ap_delta,
+                        "debit": credit,
+                        "credit": debit,
+                    }
+                )
 
     invoices = Invoice.objects.filter(
         business=business,
@@ -399,11 +432,19 @@ def party_balances_report(
     ar_by_party: dict[int, int] = defaultdict(int)
     ap_by_party: dict[int, int] = defaultdict(int)
 
-    for opb in OpeningPartyBalance.objects.filter(
-        business=business,
-        status=OpeningPartyBalance.STATUS_POSTED,
+    rev_after_batch_ids = set(
+        OpeningBatch.objects.filter(
+            business=business,
+            status=OpeningBatch.STATUS_REVERSED,
+            reversal_date__gt=end,
+        ).values_list("id", flat=True)
+    )
+    active_opb_q = Q(status=OpeningPartyBalance.STATUS_POSTED, effective_date__lte=end) | Q(
+        status=OpeningPartyBalance.STATUS_REVERSED,
         effective_date__lte=end,
-    ):
+        opening_batch_id__in=rev_after_batch_ids,
+    )
+    for opb in OpeningPartyBalance.objects.filter(active_opb_q, business=business):
         if opb.account_code == OpeningPartyBalance.ACC_AR:
             delta = opb.amount_rial if opb.direction == OpeningPartyBalance.DIR_DEBIT else -opb.amount_rial
             ar_by_party[opb.party_id] += delta

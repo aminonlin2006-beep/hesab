@@ -182,8 +182,10 @@ class TrialBalanceRow:
 
 
 def _p20_q() -> Q:
-    return Q(journal_entry__entry_role=JournalEntry.ROLE_OPENING) | Q(
-        journal_entry__rule_code="P-20"
+    return (
+        Q(journal_entry__entry_role=JournalEntry.ROLE_OPENING)
+        | Q(journal_entry__rule_code="P-20")
+        | Q(journal_entry__reversed_entry__entry_role=JournalEntry.ROLE_OPENING)
     )
 
 
@@ -217,13 +219,29 @@ def _virtual_opening_by_account_dim(
             journal_entry__status__in=FINALIZED_ENTRY_STATUSES,
         )
         .exclude(_closing_q())
-        .values("account_id", "dimension_type", "dimension_id")
+        .values("account_id", "account__code", "dimension_type", "dimension_id")
         .annotate(d=Sum("debit"), c=Sum("credit"))
     )
+    pl_net = 0
     for row in qs:
+        d_val = int(row["d"] or 0)
+        c_val = int(row["c"] or 0)
+        code = row["account__code"] or ""
+        if code[:1] in ("4", "5", "6"):
+            pl_net += d_val - c_val
+            continue
         key = (row["account_id"], row["dimension_type"] or "", row["dimension_id"])
         pd, pc = res.get(key, (0, 0))
-        res[key] = (pd + int(row["d"] or 0), pc + int(row["c"] or 0))
+        res[key] = (pd + d_val, pc + c_val)
+
+    if pl_net != 0:
+        acc_3103 = Account.objects.filter(
+            business=fiscal_year.business, code="3103"
+        ).first()
+        if acc_3103 is not None:
+            k3103 = (acc_3103.id, "", None)
+            pd, pc = res.get(k3103, (0, 0))
+            res[k3103] = (pd + max(0, pl_net), pc + max(0, -pl_net))
     return res
 
 
