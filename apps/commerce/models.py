@@ -361,6 +361,12 @@ class ProvisionalCostSettlement(models.Model):
         (STATUS_ACTIVE, "فعال"),
         (STATUS_REVERSED, "معکوس‌شده"),
     ]
+    KIND_P17 = "p17"
+    KIND_RETURNED = "returned"
+    KIND_CHOICES = [
+        (KIND_P17, "تعدیل P-17"),
+        (KIND_RETURNED, "برگشت فروش"),
+    ]
 
     business = models.ForeignKey(
         Business, on_delete=models.PROTECT, related_name="provisional_settlements"
@@ -370,6 +376,9 @@ class ProvisionalCostSettlement(models.Model):
     )
     source_movement = models.ForeignKey(
         StockMovement, on_delete=models.PROTECT, related_name="provisional_settlements"
+    )
+    kind = models.CharField(
+        "نوع تسویه", max_length=16, choices=KIND_CHOICES, default=KIND_P17, db_index=True
     )
     qty_milli = models.BigIntegerField("مقدار پوشش‌داده‌شده (هزارم واحد)")
     diff_rial = models.BigIntegerField("تفاوت بهای تعدیل (ریال)")

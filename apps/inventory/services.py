@@ -1331,6 +1331,7 @@ def reverse_stock_movements_for_source(
     source_id: int,
     bal_map: dict[int, StockBalance],
     items: Iterable[Item],
+    confirm_warnings: bool = False,
 ) -> list[StockMovement]:
     """Fix-02: Create exact mirror reversal StockMovements and restore pre-source StockBalance snapshot."""
     ensure_source_is_latest_stock_movement(
@@ -1372,6 +1373,21 @@ def reverse_stock_movements_for_source(
         target_uncov_qty = prev_mv.post_uncovered_qty_milli if prev_mv else 0
         target_uncov_val = prev_mv.post_uncovered_value_rial if prev_mv else 0
 
+        if target_qty < 0:
+            effective_policy = (
+                item.negative_stock_policy
+                if item.negative_stock_policy != Item.NEG_INHERIT
+                else business.negative_inventory_policy
+            )
+            if effective_policy == Business.NEG_INV_BLOCK:
+                raise ValidationError(
+                    f"معکوس این سند موجودی کالای «{item.name}» را منفی می‌کند و سیاست موجودی منفی غیرفعال است."
+                )
+            if not confirm_warnings:
+                raise ValidationError(
+                    f"معکوس این سند موجودی کالای «{item.name}» را منفی می‌کند؛ برای ادامه تایید هشدار الزامی است."
+                )
+
         bal = bal_map[item.id]
         running_qty = bal.qty_milli
         running_val = bal.value_rial
@@ -1390,8 +1406,13 @@ def reverse_stock_movements_for_source(
                 running_val -= orig_mv.value_rial
 
             is_last = idx == len(src_mvs) - 1
-            uncov_qty = target_uncov_qty if is_last else max(0, -running_qty)
-            uncov_val = target_uncov_val if is_last else bal.uncovered_negative_value_rial
+            if is_last:
+                uncov_qty = target_uncov_qty
+                uncov_val = target_uncov_val
+            else:
+                pre_orig_mv = src_mvs[len(src_mvs) - 2 - idx]
+                uncov_qty = pre_orig_mv.post_uncovered_qty_milli
+                uncov_val = pre_orig_mv.post_uncovered_value_rial
 
             rev_mv = StockMovement.objects.create(
                 business=business,

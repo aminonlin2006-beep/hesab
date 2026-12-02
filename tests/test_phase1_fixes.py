@@ -23,6 +23,7 @@ from apps.inventory.services import (
     ensure_stock_balance_row,
     post_stock_count,
     record_inbound_stock,
+    update_item_negative_policy,
 )
 from apps.ledger.models import JournalEntry, JournalLine
 from apps.ledger.services import create_fiscal_year, reverse_journal_entry, seed_default_coa
@@ -520,4 +521,180 @@ def test_fix06_cumulative_return_after_reversed_return(p1_env):
     )
     assert active_return_sum == 100_000
     assert JournalLine.objects.filter(journal_entry__business=biz, account__code="5101").count() == 0
+    assert check_integrity(biz) == []
+
+
+@pytest.mark.django_db
+def test_fix02b_1_sales_return_in_negative_stock_consumes_uncovered(p1_env):
+    """Fix-02b.1: Sales return consuming negative stock records kind='returned' settlement on reference line."""
+    biz = p1_env["business"]
+    goods = p1_env["goods"]
+    customer = p1_env["customer"]
+    vendor = p1_env["vendor"]
+    acc = p1_env["accountant"]
+    mgr = p1_env["manager"]
+
+    update_item_negative_policy(
+        item=goods, negative_stock_policy=Item.NEG_ALLOW, reason="مجاز", actor=mgr
+    )
+    # Seed last_purchase_unit_cost = 100,000 and bring stock back to 0
+    post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_PURCHASE,
+        effective_date=jalali_to_gregorian("1405/01/01"),
+        party=vendor,
+        lines=[InvoiceLineInput(item=goods, qty_milli=1_000, unit_price_rial=100_000)],
+        actor=acc,
+    )
+    post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_SALES,
+        effective_date=jalali_to_gregorian("1405/01/01"),
+        party=customer,
+        lines=[InvoiceLineInput(item=goods, qty_milli=1_000, unit_price_rial=150_000)],
+        actor=acc,
+    )
+
+    sale_b = post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_SALES,
+        effective_date=jalali_to_gregorian("1405/01/02"),
+        party=customer,
+        lines=[InvoiceLineInput(item=goods, qty_milli=2_000, unit_price_rial=150_000)],
+        confirm_warnings=True,
+        actor=acc,
+    )
+    sale_a = post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_SALES,
+        effective_date=jalali_to_gregorian("1405/01/03"),
+        party=customer,
+        lines=[InvoiceLineInput(item=goods, qty_milli=4_000, unit_price_rial=150_000)],
+        confirm_warnings=True,
+        actor=acc,
+    )
+    line_b = sale_b.lines.first()
+    line_a = sale_a.lines.first()
+
+    # Full return of B -> consumes 2 units of uncovered negative stock
+    post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_SALES_RETURN,
+        effective_date=jalali_to_gregorian("1405/01/04"),
+        party=customer,
+        reference_invoice=sale_b,
+        lines=[InvoiceLineInput(item=goods, qty_milli=2_000, reference_line=line_b)],
+        actor=acc,
+    )
+
+    # Buy 10 x 120,000 -> P-17 = 80,000 must go ONLY to line_a
+    purch = post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_PURCHASE,
+        effective_date=jalali_to_gregorian("1405/01/05"),
+        party=vendor,
+        lines=[InvoiceLineInput(item=goods, qty_milli=10_000, unit_price_rial=120_000)],
+        actor=acc,
+    )
+    p17_debit = sum(
+        l.debit for l in purch.journal_entry.lines.filter(rule_code="P-17", account__code="5101")
+    )
+    assert p17_debit == 80_000
+    line_a.refresh_from_db()
+    line_b.refresh_from_db()
+    assert line_a.final_total_cost_rial == 480_000
+    assert line_b.provisional_settlements.filter(
+        kind="p17", status="active"
+    ).count() == 0
+
+    # Full return of A -> inbound value 480,000
+    ret_a = post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_SALES_RETURN,
+        effective_date=jalali_to_gregorian("1405/01/06"),
+        party=customer,
+        reference_invoice=sale_a,
+        lines=[InvoiceLineInput(item=goods, qty_milli=4_000, reference_line=line_a)],
+        actor=acc,
+    )
+    assert ret_a.lines.first().total_cost_rial == 480_000
+    assert check_integrity(biz) == []
+
+
+@pytest.mark.django_db
+def test_fix02b_2_reverse_into_negative_stock_policy_guard(p1_env):
+    """Fix-02b.2 & 3: Reversing inbound that puts stock negative enforces item negative policy and confirm_warnings."""
+    biz = p1_env["business"]
+    goods = p1_env["goods"]
+    customer = p1_env["customer"]
+    vendor = p1_env["vendor"]
+    acc = p1_env["accountant"]
+    mgr = p1_env["manager"]
+
+    update_item_negative_policy(
+        item=goods, negative_stock_policy=Item.NEG_ALLOW, reason="مجاز", actor=mgr
+    )
+    post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_PURCHASE,
+        effective_date=jalali_to_gregorian("1405/01/01"),
+        party=vendor,
+        lines=[InvoiceLineInput(item=goods, qty_milli=1_000, unit_price_rial=100_000)],
+        actor=acc,
+    )
+    post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_SALES,
+        effective_date=jalali_to_gregorian("1405/01/01"),
+        party=customer,
+        lines=[InvoiceLineInput(item=goods, qty_milli=1_000, unit_price_rial=150_000)],
+        actor=acc,
+    )
+    post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_SALES,
+        effective_date=jalali_to_gregorian("1405/01/02"),
+        party=customer,
+        lines=[InvoiceLineInput(item=goods, qty_milli=4_000, unit_price_rial=150_000)],
+        confirm_warnings=True,
+        actor=acc,
+    )
+    purch = post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_PURCHASE,
+        effective_date=jalali_to_gregorian("1405/01/03"),
+        party=vendor,
+        lines=[InvoiceLineInput(item=goods, qty_milli=10_000, unit_price_rial=120_000)],
+        actor=acc,
+    )
+
+    update_item_negative_policy(
+        item=goods, negative_stock_policy=Item.NEG_BLOCK, reason="منع", actor=mgr
+    )
+    with pytest.raises(ValidationError):
+        reverse_invoice(
+            invoice=purch,
+            effective_date=jalali_to_gregorian("1405/01/04"),
+            reason="معکوس خرید به موجودی منفی",
+            actor=acc,
+        )
+
+    # Switch back to allow: requires confirm_warnings=True
+    update_item_negative_policy(
+        item=goods, negative_stock_policy=Item.NEG_ALLOW, reason="مجاز مجدد", actor=mgr
+    )
+    with pytest.raises(ValidationError):
+        reverse_invoice(
+            invoice=purch,
+            effective_date=jalali_to_gregorian("1405/01/04"),
+            reason="بدون تایید هشدار",
+            actor=acc,
+        )
+    reverse_invoice(
+        invoice=purch,
+        effective_date=jalali_to_gregorian("1405/01/04"),
+        reason="با تایید هشدار",
+        actor=acc,
+        confirm_warnings=True,
+    )
     assert check_integrity(biz) == []

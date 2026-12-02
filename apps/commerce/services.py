@@ -1414,6 +1414,22 @@ def post_invoice(
                         if eff_cost != ret_cost:
                             line_obj.total_cost_rial = eff_cost
                             line_obj.save(update_fields=["total_cost_rial"])
+                        if in_res.covered_qty_milli > 0 and cl["reference_line"] is not None:
+                            ref_ln = cl["reference_line"]
+                            consume_qty = min(
+                                in_res.covered_qty_milli,
+                                ref_ln.remaining_uncovered_qty_milli,
+                            )
+                            if consume_qty > 0:
+                                ProvisionalCostSettlement.objects.create(
+                                    business=business,
+                                    sale_line=ref_ln,
+                                    source_movement=in_res.movement,
+                                    kind=ProvisionalCostSettlement.KIND_RETURNED,
+                                    qty_milli=consume_qty,
+                                    diff_rial=0,
+                                    status=ProvisionalCostSettlement.STATUS_ACTIVE,
+                                )
                         total_cost += eff_cost
                         if eff_cost > 0:
                             journal_lines.extend(
@@ -1596,6 +1612,7 @@ def reverse_invoice(
     effective_date: datetime.date,
     reason: str,
     actor: User,
+    confirm_warnings: bool = False,
     ip_address: str | None = None,
 ) -> Invoice:
     """Reverse a posted Invoice atomically (blocks if posted returns exist; obeys D-08)."""
@@ -1653,6 +1670,7 @@ def reverse_invoice(
                 source_id=locked_inv.id,
                 bal_map=bal_map,
                 items=goods_items,
+                confirm_warnings=confirm_warnings,
             )
 
             reverse_journal_entry(
