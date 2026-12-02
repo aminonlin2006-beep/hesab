@@ -51,6 +51,7 @@ from apps.treasury.allocations import (  # noqa: F401
     get_party_unused_credit_1104,
     get_party_unused_debit_2101,
     get_source_remaining_capacity,
+    list_party_credit_sources,
     release_allocation,
     suggest_fifo_allocations,
 )
@@ -61,6 +62,7 @@ from apps.treasury.models import (
     FinancialAccount,
     OpeningBatch,
     OpeningBatchLine,
+    PartyAdjustment,
 )
 
 
@@ -1867,6 +1869,34 @@ def post_cash_transaction(
             tx.save(
                 update_fields=["number", "journal_entry", "status", "posted_by", "posted_at"]
             )
+            if tx_type in (
+                CashTransaction.TX_CUSTOMER_REFUND,
+                CashTransaction.TX_VENDOR_REFUND,
+            ):
+                side = (
+                    "customer"
+                    if tx_type == CashTransaction.TX_CUSTOMER_REFUND
+                    else "vendor"
+                )
+                rem_refund = amount_rial
+                for src in list_party_credit_sources(business, party_obj, side):
+                    if rem_refund <= 0:
+                        break
+                    take = min(rem_refund, src["remaining_capacity"])
+                    if take > 0:
+                        Allocation.objects.create(
+                            business=business,
+                            source_type=src["source_type"],
+                            source_id=src["source_id"],
+                            target_type=Allocation.TARGET_REFUND,
+                            target_id=tx.id,
+                            amount_rial=take,
+                            status=Allocation.STATUS_ACTIVE,
+                            created_by=actor,
+                        )
+                        rem_refund -= take
+                if rem_refund != 0:
+                    raise ValidationError("ظرفیت منابع اعتبار برای پوشش کامل استرداد کافی نیست.")
             verify_source_parity(business, "cash_tx", tx.id)
 
             record_audit_event(
@@ -2031,13 +2061,13 @@ def reverse_cash_transaction(
 
             for alloc in Allocation.objects.select_for_update().filter(
                 business=business,
-                target_type=Allocation.TARGET_REFUND,
+                target_type__in=(Allocation.TARGET_REFUND, Allocation.TARGET_ACCRUED_EXPENSE),
                 target_id=locked_tx.id,
                 status=Allocation.STATUS_ACTIVE,
             ):
                 alloc.status = Allocation.STATUS_RELEASED
                 alloc.released_at = now
-                alloc.release_reason = f"معکوس سند استرداد: {clean_reason}"
+                alloc.release_reason = f"معکوس سند استرداد/هزینه معوق: {clean_reason}"
                 alloc.save(update_fields=["status", "released_at", "release_reason"])
 
             orig_movements = list(
@@ -2127,3 +2157,293 @@ def reverse_cash_transaction(
 
     tx.refresh_from_db()
     return tx
+
+
+def post_party_adjustment(
+    *,
+    business: Business,
+    effective_date: datetime.date,
+    party: Party | int,
+    direction: str,
+    contra_account: Account | str | int,
+    amount_rial: int,
+    actor: User,
+    account_code: str | None = None,
+    description: str = "",
+    idempotency_key: str | None = None,
+    ip_address: str | None = None,
+) -> PartyAdjustment:
+    """Fix-09 (P-25): Post a PartyAdjustment (increase/decrease 1104 or 2101 against a non-control account)."""
+    require_business_permission(
+        actor,
+        business,
+        PERM_MANUAL_JOURNAL,
+        resource_type="PartyAdjustment",
+        ip_address=ip_address,
+        action_label="post_party_adjustment",
+    )
+
+    try:
+        if isinstance(amount_rial, (float, bool)) or not isinstance(amount_rial, int):
+            raise TypeError("amount_rial must be integer Rials")
+        if amount_rial <= 0:
+            raise ValidationError("مبلغ تعدیل باید بزرگ‌تر از صفر باشد.")
+        if direction not in (PartyAdjustment.DIR_INCREASE, PartyAdjustment.DIR_DECREASE):
+            raise ValidationError("جهت تعدیل نامعتبر است.")
+
+        if isinstance(party, Party):
+            party_obj = party if party.business_id == business.id else None
+        else:
+            party_obj = Party.objects.filter(business=business, pk=party).first()
+        if party_obj is None or not party_obj.is_active:
+            raise ValidationError("طرف‌حساب فعال یافت نشد.")
+
+        if account_code is None:
+            acc_code = (
+                PartyAdjustment.ACCOUNT_AR if party_obj.is_customer else PartyAdjustment.ACCOUNT_AP
+            )
+        else:
+            acc_code = account_code
+        if acc_code == PartyAdjustment.ACCOUNT_AR and not party_obj.is_customer:
+            raise ValidationError("برای تعدیل ۱۱٠۴ طرف‌حساب باید مشتری باشد.")
+        if acc_code == PartyAdjustment.ACCOUNT_AP and not party_obj.is_vendor:
+            raise ValidationError("برای تعدیل ۲۱٠۱ طرف‌حساب باید فروشنده باشد.")
+        if acc_code not in (PartyAdjustment.ACCOUNT_AR, PartyAdjustment.ACCOUNT_AP):
+            raise ValidationError("حساب کنترلی طرف‌حساب باید ۱۱٠۴ یا ۲۱٠۱ باشد.")
+
+        if isinstance(contra_account, Account):
+            contra = contra_account if contra_account.business_id == business.id else None
+        elif isinstance(contra_account, int) and not isinstance(contra_account, bool):
+            contra = Account.objects.filter(business=business, pk=contra_account).first()
+        elif isinstance(contra_account, str):
+            c_code = normalize_digits(contra_account)
+            contra = Account.objects.filter(business=business, code=c_code).first() if c_code else None
+        else:
+            contra = None
+        if contra is None or not contra.is_active or not contra.is_postable:
+            raise ValidationError("حساب مقابل فعال و قابل ثبت یافت نشد.")
+        if contra.code in CONTROL_ACCOUNT_CODES or contra.code == "3104":
+            raise ValidationError("حساب مقابل سند تعدیل نمی‌تواند حساب کنترلی یا ۳۱٠۴ باشد.")
+
+        if business.lock_date is not None and effective_date <= business.lock_date:
+            raise ValidationError("تاریخ سند تعدیل در بازه قفل‌شده قرار دارد.")
+        fy = FiscalYear.objects.filter(
+            business=business, start_date__lte=effective_date, end_date__gte=effective_date
+        ).first()
+        if fy is None or fy.status != FiscalYear.STATUS_OPEN:
+            raise ValidationError("سال مالی باز متناظر با تاریخ سند یافت نشد.")
+
+        clean_idem = (idempotency_key or "").strip() or None
+        payload_hash = hashlib.sha256(
+            json.dumps(
+                {
+                    "business_id": business.id,
+                    "party_id": party_obj.id,
+                    "account_code": acc_code,
+                    "direction": direction,
+                    "contra_id": contra.id,
+                    "amount_rial": amount_rial,
+                    "effective_date": effective_date.isoformat(),
+                },
+                sort_keys=True,
+            ).encode("utf-8")
+        ).hexdigest()
+
+        with transaction.atomic():
+            if clean_idem is not None:
+                existing = PartyAdjustment.objects.filter(
+                    business=business, idempotency_key=clean_idem
+                ).first()
+                if existing is not None:
+                    if existing.payload_hash == payload_hash:
+                        return existing
+                    raise ValidationError("کلید یکتایی تکراری با محتوای متفاوت ارسال شده است.")
+
+            adj = PartyAdjustment.objects.create(
+                business=business,
+                fiscal_year=fy,
+                party=party_obj,
+                account_code=acc_code,
+                direction=direction,
+                contra_account=contra,
+                amount_rial=amount_rial,
+                effective_date=effective_date,
+                status=PartyAdjustment.STATUS_DRAFT,
+                description=(description or "").strip(),
+                idempotency_key=clean_idem,
+                payload_hash=payload_hash,
+                created_by=actor,
+            )
+
+            # Customer (1104): increase = Dr 1104 / Cr contra; decrease = Dr contra / Cr 1104
+            # Vendor (2101): increase = Dr contra / Cr 2101; decrease = Dr 2101 / Cr contra
+            party_is_debit = (
+                (acc_code == PartyAdjustment.ACCOUNT_AR and direction == PartyAdjustment.DIR_INCREASE)
+                or (acc_code == PartyAdjustment.ACCOUNT_AP and direction == PartyAdjustment.DIR_DECREASE)
+            )
+            desc_text = adj.description or f"تعدیل حساب {party_obj.name}"
+            if party_is_debit:
+                j_lines = [
+                    JournalLineInput(
+                        account=acc_code,
+                        debit=amount_rial,
+                        description=desc_text,
+                        dimension_type=Account.DIM_PARTY,
+                        dimension_id=party_obj.id,
+                        rule_code="P-25",
+                    ),
+                    JournalLineInput(
+                        account=contra,
+                        credit=amount_rial,
+                        description=desc_text,
+                        rule_code="P-25",
+                    ),
+                ]
+            else:
+                j_lines = [
+                    JournalLineInput(
+                        account=contra,
+                        debit=amount_rial,
+                        description=desc_text,
+                        rule_code="P-25",
+                    ),
+                    JournalLineInput(
+                        account=acc_code,
+                        credit=amount_rial,
+                        description=desc_text,
+                        dimension_type=Account.DIM_PARTY,
+                        dimension_id=party_obj.id,
+                        rule_code="P-25",
+                    ),
+                ]
+
+            num = DocumentCounter.next_number(business.id, "party_adjustment", fy.id)
+            je = post_journal_entry(
+                business=business,
+                effective_date=effective_date,
+                description=desc_text,
+                lines=j_lines,
+                actor=actor,
+                fiscal_year=fy,
+                source_type="party_adjustment",
+                source_id=adj.id,
+                entry_role=JournalEntry.ROLE_PRIMARY,
+                rule_code="P-25",
+                is_manual=False,
+                ip_address=ip_address,
+            )
+
+            adj.number = num
+            adj.journal_entry = je
+            adj.status = PartyAdjustment.STATUS_POSTED
+            adj.posted_by = actor
+            adj.posted_at = timezone.now()
+            adj.save(
+                update_fields=["number", "journal_entry", "status", "posted_by", "posted_at"]
+            )
+            verify_source_parity(business, "party_adjustment", adj.id)
+
+            record_audit_event(
+                event_type="party_adjustment_posted",
+                status=AuditEvent.STATUS_SUCCESS,
+                business=business,
+                actor=actor,
+                resource_type="PartyAdjustment",
+                resource_id=str(adj.pk),
+                details={
+                    "number": adj.number,
+                    "party_id": party_obj.id,
+                    "account_code": acc_code,
+                    "direction": direction,
+                    "amount_rial": amount_rial,
+                },
+                ip_address=ip_address,
+            )
+            return adj
+    except ValidationError as exc:
+        record_audit_event(
+            event_type="party_adjustment_rejected",
+            status=AuditEvent.STATUS_REJECTED,
+            business=business,
+            actor=actor,
+            resource_type="PartyAdjustment",
+            details={"error": str(exc)},
+            ip_address=ip_address,
+        )
+        raise
+
+
+def reverse_party_adjustment(
+    *,
+    adjustment: PartyAdjustment,
+    effective_date: datetime.date,
+    reason: str,
+    actor: User,
+    ip_address: str | None = None,
+) -> PartyAdjustment:
+    """Fix-09: Reverse a posted PartyAdjustment (blocks if active allocations exist)."""
+    business = adjustment.business
+    require_business_permission(
+        actor,
+        business,
+        PERM_REVERSE_DOCUMENT,
+        resource_type="PartyAdjustment",
+        resource_id=str(adjustment.pk),
+        ip_address=ip_address,
+        action_label="reverse_party_adjustment",
+    )
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        raise ValidationError("ذکر دلیل معکوس‌کردن الزامی است.")
+    if adjustment.status != PartyAdjustment.STATUS_POSTED:
+        raise ValidationError("فقط سند تعدیل قطعی قابل معکوس‌کردن است.")
+    if effective_date < adjustment.effective_date:
+        raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ سند تعدیل باشد.")
+    if business.lock_date is not None and effective_date <= business.lock_date:
+        raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
+
+    with transaction.atomic():
+        locked = PartyAdjustment.objects.select_for_update().get(pk=adjustment.pk)
+        if locked.status != PartyAdjustment.STATUS_POSTED:
+            raise ValidationError("این سند تعدیل پیش‌تر معکوس شده است.")
+        has_active_alloc = (
+            Allocation.objects.filter(
+                business=business,
+                status=Allocation.STATUS_ACTIVE,
+                source_type=Allocation.SOURCE_PARTY_ADJUSTMENT,
+                source_id=locked.id,
+            ).exists()
+            or Allocation.objects.filter(
+                business=business,
+                status=Allocation.STATUS_ACTIVE,
+                target_type=Allocation.TARGET_PARTY_ADJUSTMENT,
+                target_id=locked.id,
+            ).exists()
+        )
+        if has_active_alloc:
+            raise ValidationError("این سند تعدیل دارای تخصیص فعال است؛ ابتدا تخصیص‌های آن را آزاد کنید.")
+
+        reverse_journal_entry(
+            entry=locked.journal_entry,
+            effective_date=effective_date,
+            reason=clean_reason,
+            actor=actor,
+            ip_address=ip_address,
+            _domain_call=True,
+        )
+        locked.status = PartyAdjustment.STATUS_REVERSED
+        locked.save(update_fields=["status"])
+        verify_source_parity(business, "party_adjustment", locked.id)
+
+        record_audit_event(
+            event_type="party_adjustment_reversed",
+            status=AuditEvent.STATUS_SUCCESS,
+            business=business,
+            actor=actor,
+            resource_type="PartyAdjustment",
+            resource_id=str(locked.pk),
+            details={"reason": clean_reason, "number": locked.number},
+            ip_address=ip_address,
+        )
+    adjustment.refresh_from_db()
+    return adjustment

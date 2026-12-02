@@ -38,6 +38,10 @@ from apps.inventory.models import Item
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 from apps.ledger.models import Account, FiscalYear
 from apps.reporting.reconciliation import control_reconciliation_report
+from apps.treasury.allocations import (
+    get_accrued_expense_open_amount,
+    get_source_remaining_capacity,
+)
 from apps.treasury.models import (
     Allocation,
     CashMovement,
@@ -532,6 +536,26 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
                     ob = get_opening_balance_open_amount(opb)
                     if ob > 0:
                         open_targets.append(("opening_balance", opb.id, "مانده افتتاحیه ۲۱٠۱", ob))
+                for acc_tx in CashTransaction.objects.filter(
+                    business=business,
+                    party=party_obj,
+                    tx_type=CashTransaction.TX_EXPENSE_ACCRUED,
+                    status=CashTransaction.STATUS_POSTED,
+                ).order_by("effective_date", "id"):
+                    ob = get_accrued_expense_open_amount(acc_tx)
+                    if ob > 0:
+                        open_targets.append(("accrued_expense", acc_tx.id, f"هزینه معوق (P-11) {acc_tx.number}", ob))
+
+    refund_allocations = []
+    if tx.tx_type in (CashTransaction.TX_CUSTOMER_REFUND, CashTransaction.TX_VENDOR_REFUND):
+        refund_allocations = list(
+            Allocation.objects.filter(
+                business=business,
+                target_type=Allocation.TARGET_REFUND,
+                target_id=tx.id,
+                status=Allocation.STATUS_ACTIVE,
+            ).order_by("id")
+        )
 
     return render(
         request,
@@ -540,6 +564,7 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
             "business": business,
             "tx": tx,
             "allocations": active_allocations,
+            "refund_allocations": refund_allocations,
             "remaining_capacity": remaining_capacity,
             "open_targets": open_targets,
             "fifo_suggestions": fifo_suggestions,
@@ -601,7 +626,72 @@ def allocation_release_view(request: HttpRequest, alloc_id: int) -> HttpResponse
 
     if alloc.source_type == Allocation.SOURCE_CASH_TX:
         return redirect("treasury:tx_detail", tx_id=alloc.source_id)
+    if alloc.source_type == Allocation.SOURCE_RETURN_CREDIT:
+        return redirect("commerce:invoice_detail", invoice_id=alloc.source_id)
     return redirect("treasury:tx_list")
+
+
+def build_return_invoice_detail_context(business, inv: Invoice) -> dict:
+    """Inject return-credit allocation panel context on return Invoice detail page (Fix-08)."""
+    if inv.status != Invoice.STATUS_POSTED or inv.invoice_type not in (
+        Invoice.TYPE_SALES_RETURN,
+        Invoice.TYPE_PURCHASE_RETURN,
+    ):
+        return {}
+    rem_cap, party_obj, side = get_source_remaining_capacity(
+        business, Allocation.SOURCE_RETURN_CREDIT, inv.id
+    )
+    allocs = list(
+        Allocation.objects.filter(
+            business=business,
+            source_type=Allocation.SOURCE_RETURN_CREDIT,
+            source_id=inv.id,
+        ).order_by("id")
+    )
+    target_inv_type = Invoice.TYPE_SALES if side == "customer" else Invoice.TYPE_PURCHASE
+    open_targets = []
+    for t_inv in Invoice.objects.filter(
+        business=business, party=party_obj, invoice_type=target_inv_type, status=Invoice.STATUS_POSTED
+    ).order_by("effective_date", "id"):
+        ob = get_invoice_open_balance(t_inv)["open_balance"]
+        if ob > 0:
+            open_targets.append(("invoice", t_inv.id, f"{t_inv.get_invoice_type_display()} {t_inv.number}", ob))
+    return {
+        "return_credit_remaining": rem_cap,
+        "return_allocations": allocs,
+        "open_return_targets": open_targets,
+    }
+
+
+@login_required
+@require_POST
+def return_allocate_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
+    """Allocate return credit to an open invoice (Fix-08)."""
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    inv = get_object_or_404(Invoice, pk=invoice_id, business=business)
+    try:
+        target_spec = request.POST.get("target_spec", "")
+        if ":" not in target_spec:
+            raise ValidationError("مقصد تخصیص نامعتبر است.")
+        target_type, target_id_raw = target_spec.split(":", 1)
+        amount_rial = parse_rial(request.POST.get("amount_rial") or "0")
+        allocate_amount(
+            business=business,
+            source_type=Allocation.SOURCE_RETURN_CREDIT,
+            source_id=inv.id,
+            target_type=target_type,
+            target_id=int(target_id_raw),
+            amount_rial=amount_rial,
+            actor=request.user,
+            ip_address=extract_client_ip(request),
+        )
+        messages.success(request, "تخصیص اعتبار برگشت با موفقیت ثبت شد.")
+    except (ValueError, ValidationError) as exc:
+        messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
+    return redirect("commerce:invoice_detail", invoice_id=inv.pk)
 
 
 @login_required

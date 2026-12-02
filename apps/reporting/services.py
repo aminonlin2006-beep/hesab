@@ -23,7 +23,12 @@ from apps.treasury.allocations import (
     get_opening_balance_open_amount,
     get_source_remaining_capacity,
 )
-from apps.treasury.models import CashMovement, CashTransaction, FinancialAccount
+from apps.treasury.models import (
+    CashMovement,
+    CashTransaction,
+    FinancialAccount,
+    PartyAdjustment,
+)
 from apps.treasury.services import get_financial_account_balance
 
 FINALIZED_ENTRY_STATUSES: tuple[str, ...] = (
@@ -227,6 +232,35 @@ def _party_chronological_events(
                 "ap_delta": ap_delta,
                 "debit": debit,
                 "credit": credit,
+            }
+        )
+
+    for adj in PartyAdjustment.objects.filter(
+        business=business,
+        party=party,
+        status=PartyAdjustment.STATUS_POSTED,
+        effective_date__lte=up_to_date,
+    ).order_by("effective_date", "number", "id"):
+        delta = adj.amount_rial if adj.direction == PartyAdjustment.DIR_INCREASE else -adj.amount_rial
+        ar_delta = delta if adj.account_code == PartyAdjustment.ACCOUNT_AR else 0
+        ap_delta = delta if adj.account_code == PartyAdjustment.ACCOUNT_AP else 0
+        is_debit = (
+            (adj.account_code == PartyAdjustment.ACCOUNT_AR and adj.direction == PartyAdjustment.DIR_INCREASE)
+            or (adj.account_code == PartyAdjustment.ACCOUNT_AP and adj.direction == PartyAdjustment.DIR_DECREASE)
+        )
+        events.append(
+            {
+                "effective_date": adj.effective_date,
+                "sort_order": 4,
+                "doc_id": adj.id,
+                "doc_type": "party_adjustment",
+                "doc_label": "سند تعدیل طرف‌حساب (P-25)",
+                "doc_number": str(adj.number or adj.id),
+                "description": adj.description or "سند تعدیل طرف‌حساب (P-25)",
+                "ar_delta": ar_delta,
+                "ap_delta": ap_delta,
+                "debit": adj.amount_rial if is_debit else 0,
+                "credit": adj.amount_rial if not is_debit else 0,
             }
         )
 

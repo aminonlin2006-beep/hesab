@@ -468,18 +468,26 @@ class Allocation(models.Model):
 
     SOURCE_CASH_TX = "cash_tx"
     SOURCE_RETURN_CREDIT = "return_credit"
+    SOURCE_OPENING_BALANCE_CREDIT = "opening_balance_credit"
+    SOURCE_PARTY_ADJUSTMENT = "party_adjustment"
     SOURCE_TYPE_CHOICES = [
         (SOURCE_CASH_TX, "دریافت / پرداخت"),
         (SOURCE_RETURN_CREDIT, "اعتبار برگشت"),
+        (SOURCE_OPENING_BALANCE_CREDIT, "مانده افتتاحیه بستانکار/بدهکار"),
+        (SOURCE_PARTY_ADJUSTMENT, "سند تعدیل طرف‌حساب (P-25)"),
     ]
 
     TARGET_INVOICE = "invoice"
     TARGET_OPENING_BALANCE = "opening_balance"
     TARGET_REFUND = "refund"
+    TARGET_ACCRUED_EXPENSE = "accrued_expense"
+    TARGET_PARTY_ADJUSTMENT = "party_adjustment"
     TARGET_TYPE_CHOICES = [
         (TARGET_INVOICE, "فاکتور"),
         (TARGET_OPENING_BALANCE, "مانده افتتاحیه طرف‌حساب"),
         (TARGET_REFUND, "استرداد وجه (P-22/P-23)"),
+        (TARGET_ACCRUED_EXPENSE, "هزینه معوق (P-11)"),
+        (TARGET_PARTY_ADJUSTMENT, "سند تعدیل طرف‌حساب (P-25)"),
     ]
 
     STATUS_ACTIVE = "active"
@@ -492,9 +500,9 @@ class Allocation(models.Model):
     business = models.ForeignKey(
         Business, on_delete=models.PROTECT, related_name="allocations"
     )
-    source_type = models.CharField("نوع مبدأ", max_length=24, choices=SOURCE_TYPE_CHOICES)
+    source_type = models.CharField("نوع مبدأ", max_length=32, choices=SOURCE_TYPE_CHOICES)
     source_id = models.BigIntegerField("شناسه مبدأ", db_index=True)
-    target_type = models.CharField("نوع مقصد", max_length=24, choices=TARGET_TYPE_CHOICES)
+    target_type = models.CharField("نوع مقصد", max_length=32, choices=TARGET_TYPE_CHOICES)
     target_id = models.BigIntegerField("شناسه مقصد", db_index=True)
     amount_rial = models.BigIntegerField("مبلغ تخصیص (ریال)")
     status = models.CharField(
@@ -529,3 +537,104 @@ class Allocation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.source_type}:{self.source_id} -> {self.target_type}:{self.target_id} ({self.amount_rial})"
+
+
+class PartyAdjustment(models.Model):
+    """P-25: Party balance adjustment document (increase/decrease 1104 or 2101)."""
+
+    DIR_INCREASE = "increase"
+    DIR_DECREASE = "decrease"
+    DIR_CHOICES = [
+        (DIR_INCREASE, "افزاینده مانده طرف‌حساب"),
+        (DIR_DECREASE, "کاهنده مانده طرف‌حساب"),
+    ]
+
+    ACCOUNT_AR = "1104"
+    ACCOUNT_AP = "2101"
+    ACCOUNT_CHOICES = [
+        (ACCOUNT_AR, "حساب‌های دریافتنی (۱۱۰۴)"),
+        (ACCOUNT_AP, "حساب‌های پرداختنی (۲۱۰۱)"),
+    ]
+
+    STATUS_DRAFT = "draft"
+    STATUS_POSTED = "posted"
+    STATUS_REVERSED = "reversed"
+    STATUS_CHOICES = [
+        (STATUS_DRAFT, "پیش‌نویس"),
+        (STATUS_POSTED, "قطعی"),
+        (STATUS_REVERSED, "معکوس‌شده"),
+    ]
+
+    business = models.ForeignKey(
+        Business, on_delete=models.PROTECT, related_name="party_adjustments"
+    )
+    fiscal_year = models.ForeignKey(
+        FiscalYear, on_delete=models.PROTECT, related_name="party_adjustments"
+    )
+    party = models.ForeignKey(
+        Party, on_delete=models.PROTECT, related_name="adjustments", verbose_name="طرف‌حساب"
+    )
+    account_code = models.CharField(
+        "حساب کنترلی طرف‌حساب", max_length=16, choices=ACCOUNT_CHOICES, default=ACCOUNT_AR
+    )
+    direction = models.CharField("جهت تعدیل", max_length=16, choices=DIR_CHOICES)
+    contra_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, related_name="party_adjustments", verbose_name="حساب مقابل"
+    )
+    amount_rial = models.BigIntegerField("مبلغ (ریال)")
+    effective_date = models.DateField("تاریخ مؤثر", db_index=True)
+    number = models.PositiveBigIntegerField("شماره سند تعدیل", null=True, blank=True)
+    status = models.CharField(
+        "وضعیت", max_length=16, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_index=True
+    )
+    description = models.TextField("شرح", blank=True, default="")
+    journal_entry = models.ForeignKey(
+        JournalEntry,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="سند حسابداری",
+    )
+    idempotency_key = models.CharField(
+        "کلید یکتایی", max_length=128, null=True, blank=True
+    )
+    payload_hash = models.CharField("هش محتوا", max_length=64, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_party_adjustments",
+    )
+    posted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="posted_party_adjustments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "سند تعدیل طرف‌حساب (P-25)"
+        verbose_name_plural = "اسناد تعدیل طرف‌حساب (P-25)"
+        ordering = ["-effective_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["business", "fiscal_year", "number"],
+                condition=Q(number__isnull=False),
+                name="uq_partyadj_biz_fy_number",
+            ),
+            models.UniqueConstraint(
+                fields=["business", "idempotency_key"],
+                condition=Q(idempotency_key__isnull=False),
+                name="uq_partyadj_idempotency_key",
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_rial__gt=0),
+                name="ck_partyadj_positive_amount",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"تعدیل {self.number or 'پیش‌نویس'} ({self.party.name} - {self.amount_rial})"

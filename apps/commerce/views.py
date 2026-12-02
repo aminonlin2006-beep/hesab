@@ -18,11 +18,20 @@ from apps.commerce.services import (
     create_draft_invoice,
     create_party,
     ensure_walkin_party,
+    is_allowed_purchase_expense_account,
     post_invoice,
     preflight_invoice,
     reverse_invoice,
     update_party,
 )
+
+_INVOICE_DETAIL_CONTEXT_HOOKS = []
+
+
+def register_invoice_detail_context_hook(fn) -> None:
+    """Allow treasury to inject return-credit allocation context without circular imports (Fix-08)."""
+    if fn not in _INVOICE_DETAIL_CONTEXT_HOOKS:
+        _INVOICE_DETAIL_CONTEXT_HOOKS.append(fn)
 from apps.core.context_processors import get_request_business
 from apps.core.permissions import (
     PERM_POST_DOCUMENT,
@@ -241,9 +250,13 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
 
     parties = Party.objects.filter(business=business, is_active=True).order_by("-is_system", "name")
     items = Item.objects.filter(business=business, is_active=True).order_by("code")
-    expense_accounts = Account.objects.filter(
-        business=business, is_postable=True, is_active=True, code__startswith="61"
-    ).order_by("code")
+    expense_accounts = [
+        acc
+        for acc in Account.objects.filter(
+            business=business, is_postable=True, is_active=True
+        ).order_by("code")
+        if is_allowed_purchase_expense_account(acc)
+    ]
 
     return render(
         request,
@@ -291,17 +304,21 @@ def invoice_detail_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
         else None
     )
 
+    ctx = {
+        "business": business,
+        "invoice": inv,
+        "lines": lines,
+        "preflight": preflight,
+        "idempotency_key": str(uuid.uuid4()),
+        "default_date": format_jalali(inv.effective_date, persian_digits=False),
+    }
+    for hook in _INVOICE_DETAIL_CONTEXT_HOOKS:
+        ctx.update(hook(business, inv))
+
     return render(
         request,
         "commerce/invoice_detail.html",
-        {
-            "business": business,
-            "invoice": inv,
-            "lines": lines,
-            "preflight": preflight,
-            "idempotency_key": str(uuid.uuid4()),
-            "default_date": format_jalali(inv.effective_date, persian_digits=False),
-        },
+        ctx,
     )
 
 

@@ -88,7 +88,7 @@ workspace/
 │   │   └─ views.py                         → invoice_form, invoice_list, invoice_pay, …
 │   ├─ treasury/                          ← financial accounts, cash movements, allocations
 │   │   ├─ models.py                        → FinancialAccount, CashMovement, CashTransaction,
-│   │       OpeningBatch, OpeningBatchLine
+│   │       OpeningBatch, OpeningBatchLine, Allocation, PartyAdjustment (P-25)
 │   │   │   • FinancialAccount              → business, name, account_type (cash/bank),
 │   │       account_number, currency, balance_rial, is_active
 │   │   │   • CashMovement                  → financial_account, contra_account,
@@ -100,11 +100,15 @@ workspace/
 │   │       lines (OpeningBatchLine), posted_at, description
 │   │   │   • OpeningBatchLine              → line_kind, direction, amount_rial,
 │   │       financial_account, party, item, warehouse, qty_milli, account, description
+│   │   ├─ allocations.py                   → allocate_amount, release_allocation,
+│   │       auto_allocate_return, list_party_credit_sources, get_invoice_open_balance,
+│   │       get_source_remaining_capacity, get_party_unused_credit_1104/debit_2101
 │   │   ├─ services.py                      → create_financial_account,
 │       post_cash_transaction, post_opening_balance, post_cash_sale_invoice,
-       get_financial_account_balance, OpeningLineInput
+│       post_party_adjustment, reverse_party_adjustment, get_financial_account_balance, OpeningLineInput
 │   │   ├─ urls.py                          → path("accounts/", …), path("cash-movements/", …),
-│   │       path("transactions/", …), path("opening-batches/", …), …
+│   │       path("transactions/", …), path("opening-batches/", …),
+│   │       path("return-credit/<int:invoice_id>/allocate/", …)
 │   │   └─ views.py                         → account_form, cash_movement_form, transaction_form, …
 │   └─ reporting/                         ← reports, closings, reconciliations, exports
 │       ├─ models.py                        → various report‑related models

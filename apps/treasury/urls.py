@@ -14,5 +14,6 @@ urlpatterns = [
     path("transactions/<int:tx_id>/allocate/", views.cash_tx_allocate_view, name="tx_allocate"),
     path("transactions/<int:tx_id>/reverse/", views.cash_tx_reverse_view, name="tx_reverse"),
     path("allocations/<int:alloc_id>/release/", views.allocation_release_view, name="allocation_release"),
+    path("return-credit/<int:invoice_id>/allocate/", views.return_allocate_view, name="return_allocate"),
     path("cash-sale/", views.cash_sale_create_view, name="cash_sale"),
 ]

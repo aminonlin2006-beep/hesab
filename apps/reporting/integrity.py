@@ -13,7 +13,13 @@ from apps.core.models import Business
 from apps.inventory.models import Item, StockBalance, StockMovement, Warehouse
 from apps.inventory.services import rebuild_stock_balance
 from apps.ledger.models import Account, JournalEntry, JournalLine
-from apps.treasury.models import Allocation, CashMovement, CashTransaction, FinancialAccount
+from apps.treasury.models import (
+    Allocation,
+    CashMovement,
+    CashTransaction,
+    FinancialAccount,
+    PartyAdjustment,
+)
 
 FINALIZED_STATUSES = (JournalEntry.STATUS_POSTED, JournalEntry.STATUS_REVERSED)
 
@@ -316,6 +322,15 @@ def check_integrity(business: Business) -> list[str]:
         elif t in (CashTransaction.TX_VENDOR_REFUND, CashTransaction.TX_EXPENSE_ACCRUED):
             doc_ap[row["party_id"]] += amt
 
+    for adj in PartyAdjustment.objects.filter(
+        business=business, status=PartyAdjustment.STATUS_POSTED
+    ):
+        delta = adj.amount_rial if adj.direction == PartyAdjustment.DIR_INCREASE else -adj.amount_rial
+        if adj.account_code == PartyAdjustment.ACCOUNT_AR:
+            doc_ar[adj.party_id] += delta
+        else:
+            doc_ap[adj.party_id] += delta
+
     party_ids = set(Party.objects.filter(business=business).values_list("id", flat=True))
     for pid in sorted(party_ids | set(gl_ar.keys()) | set(gl_ap.keys())):
         if gl_ar.get(pid, 0) != doc_ar.get(pid, 0):
@@ -388,6 +403,12 @@ def check_integrity(business: Business) -> list[str]:
         elif stype == Allocation.SOURCE_RETURN_CREDIT:
             inv = Invoice.objects.filter(business=business, pk=sid).first()
             cap = inv.net_total_rial if (inv and inv.status == Invoice.STATUS_POSTED) else 0
+        elif stype == Allocation.SOURCE_OPENING_BALANCE_CREDIT:
+            opb = OpeningPartyBalance.objects.filter(business=business, pk=sid).first()
+            cap = opb.amount_rial if (opb and opb.status == OpeningPartyBalance.STATUS_POSTED) else 0
+        elif stype == Allocation.SOURCE_PARTY_ADJUSTMENT:
+            adj = PartyAdjustment.objects.filter(business=business, pk=sid).first()
+            cap = adj.amount_rial if (adj and adj.status == PartyAdjustment.STATUS_POSTED) else 0
         else:
             cap = 0
         if total > cap:
@@ -400,9 +421,12 @@ def check_integrity(business: Business) -> list[str]:
         elif ttype == Allocation.TARGET_OPENING_BALANCE:
             opb = OpeningPartyBalance.objects.filter(business=business, pk=tid).first()
             cap = opb.amount_rial if (opb and opb.status == OpeningPartyBalance.STATUS_POSTED) else 0
-        elif ttype == Allocation.TARGET_REFUND:
+        elif ttype in (Allocation.TARGET_REFUND, Allocation.TARGET_ACCRUED_EXPENSE):
             tx = CashTransaction.objects.filter(business=business, pk=tid).first()
             cap = tx.amount_rial if (tx and tx.status == CashTransaction.STATUS_POSTED) else 0
+        elif ttype == Allocation.TARGET_PARTY_ADJUSTMENT:
+            adj = PartyAdjustment.objects.filter(business=business, pk=tid).first()
+            cap = adj.amount_rial if (adj and adj.status == PartyAdjustment.STATUS_POSTED) else 0
         else:
             cap = 0
         if total > cap:

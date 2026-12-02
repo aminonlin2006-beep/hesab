@@ -94,6 +94,58 @@
   </section>
   {% endif %}
 
+  {% if invoice.status == 'posted' and invoice.invoice_type in 'sales_return,purchase_return' %}
+  <section class="rounded-2xl border border-teal-200 bg-teal-50/40 p-5 shadow-sm">
+    <h2 class="mb-2 text-sm font-bold text-teal-900">تخصیص اعتبار برگشت (مانده قابل تخصیص: {{ return_credit_remaining|default:0|fa_money:business.display_currency }})</h2>
+    {% if open_return_targets and return_credit_remaining > 0 and "post_document" in user_permissions %}
+    <form method="post" action="{% url 'treasury:return_allocate' invoice.id %}" class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      {% csrf_token %}
+      <select name="target_spec" required class="rounded-lg border bg-white px-2.5 py-1.5 text-sm">
+        {% for t_type, t_id, lbl, ob in open_return_targets %}
+        <option value="{{ t_type }}:{{ t_id }}">{{ lbl }} (مانده باز: {{ ob|fa_money:business.display_currency }})</option>
+        {% endfor %}
+      </select>
+      <input type="text" name="amount_rial" value="{{ return_credit_remaining }}" dir="ltr" required class="rounded-lg border bg-white px-2.5 py-1.5 text-sm">
+      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-1.5 text-sm text-white hover:bg-teal-800">تخصیص اعتبار برگشت</button>
+    </form>
+    {% endif %}
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-right text-xs">
+        <thead class="bg-white text-slate-600">
+          <tr>
+            <th class="px-2 py-1.5">مقصد</th>
+            <th class="px-2 py-1.5">مبلغ</th>
+            <th class="px-2 py-1.5">وضعیت</th>
+            <th class="px-2 py-1.5">آزادسازی</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for al in return_allocations %}
+          <tr>
+            <td class="px-2 py-1.5">{{ al.get_target_type_display }} #{{ al.target_id }}</td>
+            <td class="px-2 py-1.5">{{ al.amount_rial|fa_money:business.display_currency }}</td>
+            <td class="px-2 py-1.5">{{ al.get_status_display }}</td>
+            <td class="px-2 py-1.5">
+              {% if al.status == 'active' and "post_document" in user_permissions %}
+              <form method="post" action="{% url 'treasury:allocation_release' al.id %}" class="flex gap-1">
+                {% csrf_token %}
+                <input type="text" name="reason" required placeholder="دلیل..." class="w-32 rounded border px-2 py-0.5">
+                <button type="submit" class="rounded bg-amber-600 px-2 py-0.5 text-white">آزادسازی</button>
+              </form>
+              {% else %}
+              {{ al.release_reason|default:"—" }}
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="px-2 py-3 text-center text-slate-500">تخصیصی از این برگشت ثبت نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
   {% if invoice.status == 'posted' and "reverse_document" in user_permissions %}
   <section class="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
     <h2 class="mb-3 text-base font-bold text-slate-900">معکوس‌کردن کامل فاکتور</h2>

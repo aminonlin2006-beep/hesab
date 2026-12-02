@@ -56,12 +56,44 @@ from apps.ledger.services import (
 WALKIN_PARTY_NAME = "مشتری متفرقه"
 
 _PRE_REVERSE_VALIDATORS: list[Callable[[Invoice], None]] = []
+_POST_RETURN_HOOKS: list[Callable[[Invoice, User, str | None], None]] = []
+_POST_RETURN_REVERSE_HOOKS: list[Callable[[Invoice, User, str], None]] = []
 
 
 def register_pre_reverse_validator(fn: Callable[[Invoice], None]) -> None:
     """Register a validation hook invoked before reversing an Invoice (avoids circular imports)."""
     if fn not in _PRE_REVERSE_VALIDATORS:
         _PRE_REVERSE_VALIDATORS.append(fn)
+
+
+def register_post_return_hook(fn: Callable[[Invoice, User, str | None], None]) -> None:
+    """Register a hook invoked inside atomic() after posting a sales/purchase return (Fix-07)."""
+    if fn not in _POST_RETURN_HOOKS:
+        _POST_RETURN_HOOKS.append(fn)
+
+
+def register_post_return_reverse_hook(fn: Callable[[Invoice, User, str], None]) -> None:
+    """Register a hook invoked inside atomic() when reversing a return invoice (Fix-07)."""
+    if fn not in _POST_RETURN_REVERSE_HOOKS:
+        _POST_RETURN_REVERSE_HOOKS.append(fn)
+
+
+def is_allowed_purchase_expense_account(acc: Account | None) -> bool:
+    """Fix-09 (P-06): Allow group 6, 1107, 1201, and non-system active postable 11xx/12xx except 1101..1106."""
+    if acc is None or not acc.is_active or not acc.is_postable:
+        return False
+    code = acc.code
+    if code.startswith("6"):
+        return True
+    if code in ("1107", "1201"):
+        return True
+    if (
+        (code.startswith("11") or code.startswith("12"))
+        and code not in {"1101", "1102", "1103", "1104", "1105", "1106"}
+        and not acc.is_system
+    ):
+        return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -410,14 +442,14 @@ def _compute_invoice_plan(
                         exp_acc = Account.objects.filter(
                             business=business, code="6108", is_active=True, is_postable=True
                         ).first()
-                    if exp_acc is None or not exp_acc.code.startswith("61") or not exp_acc.is_postable or not exp_acc.is_active:
-                        raise ValidationError(f"ردیف {idx}: حساب هزینه خرید خدمت باید از گروه ۶۱ فعال باشد.")
+                    if not is_allowed_purchase_expense_account(exp_acc):
+                        raise ValidationError(f"ردیف {idx}: حساب انتخاب‌شده برای خرید خدمت مجاز نیست.")
                 else:
                     if exp_acc is not None:
                         raise ValidationError(f"ردیف {idx}: ردیف کالایی نباید حساب هزینه داشته باشد.")
             else:
-                if exp_acc is None or not exp_acc.code.startswith("61") or not exp_acc.is_postable or not exp_acc.is_active:
-                    raise ValidationError(f"ردیف {idx}: انتخاب کالا یا حساب هزینه فعال گروه ۶۱ الزامی است.")
+                if not is_allowed_purchase_expense_account(exp_acc):
+                    raise ValidationError(f"ردیف {idx}: انتخاب کالا یا حساب مجاز (گروه ۶، ۱۱۰۷، ۱۲۰۱ یا معین غیرسیستمی ۱۱/۱۲) الزامی است.")
 
         factor_milli = 1000
         unit_name = item_obj.base_unit if item_obj else "واحد"
@@ -1572,6 +1604,9 @@ def post_invoice(
                     "posted_at",
                 ]
             )
+            if invoice_type in (Invoice.TYPE_SALES_RETURN, Invoice.TYPE_PURCHASE_RETURN):
+                for hook in _POST_RETURN_HOOKS:
+                    hook(inv, actor, ip_address)
             verify_source_parity(business, f"invoice_{invoice_type}", inv.id)
 
             record_audit_event(
@@ -1691,6 +1726,12 @@ def reverse_invoice(
 
             locked_inv.status = Invoice.STATUS_REVERSED
             locked_inv.save(update_fields=["status"])
+            if locked_inv.invoice_type in (
+                Invoice.TYPE_SALES_RETURN,
+                Invoice.TYPE_PURCHASE_RETURN,
+            ):
+                for hook in _POST_RETURN_REVERSE_HOOKS:
+                    hook(locked_inv, actor, clean_reason)
             verify_source_parity(business, f"invoice_{locked_inv.invoice_type}", locked_inv.id)
 
             record_audit_event(

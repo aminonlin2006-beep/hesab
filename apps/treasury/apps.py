@@ -7,7 +7,20 @@ class TreasuryConfig(AppConfig):
     verbose_name = "خزانه‌داری"
 
     def ready(self) -> None:
-        from apps.commerce.services import register_pre_reverse_validator
-        from apps.treasury.allocations import ensure_no_active_allocations_on_invoice
+        from apps.commerce.services import (
+            register_post_return_hook,
+            register_post_return_reverse_hook,
+            register_pre_reverse_validator,
+        )
+        from apps.commerce.views import register_invoice_detail_context_hook
+        from apps.treasury.allocations import (
+            auto_allocate_return,
+            ensure_no_active_allocations_on_invoice,
+            release_return_self_allocation,
+        )
+        from apps.treasury.views import build_return_invoice_detail_context
 
         register_pre_reverse_validator(ensure_no_active_allocations_on_invoice)
+        register_post_return_hook(auto_allocate_return)
+        register_post_return_reverse_hook(release_return_self_allocation)
+        register_invoice_detail_context_hook(build_return_invoice_detail_context)
