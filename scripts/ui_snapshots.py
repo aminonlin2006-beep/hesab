@@ -1,0 +1,505 @@
+#!/usr/bin/env python3
+"""Phase 5a UI screenshots with real checks (Fix-5a-b item 1).
+
+Runs on the server, against the same nginx address a user opens, so CSS/JS are
+served exactly as in the browser. Uses Chromium through the DevTools protocol
+over a pipe (standard library only; no Playwright needed).
+
+Every check must pass before its screenshot is written; on any failure the
+script exits with status 1 and does not write that screenshot.
+
+Usage (on the server, from the project root, with .env loaded):
+    .venv/bin/python scripts/ui_snapshots.py
+    .venv/bin/python scripts/ui_snapshots.py --base-url http://127.0.0.1 --user hesabb_demo_manager
+
+For a quick run without Django (e.g. a local mock page):
+    python scripts/ui_snapshots.py --cookie sessionid=XYZ --base-url http://127.0.0.1:8000
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT_DIR = ROOT / "docs" / "screenshots" / "phase5a"
+BRAND_900 = "rgb(30, 27, 75)"
+MOBILE = (390, 844)
+DESKTOP = (1280, 1000)
+
+
+class CheckFailed(Exception):
+    pass
+
+
+# --------------------------------------------------------------------------- CDP over pipe
+class Browser:
+    """Minimal Chrome DevTools Protocol client using --remote-debugging-pipe (fd 3 in, fd 4 out)."""
+
+    def __init__(self, chrome: str):
+        self.profile = tempfile.mkdtemp(prefix="hesabb-shots-")
+        self._log = open(os.path.join(self.profile, "chrome-stderr.log"), "wb")
+        to_chrome_r, self._to_chrome_w = os.pipe()
+        self._from_chrome_r, from_chrome_w = os.pipe()
+
+        def _child_fds():
+            # Move both ends above 4 first so dup2 onto 3/4 cannot clobber one of them.
+            r = os.dup(to_chrome_r) if to_chrome_r <= 4 else to_chrome_r
+            w = os.dup(from_chrome_w) if from_chrome_w <= 4 else from_chrome_w
+            while r <= 4:
+                r = os.dup(r)
+            while w <= 4:
+                w = os.dup(w)
+            os.dup2(r, 3)
+            os.dup2(w, 4)
+
+        args = [
+            chrome,
+            "--headless=new",
+            "--remote-debugging-pipe",
+            "--no-sandbox",
+            "--disable-gpu",
+            "--disable-dev-shm-usage",
+            "--hide-scrollbars",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--force-color-profile=srgb",
+            "--lang=fa-IR",
+            f"--user-data-dir={self.profile}",
+            "about:blank",
+        ]
+        self.proc = subprocess.Popen(
+            args,
+            preexec_fn=_child_fds,
+            close_fds=False,
+            stdout=subprocess.DEVNULL,
+            stderr=self._log,
+        )
+        os.close(to_chrome_r)
+        os.close(from_chrome_w)
+        self._buf = b""
+        self._next_id = 0
+        self.events: list[dict] = []
+        self.session: str | None = None
+
+    def _read_message(self, timeout: float) -> dict:
+        import select
+
+        deadline = time.time() + timeout
+        while b"\0" not in self._buf:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                raise CheckFailed("browser did not answer in time")
+            ready, _, _ = select.select([self._from_chrome_r], [], [], remaining)
+            if ready:
+                chunk = os.read(self._from_chrome_r, 1 << 20)
+                if not chunk:
+                    raise CheckFailed("browser closed the pipe: " + self.stderr_tail())
+                self._buf += chunk
+        raw, self._buf = self._buf.split(b"\0", 1)
+        return json.loads(raw)
+
+    def send(self, method: str, params: dict | None = None, *, session: bool = True, timeout: float = 30) -> dict:
+        self._next_id += 1
+        msg = {"id": self._next_id, "method": method, "params": params or {}}
+        if session and self.session:
+            msg["sessionId"] = self.session
+        try:
+            os.write(self._to_chrome_w, json.dumps(msg).encode() + b"\0")
+        except BrokenPipeError as exc:
+            raise CheckFailed("browser is not running: " + self.stderr_tail()) from exc
+        while True:
+            reply = self._read_message(timeout)
+            if reply.get("id") == self._next_id:
+                if "error" in reply:
+                    raise CheckFailed(f"{method}: {reply['error'].get('message')}")
+                return reply.get("result", {})
+            if "method" in reply:
+                self.events.append(reply)
+
+    def wait_event(self, name: str, timeout: float = 30) -> dict:
+        deadline = time.time() + timeout
+        while True:
+            for i, ev in enumerate(self.events):
+                if ev.get("method") == name:
+                    return self.events.pop(i)
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                raise CheckFailed(f"timeout waiting for {name}")
+            msg = self._read_message(remaining)
+            if "method" in msg:
+                self.events.append(msg)
+
+    def stderr_tail(self) -> str:
+        try:
+            self._log.flush()
+            text = Path(self._log.name).read_bytes().decode("utf-8", "replace")
+            return " | ".join(text.strip().splitlines()[-5:]) or "(no stderr)"
+        except Exception:  # noqa: BLE001
+            return "(no stderr)"
+
+    def open_page(self) -> None:
+        target = self.send("Target.createTarget", {"url": "about:blank"}, session=False)
+        attached = self.send(
+            "Target.attachToTarget", {"targetId": target["targetId"], "flatten": True}, session=False
+        )
+        self.session = attached["sessionId"]
+        self.send("Page.enable")
+        self.send("Runtime.enable")
+        self.send("Network.enable")
+
+    def close(self) -> None:
+        try:
+            self.send("Browser.close", session=False, timeout=5)
+        except Exception:
+            pass
+        try:
+            self.proc.wait(timeout=10)
+        except Exception:
+            self.proc.kill()
+        shutil.rmtree(self.profile, ignore_errors=True)
+
+    # ---- helpers
+    def viewport(self, width: int, height: int, *, remember: bool = False) -> None:
+        if remember or not hasattr(self, "_size"):
+            self._size = (width, height)
+        mobile = width < 1024
+        self.send(
+            "Emulation.setDeviceMetricsOverride",
+            {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile},
+        )
+
+    def goto(self, url: str) -> None:
+        self.events.clear()
+        result = self.send("Page.navigate", {"url": url})
+        if result.get("errorText"):
+            raise CheckFailed(f"navigation to {url} failed: {result['errorText']}")
+        self.wait_event("Page.loadEventFired", timeout=40)
+
+    def js(self, expression: str, *, timeout: float = 30):
+        result = self.send(
+            "Runtime.evaluate",
+            {"expression": expression, "awaitPromise": True, "returnByValue": True},
+            timeout=timeout,
+        )
+        if "exceptionDetails" in result:
+            text = result["exceptionDetails"].get("exception", {}).get("description") or result[
+                "exceptionDetails"
+            ].get("text")
+            raise CheckFailed(f"JS error: {text}")
+        return result.get("result", {}).get("value")
+
+    def wait_true(self, expression: str, what: str, timeout: float = 8) -> None:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if self.js(f"Boolean({expression})"):
+                return
+            time.sleep(0.15)
+        raise CheckFailed(f"{what}: not true after {timeout}s")
+
+    def screenshot(self, path: Path, *, full_page: bool) -> bytes:
+        if full_page:
+            # Like Playwright's full_page: grow the viewport to the content height so
+            # position:fixed elements (bottom nav) sit at the real bottom of the page.
+            metrics = self.send("Page.getLayoutMetrics")
+            size = metrics.get("cssContentSize") or metrics["contentSize"]
+            width = int(metrics["cssLayoutViewport"]["clientWidth"])
+            height = max(int(size["height"]), int(metrics["cssLayoutViewport"]["clientHeight"]))
+            self.viewport(width, height)
+            time.sleep(0.4)
+            data = self.send("Page.captureScreenshot", {"format": "png"})["data"]
+            self.viewport(*self._size)
+        else:
+            data = self.send("Page.captureScreenshot", {"format": "png"})["data"]
+        raw = base64.b64decode(data)
+        path.write_bytes(raw)
+        return raw
+
+
+# --------------------------------------------------------------------------- JS snippets
+VISIBLE_JS = """
+(el => {
+  if (!el) return false;
+  const s = getComputedStyle(el);
+  const r = el.getBoundingClientRect();
+  return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+})"""
+
+
+def visible(selector: str) -> str:
+    return f"{VISIBLE_JS}(document.querySelector({json.dumps(selector)}))"
+
+
+def click_by_text(selector: str, text: str) -> str:
+    return (
+        f"(() => {{ const el = [...document.querySelectorAll({json.dumps(selector)})]"
+        f".find(e => e.textContent.trim() === {json.dumps(text)} && {VISIBLE_JS}(e));"
+        " if (!el) return false; el.click(); return true; })()"
+    )
+
+
+# --------------------------------------------------------------------------- checks
+def check_assets(b: Browser, base_url: str) -> list[str]:
+    urls = b.js(
+        "[...document.querySelectorAll('link[rel=stylesheet][href], script[src]')]"
+        ".map(e => e.getAttribute('href') || e.getAttribute('src'))"
+    ) or []
+    patterns = {
+        "css/app.*.css": re.compile(r"/static/css/app\.[0-9a-f]{12}\.css$"),
+        "lib/htmx.min.*.js": re.compile(r"/static/lib/htmx\.min\.[0-9a-f]{12}\.js$"),
+        "lib/alpine.min.*.js": re.compile(r"/static/lib/alpine\.min\.[0-9a-f]{12}\.js$"),
+    }
+    lines = []
+    for label, pattern in patterns.items():
+        match = next((u for u in urls if pattern.search(u)), None)
+        if match is None:
+            raise CheckFailed(f"{label}: not referenced by the page (found: {urls})")
+        full = match if match.startswith("http") else base_url.rstrip("/") + match
+        try:
+            with urllib.request.urlopen(full, timeout=15) as resp:
+                status = resp.status
+        except Exception as exc:  # noqa: BLE001
+            raise CheckFailed(f"{label}: {full} -> {exc}") from exc
+        if status != 200:
+            raise CheckFailed(f"{label}: {full} -> HTTP {status}")
+        lines.append(f"OK  {label} 200 ({match})")
+    return lines
+
+
+def check_common(b: Browser, base_url: str) -> list[str]:
+    lines = check_assets(b, base_url)
+    b.wait_true("window.Alpine && typeof window.Alpine.start === 'function'", "window.Alpine defined")
+    lines.append("OK  window.Alpine defined")
+    loaded = b.js(
+        "(async () => { await document.fonts.ready;"
+        " const faces = await document.fonts.load('700 16px Vazirmatn');"
+        " return {n: faces.length, check: document.fonts.check('16px Vazirmatn'),"
+        " family: getComputedStyle(document.body).fontFamily}; })()"
+    )
+    if not loaded or loaded["n"] < 1 or not loaded["check"] or "Vazirmatn" not in loaded["family"]:
+        raise CheckFailed(f"Vazirmatn font not loaded: {loaded}")
+    lines.append(f"OK  Vazirmatn loaded (body font-family: {loaded['family']})")
+    return lines
+
+
+def mobile_header_color(b: Browser) -> str:
+    return b.js(
+        f"(() => {{ const el = [...document.querySelectorAll('.bg-brand-900')].find(e => {VISIBLE_JS}(e));"
+        " return el ? getComputedStyle(el).backgroundColor : null; })()"
+    )
+
+
+# --------------------------------------------------------------------------- session
+def django_session_cookie(username: str) -> tuple[str, str, str]:
+    """Create a logged-in session for username (no password) and return (cookie_name, key, session_key)."""
+    sys.path.insert(0, str(ROOT))
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.postgres")
+    import django
+
+    django.setup()
+    from django.conf import settings
+    from django.contrib.auth import BACKEND_SESSION_KEY, HASH_SESSION_KEY, SESSION_KEY
+    from django.contrib.sessions.backends.db import SessionStore
+
+    from apps.core.context_processors import ACTIVE_BUSINESS_SESSION_KEY
+    from apps.core.models import BusinessMembership, User
+
+    user = User.objects.get(username=username, is_active=True)
+    membership = (
+        BusinessMembership.objects.filter(user=user, is_active=True).select_related("business").order_by("id").first()
+    )
+    if membership is None:
+        raise CheckFailed(f"user {username} has no active business membership")
+    store = SessionStore()
+    store[SESSION_KEY] = str(user.pk)
+    store[BACKEND_SESSION_KEY] = settings.AUTHENTICATION_BACKENDS[0]
+    store[HASH_SESSION_KEY] = user.get_session_auth_hash()
+    store[ACTIVE_BUSINESS_SESSION_KEY] = membership.business_id
+    store.set_expiry(1800)
+    store.save()
+    return settings.SESSION_COOKIE_NAME, store.session_key, store.session_key
+
+
+def delete_session(session_key: str | None) -> None:
+    if not session_key:
+        return
+    try:
+        from django.contrib.sessions.backends.db import SessionStore
+
+        SessionStore(session_key=session_key).delete()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def find_chrome(explicit: str | None) -> str:
+    for candidate in [explicit, "chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]:
+        if candidate and shutil.which(candidate):
+            return shutil.which(candidate)
+    raise CheckFailed("no Chromium/Chrome binary found (use --chrome)")
+
+
+# --------------------------------------------------------------------------- main
+def run(args: argparse.Namespace) -> int:
+    base = args.base_url.rstrip("/")
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    session_key = None
+    if args.cookie:
+        cookie_name, cookie_value = args.cookie.split("=", 1)
+    else:
+        cookie_name, cookie_value, session_key = django_session_cookie(args.user)
+
+    b = Browser(find_chrome(args.chrome))
+    written: list[tuple[str, int, str]] = []
+    try:
+        b.open_page()
+        b.send("Network.setCookie", {"name": cookie_name, "value": cookie_value, "url": base + "/"})
+
+        def shot(name: str, *, full_page: bool) -> bytes:
+            raw = b.screenshot(out / name, full_page=full_page)
+            digest = hashlib.sha256(raw).hexdigest()[:12]
+            written.append((name, len(raw), digest))
+            print(f"SAVED {name} ({len(raw)} bytes, sha {digest})")
+            return raw
+
+        dashboard = base + "/"
+
+        # ---------------- 390: dashboard
+        print("== 390 dashboard")
+        b.viewport(*MOBILE, remember=True)
+        b.goto(dashboard)
+        if "/login" in (b.js("location.pathname") or ""):
+            raise CheckFailed("redirected to login: session cookie not accepted")
+        for line in check_common(b, base):
+            print(line)
+        color = mobile_header_color(b)
+        if color != BRAND_900:
+            raise CheckFailed(f"mobile header background is {color}, expected {BRAND_900}")
+        print(f"OK  header background {color}")
+        nav = 'nav[aria-label="منوی اصلی"]'
+        b.wait_true(visible(nav), "bottom nav visible at 390")
+        fixed = b.js(
+            f"(() => {{ const n = document.querySelector({json.dumps(nav)}); const r = n.getBoundingClientRect();"
+            " return getComputedStyle(n).position === 'fixed' && Math.abs(r.bottom - innerHeight) < 1; })()"
+        )
+        if not fixed:
+            raise CheckFailed("bottom nav is not fixed to the bottom of the window")
+        print("OK  bottom nav fixed at bottom of window")
+        if b.js(visible("aside")):
+            raise CheckFailed("desktop sidebar is visible at 390")
+        print("OK  sidebar hidden at 390")
+        shot("dashboard_390.png", full_page=True)
+
+        # ---------------- 390: sales sheet
+        print("== 390 sales sheet")
+        b.viewport(*MOBILE, remember=True)
+        b.goto(dashboard)
+        b.wait_true("window.Alpine", "Alpine ready")
+        if not b.js(click_by_text(nav + " button", "فروش")):
+            raise CheckFailed("'فروش' button not found in bottom nav")
+        b.wait_true(visible("[role=dialog]"), "sales dialog visible")
+        text = b.js("document.querySelector('[role=dialog]').innerText")
+        for needed in ("فاکتور فروش", "گزارش فروش"):
+            if needed not in text:
+                raise CheckFailed(f"sales dialog lacks {needed!r}")
+        print("OK  sales dialog shows فاکتور فروش and گزارش فروش")
+        time.sleep(0.4)
+        sales_raw = shot("sales_sheet_390.png", full_page=False)
+
+        # ---------------- 390: quick (+) sheet
+        print("== 390 quick sheet")
+        b.goto(dashboard)
+        b.wait_true("window.Alpine", "Alpine ready")
+        plus_selector = json.dumps(nav + ' button[aria-label="ثبت سند جدید"]')
+        clicked = b.js(
+            f"(() => {{ const el = document.querySelector({plus_selector});"
+            " if (!el) return false; el.click(); return true; })()"
+        )
+        if not clicked:
+            raise CheckFailed("'+' button not found (user may lack posting permissions)")
+        b.wait_true(visible("[role=dialog]"), "quick dialog visible")
+        label = b.js("document.querySelector('[role=dialog]').getAttribute('aria-label')")
+        if label != "ثبت سند جدید":
+            raise CheckFailed(f"quick dialog label is {label!r}")
+        print("OK  quick dialog 'ثبت سند جدید' visible")
+        time.sleep(0.4)
+        quick_raw = shot("quick_sheet_390.png", full_page=False)
+        if quick_raw == sales_raw:
+            raise CheckFailed("sales and quick sheet screenshots are identical")
+
+        # ---------------- 1280: dashboard
+        print("== 1280 dashboard")
+        b.viewport(*DESKTOP, remember=True)
+        b.goto(dashboard)
+        for line in check_common(b, base):
+            print(line)
+        b.wait_true(visible("aside"), "sidebar visible at 1280")
+        if b.js(visible(nav)):
+            raise CheckFailed("bottom nav visible at 1280")
+        print("OK  aside visible, bottom nav hidden at 1280")
+        shot("dashboard_1280.png", full_page=True)
+
+        # ---------------- 1280: sidebar on a sales page (section open by default)
+        print("== 1280 sidebar (sales page)")
+        b.goto(base + "/commerce/invoices/?type=sales")
+        b.wait_true("window.Alpine", "Alpine ready")
+        b.wait_true(visible("aside"), "sidebar visible")
+        open_items = b.js(
+            f"[...document.querySelectorAll('aside a')].filter(a => {VISIBLE_JS}(a)).map(a => a.textContent.trim())"
+        )
+        if "فاکتور فروش" not in open_items:
+            raise CheckFailed(f"sales section not open in sidebar on a sales page: {open_items}")
+        print("OK  sales section open in sidebar")
+        time.sleep(0.3)
+        shot("sidebar_1280.png", full_page=False)
+
+        # ---------------- 1280: reports section opened by click
+        print("== 1280 sidebar reports open")
+        b.goto(dashboard)
+        b.wait_true("window.Alpine", "Alpine ready")
+        if not b.js(click_by_text("aside button", "گزارش‌ها")):
+            raise CheckFailed("'گزارش‌ها' button not found in sidebar")
+        b.wait_true(
+            f"[...document.querySelectorAll('aside a')].some(a => a.textContent.trim() === 'سود و زیان' && {VISIBLE_JS}(a))",
+            "reports items visible in sidebar",
+        )
+        print("OK  reports section open in sidebar")
+        time.sleep(0.3)
+        shot("sidebar_reports_open_1280.png", full_page=False)
+    except CheckFailed as exc:
+        print(f"FAIL {exc}")
+        return 1
+    finally:
+        b.close()
+        delete_session(session_key)
+
+    print("== summary")
+    for name, size, digest in written:
+        print(f"{name}: {size} bytes, sha {digest}")
+    print("ALL CHECKS OK")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--base-url", default="http://127.0.0.1", help="address behind nginx (default http://127.0.0.1)")
+    parser.add_argument("--user", default="hesabb_demo_manager", help="user to log in as (no password needed)")
+    parser.add_argument("--cookie", help="name=value session cookie instead of creating one via Django")
+    parser.add_argument("--chrome", help="path to Chromium/Chrome")
+    parser.add_argument("--out", default=str(OUT_DIR), help="output directory")
+    return run(parser.parse_args())
+
+
+if __name__ == "__main__":
+    sys.exit(main())
