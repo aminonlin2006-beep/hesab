@@ -251,3 +251,19 @@ def update_business_settings(
 
     business.refresh_from_db()
     return changes
+
+
+_dashboard_provider = None
+
+
+def register_dashboard_provider(fn) -> None:
+    """Register reporting dashboard data provider without violating core->reporting dependency."""
+    global _dashboard_provider
+    _dashboard_provider = fn
+
+
+def get_dashboard_data(business: Business, user: User, perms: set[str]) -> dict:
+    """Return dashboard KPIs, alerts, and recent docs from the registered provider."""
+    if _dashboard_provider is None or business is None:
+        return {}
+    return _dashboard_provider(business, user, perms)

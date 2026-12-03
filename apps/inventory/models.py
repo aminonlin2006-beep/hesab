@@ -53,8 +53,8 @@ class Item(models.Model):
     NEG_BLOCK = "block"
     NEGATIVE_STOCK_POLICY_CHOICES = [
         (NEG_INHERIT, "پیروی از تنظیم کسب‌وکار"),
-        (NEG_ALLOW, "مجاز (allow)"),
-        (NEG_BLOCK, "مسدود (block)"),
+        (NEG_ALLOW, "اجازه بده"),
+        (NEG_BLOCK, "اجازه نده"),
     ]
 
     business = models.ForeignKey(
@@ -221,7 +221,7 @@ class StockMovement(models.Model):
     MOVEMENT_TYPE_CHOICES = [
         (TYPE_OPENING, "افتتاحیه"),
         (TYPE_PRIMARY, "عملیاتی"),
-        (TYPE_NEGATIVE_REVAL, "تعدیل بهای منفی (P-17)"),
+        (TYPE_NEGATIVE_REVAL, "تعدیل بهای موقت"),
         (TYPE_RETURN_DIFF, "تفاوت برگشت"),
         (TYPE_REVERSAL, "معکوس"),
     ]

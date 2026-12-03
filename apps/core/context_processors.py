@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.conf import settings
 from django.http import HttpRequest
 
 from apps.core.models import Business, BusinessMembership
+from apps.core.navigation import build_navigation_context
 from apps.core.permissions import ALL_PERMISSIONS
 
 ACTIVE_BUSINESS_SESSION_KEY = "active_business_id"
@@ -58,8 +60,22 @@ def active_business_context(request: HttpRequest) -> dict[str, Any]:
     else:
         perms = set()
 
+    current_view = ""
+    resolver = getattr(request, "resolver_match", None)
+    if resolver is not None:
+        current_view = resolver.view_name or ""
+
+    nav_ctx = build_navigation_context(perms, current_view_name=current_view) if business is not None else {
+        "nav_sections": [],
+        "active_nav_section_id": "",
+        "quick_actions": [],
+        "quick_sheet_actions": [],
+    }
+
     return {
         "active_business": business,
         "active_membership": membership,
         "user_permissions": perms,
+        "app_version": getattr(settings, "APP_VERSION", "5.0.0-alpha1"),
+        **nav_ctx,
     }

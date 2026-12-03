@@ -3,143 +3,181 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}حساب — سامانه حسابداری عمومی{% endblock %}</title>
+  <title>{% block title %}حساب — سامانه حسابداری{% endblock %}</title>
   <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   <script src="{% static 'vendor/alpine.min.js' %}" defer></script>
+  <style>[x-cloak]{display:none !important;}</style>
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-900 antialiased" x-data="{ menuOpen: false }" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<body class="min-h-screen bg-bg text-ink antialiased" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' x-data="hesabbShell()">
   {% if request.user.is_authenticated %}
-  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white">
-    <div class="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
-      <div class="flex items-center gap-3">
-        <button type="button"
-                @click="menuOpen = !menuOpen"
-                class="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 md:hidden"
-                aria-label="منو">
-          ☰
-        </button>
-        <a href="{% url 'core:dashboard' %}" class="text-lg font-bold text-teal-700">حساب</a>
-        {% if active_business %}
-        <a href="{% url 'core:business_select' %}"
-           class="hidden rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100 sm:inline-block">
-          {{ active_business.name }}
-        </a>
-        {% endif %}
-      </div>
+    {{ nav_sections|json_script:"hesabb-nav-sections" }}
+    {{ quick_sheet_actions|json_script:"hesabb-quick-sheet" }}
 
-      <nav class="hidden items-center gap-3 text-sm font-medium md:flex">
-        <a href="{% url 'reporting:dashboard' %}" class="text-slate-700 hover:text-teal-700">شاخص‌ها</a>
-        <a href="{% url 'reporting:hub' %}" class="text-slate-700 hover:text-teal-700">گزارش‌ها</a>
-        <a href="{% url 'commerce:invoice_list' %}" class="text-slate-700 hover:text-teal-700">فاکتورها</a>
-        <a href="{% url 'commerce:party_list' %}" class="text-slate-700 hover:text-teal-700">طرف‌حساب‌ها</a>
-        <a href="{% url 'inventory:item_list' %}" class="text-slate-700 hover:text-teal-700">کالاها</a>
-        <a href="{% url 'inventory:stock_count_list' %}" class="text-slate-700 hover:text-teal-700">انبارگردانی</a>
-        <a href="{% url 'treasury:tx_list' %}" class="text-slate-700 hover:text-teal-700">خزانه</a>
-        <a href="{% url 'treasury:account_list' %}" class="text-slate-700 hover:text-teal-700">صندوق/بانک</a>
-        <a href="{% url 'ledger:coa_list' %}" class="text-slate-700 hover:text-teal-700">کدینگ</a>
-        <a href="{% url 'ledger:entry_list' %}" class="text-slate-700 hover:text-teal-700">اسناد</a>
-        {% if "view_profit_cost" in user_permissions %}
-        <a href="{% url 'ledger:report_trial_balance' %}" class="text-slate-700 hover:text-teal-700">تراز</a>
-        {% endif %}
-        {% if "add_account" in user_permissions %}
-        <a href="{% url 'reporting:imports' %}" class="text-slate-700 hover:text-teal-700">ایمپورت</a>
-        {% endif %}
-        {% if "full_export" in user_permissions %}
-        <a href="{% url 'reporting:portable_export' %}" class="text-slate-700 hover:text-teal-700">پشتیبان</a>
-        {% endif %}
-        {% if "manage_settings" in user_permissions %}
-        <a href="{% url 'core:settings' %}" class="text-slate-700 hover:text-teal-700">تنظیمات</a>
-        {% endif %}
-        <a href="{% url 'core:session_security' %}" class="text-slate-700 hover:text-teal-700">امنیت نشست‌ها</a>
-      </nav>
+    <div class="min-h-screen flex flex-col lg:flex-row">
+      {% include "components/sidebar.html" %}
 
-      <div class="flex items-center gap-2 text-xs sm:text-sm">
-        <span class="rounded-md bg-slate-100 px-2.5 py-1 text-slate-700">
-          {{ request.user }}
-          {% if active_membership %}
-          <span class="text-slate-500">({{ active_membership.role.title }})</span>
+      <div class="flex-1 min-w-0 flex flex-col pb-[88px] lg:pb-8">
+        {% block mobile_header %}
+        <header class="lg:hidden bg-brand-900 text-white px-4 py-3 flex items-center justify-between gap-3">
+          <div class="flex flex-col min-w-0">
+            {% if active_business %}
+              <span class="text-[12px] text-[#C7D2FE] truncate">{{ active_business.name }}</span>
+            {% endif %}
+            <span class="text-[18px] font-extrabold truncate">{% block mobile_page_title %}حساب{% endblock %}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <a href="{% url 'commerce:invoice_list' %}" aria-label="جست‌وجو" class="w-11 h-11 rounded-cta bg-white/15 text-white flex items-center justify-center">
+              {% include "components/icon.html" with name="search" size="22" %}
+            </a>
+            <div class="relative" x-data="{ profileOpen: false }">
+              <button type="button" @click="profileOpen = !profileOpen" aria-label="پروفایل" class="w-11 h-11 rounded-cta bg-white/15 text-white flex items-center justify-center">
+                {% include "components/icon.html" with name="user" size="22" %}
+              </button>
+              <div x-show="profileOpen" x-cloak @click.outside="profileOpen = false" class="absolute left-0 mt-2 w-52 bg-surface text-ink rounded-card shadow-xl border border-line p-2 z-40">
+                <div class="px-3 py-2 text-[12px] text-ink-muted border-b border-line mb-1 truncate">{{ request.user.get_full_name|default:request.user.username }}</div>
+                <a href="{% url 'core:business_select' %}" class="min-h-[44px] px-3 rounded-field flex items-center text-[13.5px] font-medium hover:bg-bg">تغییر کسب‌وکار</a>
+                <form method="post" action="{% url 'core:logout' %}">
+                  {% csrf_token %}
+                  <button type="submit" class="w-full min-h-[44px] px-3 rounded-field flex items-center text-[13.5px] font-bold text-[#B91C1C] hover:bg-[#FEF2F2]">خروج</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </header>
+        {% endblock %}
+
+        <header class="hidden lg:flex items-center gap-3 px-6 pt-5 pb-2">
+          <h1 class="text-[24px] font-extrabold text-ink flex-1 truncate">{% block desktop_page_title %}{% block page_title %}پیشخوان{% endblock %}{% endblock %}</h1>
+          <form method="get" action="{% url 'commerce:invoice_list' %}" class="flex items-center gap-2 bg-surface border border-line rounded-field px-3 h-11 w-80">
+            {% include "components/icon.html" with name="search" size="20" stroke="#64748B" %}
+            <input type="search" name="q" placeholder="جست‌وجوی شخص، کالا یا شمارهٔ فاکتور" aria-label="جست‌وجو" class="border-0 outline-none text-[14px] flex-1 min-w-0 bg-transparent text-ink">
+          </form>
+          {% if quick_sheet_actions %}
+            <button type="button" @click="openSheet('quick')" class="h-11 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold px-4 flex items-center gap-1.5 shrink-0">
+              {% include "components/icon.html" with name="plus" size="18" stroke_width="2.4" %}
+              <span>ثبت سند جدید</span>
+            </button>
           {% endif %}
-        </span>
-        <form method="post" action="{% url 'core:logout' %}" data-logout-url>
-          {% csrf_token %}
-          <button type="submit" class="rounded-lg border border-slate-200 px-2.5 py-1 text-slate-700 hover:bg-slate-100">
-            خروج
-          </button>
-        </form>
+          <div class="relative" x-data="{ profileOpen: false }">
+            <button type="button" @click="profileOpen = !profileOpen" aria-label="حساب کاربری" class="w-11 h-11 rounded-field bg-surface border border-line text-ink flex items-center justify-center">
+              {% include "components/icon.html" with name="user" size="20" %}
+            </button>
+            <div x-show="profileOpen" x-cloak @click.outside="profileOpen = false" class="absolute left-0 mt-2 w-56 bg-surface text-ink rounded-card shadow-xl border border-line p-2 z-40">
+              <div class="px-3 py-2 text-[12px] text-ink-muted border-b border-line mb-1 truncate">{{ request.user.get_full_name|default:request.user.username }}</div>
+              <a href="{% url 'core:business_select' %}" class="min-h-[44px] px-3 rounded-field flex items-center text-[13.5px] font-medium hover:bg-bg">تغییر کسب‌وکار</a>
+              <form method="post" action="{% url 'core:logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="w-full min-h-[44px] px-3 rounded-field flex items-center text-[13.5px] font-bold text-[#B91C1C] hover:bg-[#FEF2F2]">خروج</button>
+              </form>
+            </div>
+          </div>
+        </header>
+
+        <main class="flex-1 px-4 lg:px-6 pt-3 lg:pt-3 max-w-7xl w-full mx-auto">
+          {% if messages %}
+            <div class="space-y-2 mb-4">
+              {% for message in messages %}
+                <div class="rounded-card px-4 py-3 text-[13.5px] font-medium border {% if message.tags == 'error' %}bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]{% elif message.tags == 'warning' %}bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]{% else %}bg-[#DCFCE7] border-[#BBF7D0] text-[#166534]{% endif %}">
+                  {{ message }}
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+          {% block content %}{% endblock %}
+        </main>
       </div>
     </div>
 
-    <div x-show="menuOpen" x-transition class="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
-      <div class="flex flex-col gap-2 text-sm">
-        {% if active_business %}
-        <div class="rounded-lg bg-teal-50 px-3 py-2 text-xs font-medium text-teal-800">
-          کسب‌وکار فعال: {{ active_business.name }}
-        </div>
-        {% endif %}
-        <a href="{% url 'core:dashboard' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">داشبورد سریع</a>
-        <a href="{% url 'reporting:dashboard' %}" class="rounded-lg px-3 py-2 font-medium text-teal-800 hover:bg-teal-50">داشبورد شاخص‌ها (KPI)</a>
-        <a href="{% url 'reporting:hub' %}" class="rounded-lg px-3 py-2 font-medium text-teal-800 hover:bg-teal-50">مرکز گزارش‌ها و تطبیق</a>
-        {% if "add_account" in user_permissions %}
-        <a href="{% url 'reporting:imports' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">ورود امن داده‌ها (CSV/XLSX)</a>
-        {% endif %}
-        {% if "full_export" in user_permissions %}
-        <a href="{% url 'reporting:portable_export' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">خروجی قابل حمل کامل (ZIP)</a>
-        {% endif %}
-        <a href="{% url 'commerce:invoice_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">فاکتورهای خرید و فروش</a>
-        <a href="{% url 'commerce:party_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">طرف‌حساب‌ها</a>
-        <a href="{% url 'inventory:item_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">کالا و خدمات</a>
-        <a href="{% url 'inventory:stock_count_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">شمارش انبار</a>
-        <a href="{% url 'treasury:tx_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">دریافت، پرداخت و خزانه</a>
-        <a href="{% url 'treasury:cash_sale' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">فروش نقدی/کارتی (P-03)</a>
-        <a href="{% url 'treasury:account_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">صندوق و بانک</a>
-        <a href="{% url 'treasury:opening_balance' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">سند افتتاحیه (P-18)</a>
-        <a href="{% url 'ledger:coa_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">کدینگ حساب‌ها</a>
-        <a href="{% url 'ledger:fiscal_years' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">سال مالی و قفل</a>
-        <a href="{% url 'ledger:entry_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">اسناد حسابداری</a>
-        {% if "view_profit_cost" in user_permissions %}
-        <a href="{% url 'ledger:report_journal' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">دفتر روزنامه</a>
-        <a href="{% url 'ledger:report_turnover' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">گردش حساب</a>
-        <a href="{% url 'ledger:report_trial_balance' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">تراز آزمایشی</a>
-        {% endif %}
-        <a href="{% url 'core:business_select' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">کسب‌وکارها</a>
-        {% if "manage_settings" in user_permissions %}
-        <a href="{% url 'core:settings' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">تنظیمات کسب‌وکار</a>
-        {% endif %}
-        {% if "view_reports" in user_permissions %}
-        <a href="{% url 'core:audit_list' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">رویدادهای ممیزی</a>
-        {% endif %}
-        <a href="{% url 'core:session_security' %}" class="rounded-lg px-3 py-2 hover:bg-slate-100">امنیت نشست‌ها</a>
-      </div>
-    </div>
-  </header>
+    {% include "components/bottom_nav.html" %}
+    {% include "components/section_sheet.html" %}
+  {% else %}
+    <main class="min-h-screen flex items-center justify-center p-4">
+      {% block guest_content %}{% block unauthenticated_content %}{% endblock %}{% endblock %}
+    </main>
   {% endif %}
 
-  <main class="mx-auto max-w-6xl px-3 py-5 sm:px-6">
-    {% if messages %}
-    <div class="mb-4 space-y-2">
-      {% for message in messages %}
-      <div class="rounded-lg border px-4 py-3 text-sm {% if message.tags == 'error' %}border-rose-200 bg-rose-50 text-rose-800{% else %}border-teal-200 bg-teal-50 text-teal-800{% endif %}">
-        {{ message }}
-      </div>
-      {% endfor %}
-    </div>
-    {% endif %}
-
-    {% block content %}{% endblock %}
-  </main>
-  {% if request.user.is_authenticated %}
   <script>
-    document.querySelectorAll('form[data-logout-url]').forEach((form) => {
+    function hesabbShell() {
+      const iconPaths = {
+        receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6',
+        cart: 'M3 4h2l2.4 11h10.2L20 8H6.2M9 20h.01M17 20h.01',
+        swap: 'M7 7h12l-3-3M17 17H5l3 3',
+        bank: 'M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18',
+        box: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10',
+        users: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 15c2 .5 4 2 4 5',
+        chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+        book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4zM5 17a3 3 0 0 1 3-3h11',
+        gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
+        doc: 'M6 3h9l5 5v13H6zM14 3v6h6',
+        cash: 'M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+        ret: 'M9 14l-5-5 5-5M4 9h11a5 5 0 0 1 0 10h-3',
+        list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+        inArrow: 'M12 4v12M6 10l6 6 6-6M4 20h16',
+        outArrow: 'M12 16V4M6 10l6-6 6 6M4 20h16',
+        clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+        calc: 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01',
+        lock: 'M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4',
+        upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+        shield: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',
+        check: 'M4 12l5 5L20 6',
+        plus: 'M12 5v14M5 12h14'
+      };
+      const sectionsEl = document.getElementById('hesabb-nav-sections');
+      const quickEl = document.getElementById('hesabb-quick-sheet');
+      const sections = sectionsEl ? JSON.parse(sectionsEl.textContent) : [];
+      const quickItems = quickEl ? JSON.parse(quickEl.textContent) : [];
+      const quickSheet = {% if quick_sheet_actions %}{ id: 'quick', label: 'ثبت سند جدید', color: '#4F46E5', tint: '#E0E7FF', icon: 'plus', items: quickItems }{% else %}null{% endif %};
+
+      return {
+        sheetOpen: false,
+        currentSheet: null,
+        lastFocus: null,
+        iconPath(name) { return iconPaths[name] || iconPaths.doc; },
+        openSheet(id) {
+          this.lastFocus = document.activeElement;
+          if (id === 'quick') {
+            this.currentSheet = quickSheet;
+          } else {
+            this.currentSheet = sections.find(s => s.id === id) || null;
+          }
+          if (this.currentSheet) {
+            this.sheetOpen = true;
+            this.$nextTick(() => { this.$refs.sheetCloseBtn?.focus(); });
+          }
+        },
+        closeSheet() {
+          this.sheetOpen = false;
+          this.currentSheet = null;
+          if (this.lastFocus && typeof this.lastFocus.focus === 'function') {
+            this.lastFocus.focus();
+          }
+        },
+        trapSheetTab(e) {
+          const dlg = this.$refs.sheetDialog;
+          if (!dlg) return;
+          const focusables = dlg.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+          if (!focusables.length) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      };
+    }
+
+    document.querySelectorAll('form[action$="/logout/"]').forEach((form) => {
       form.addEventListener('submit', () => {
         try { localStorage.clear(); } catch (_) {}
         try { sessionStorage.clear(); } catch (_) {}
       });
     });
-  </script>
-  {% endif %}
-  <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('{% static "sw.js" %}').catch(() => {}));
     }

@@ -1,0 +1,7 @@
+<div class="rounded-card p-3.5 border {% if tone == 'danger' %}bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]{% else %}bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]{% endif %} flex items-start gap-2.5">
+  <div class="shrink-0 mt-0.5">{% include "components/icon.html" with name=icon|default:"bell" size="20" %}</div>
+  <div class="text-[13px] leading-relaxed flex-1">
+    {% if title %}<div class="font-bold">{{ title }}</div>{% endif %}
+    {% if message %}<div>{{ message }}</div>{% endif %}
+  </div>
+</div>

@@ -6,7 +6,7 @@
 ## Tech Stack
 - **Framework:** Django 5.x + Python 3.12
 - **Database:** PostgreSQL 16 (native on Ubuntu 24.04 VPS, 1 GB RAM / 20 GB disk, no Docker)
-- **Frontend:** Django templates + HTMX + Alpine.js + Tailwind CSS (standalone CLI, Persian RTL PWA)
+- **Frontend:** Django templates + HTMX (`2.0.4`, `static/vendor/htmx.min.js`) + Alpine.js (`3.14.8`, `static/vendor/alpine.min.js`) + Tailwind CSS Standalone CLI (`v4.3.5`) + Vazirmatn (`v33.003`, `static/fonts/vazirmatn/`) (Persian RTL PWA)
 - **Server:** Gunicorn + Nginx (localhost‑bound Gunicorn, reverse‑proxy with security headers)
 - **Background/Jobs:** None (sync‑commit pattern; concurrency tested via PostgreSQL triggers)
 - **Backup/Restore:** Encrypted `pg_dump` → AES‑256‑CBC → 7‑day prune; isolated restore drill with `btree_gist` pre‑creation.

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}اصلاح حساب اشخاص | {{ active_business.name }}{% endblock %}
+{% block page_title %}اصلاح حساب اشخاص{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  {% include "components/page_header.html" with title="اصلاح حساب اشخاص" subtitle="فهرست سندهای اصلاح حساب بدهکار/بستانکار اشخاص" back_url="/" %}
+  <div class="bg-surface rounded-card p-4 border border-line">
+    {% if adjustments %}
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-ink-muted border-b border-line text-right">
+              <th class="py-2 px-2">شماره</th>
+              <th class="py-2 px-2">شخص</th>
+              <th class="py-2 px-2">تاریخ</th>
+              <th class="py-2 px-2">مبلغ</th>
+              <th class="py-2 px-2">وضعیت</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for adj in adjustments %}
+              <tr class="border-t border-line">
+                <td class="py-2 px-2">{{ adj.number|default:"—"|fa_digits }}</td>
+                <td class="py-2 px-2">{{ adj.party.name }}</td>
+                <td class="py-2 px-2">{{ adj.effective_date|fa_jalali|fa_digits }}</td>
+                <td class="py-2 px-2 font-bold">{% include "components/money.html" with amount=adj.amount_rial %}</td>
+                <td class="py-2 px-2">{% include "components/badge_status.html" with status=adj.status label=adj.get_status_display %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      {% include "components/empty_state.html" with title="هنوز اصلاح حسابی ثبت نشده است" subtitle="ثبت و معکوس‌سازی کامل این بخش در گام بعدی اضافه می‌شود." %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

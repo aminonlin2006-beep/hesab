@@ -1,0 +1,15 @@
+{% if status == "posted" %}
+  <span class="inline-flex items-center rounded-pill px-2.5 py-0.5 text-[12px] font-bold bg-[#DCFCE7] text-[#166534]">{{ label|default:"قطعی" }}</span>
+{% elif status == "draft" %}
+  <span class="inline-flex items-center rounded-pill px-2.5 py-0.5 text-[12px] font-bold bg-[#FEF3C7] text-[#92400E]">{{ label|default:"پیش‌نویس" }}</span>
+{% elif status == "reversed" %}
+  <span class="inline-flex items-center rounded-pill px-2.5 py-0.5 text-[12px] font-bold bg-[#F1F5F9] text-[#475569]">{{ label|default:"معکوس‌شده" }}</span>
+{% elif status == "provisional" %}
+  <span class="inline-flex items-center rounded-pill px-2.5 py-0.5 text-[12px] font-bold bg-[#FFEDD5] text-[#9A3412]">{{ label|default:"بهای موقت" }}</span>
+{% elif status == "negative" %}
+  <span class="inline-flex items-center rounded-pill px-2.5 py-0.5 text-[12px] font-bold bg-[#FEE2E2] text-[#991B1B]">{{ label|default:"منفی" }}</span>
+{% elif status == "internal" %}
+  <span class="inline-flex items-center rounded-pill px-2.5 py-0.5 text-[12px] font-bold bg-[#E0E7FF] text-[#3730A3]">{{ label|default:"صورتحساب داخلی" }}</span>
+{% else %}
+  <span class="inline-flex items-center rounded-pill px-2.5 py-0.5 text-[12px] font-bold bg-[#F1F5F9] text-[#475569]">{{ label|default:status }}</span>
+{% endif %}

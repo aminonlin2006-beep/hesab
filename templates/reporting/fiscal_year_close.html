@@ -23,11 +23,11 @@
   <h2 class="mb-2 text-base font-bold text-slate-900">وضعیت سال مالی بسته</h2>
   <div class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
     <div class="rounded-lg bg-slate-50 p-3">
-      <div class="text-xs text-slate-500">سند بستن حساب‌ها (P-19)</div>
+      <div class="text-xs text-slate-500">سند بستن حساب‌ها</div>
       <div class="mt-1 font-bold">{% if fy.closing_entry %}سند شماره {{ fy.closing_entry.number|fa_digits }}{% else %}بدون گردش موقت{% endif %}</div>
     </div>
     <div class="rounded-lg bg-slate-50 p-3">
-      <div class="text-xs text-slate-500">سال مالی بعدی و افتتاحیه (P-20)</div>
+      <div class="text-xs text-slate-500">سال مالی بعدی و افتتاحیه</div>
       <div class="mt-1 font-bold">{% if next_fy %}{{ next_fy.name }} ({% if next_fy.opening_entry %}سند {{ next_fy.opening_entry.number|fa_digits }}{% else %}بدون مانده انتقالی{% endif %}){% else %}—{% endif %}</div>
     </div>
     <div class="rounded-lg bg-slate-50 p-3">
@@ -39,8 +39,8 @@
   <form method="post" class="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4">
     {% csrf_token %}
     <input type="hidden" name="action" value="reopen">
-    <h3 class="mb-2 text-sm font-bold text-rose-900">بازگشایی مجدد سال مالی (فقط مدیر — همراه با معکوس P-19 و P-20)</h3>
-    <p class="mb-3 text-xs text-rose-800">بازکردن سال مالی، اسناد بستن (P-19) و افتتاحیه سال بعد (P-20) را بدون حذف و با سند معکوس ابطال کرده و تاریخ قفل را به پایان سال قبل برمی‌گرداند.</p>
+    <h3 class="mb-2 text-sm font-bold text-rose-900">بازگشایی مجدد سال مالی (فقط مدیر — همراه با معکوس و</h3>
+    <p class="mb-3 text-xs text-rose-800">بازکردن سال مالی، اسناد بستن و افتتاحیه سال بعد را بدون حذف و با سند معکوس ابطال کرده و تاریخ قفل را به پایان سال قبل برمی‌گرداند.</p>
     <label class="mb-1 block text-xs font-semibold text-rose-900">دلیل بازگشایی (الزامی):</label>
     <textarea name="reason" rows="2" required placeholder="مثال: اصلاح فاکتور فراموش‌شده پایان سال" class="mb-3 w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm"></textarea>
     <button type="submit" class="rounded-lg bg-rose-700 px-4 py-2 text-sm font-bold text-white hover:bg-rose-800">بازگشایی سال مالی</button>
@@ -139,7 +139,7 @@
     {% csrf_token %}
     <input type="hidden" name="action" value="close">
     <div>
-      <label class="mb-1 block text-xs font-medium text-slate-600">سال مالی مقصد برای ثبت سند افتتاحیه (P-20):</label>
+      <label class="mb-1 block text-xs font-medium text-slate-600">سال مالی مقصد برای ثبت سند افتتاحیه:</label>
       <select name="next_fiscal_year_id" class="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-2 text-sm">
         {% for nfy in candidate_next_fys %}
         <option value="{{ nfy.id }}" {% if next_fy and nfy.id == next_fy.id %}selected{% endif %}>{{ nfy.name }} ({{ nfy.start_date|fa_jalali }} تا {{ nfy.end_date|fa_jalali }})</option>
@@ -153,7 +153,7 @@
     </label>
     {% endif %}
     <button type="submit" class="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800">
-      تأیید نهایی و بستن سال مالی (ثبت P-19 و P-20)
+      تأیید نهایی و بستن سال مالی (بستن و انتقال به سال جدید)
     </button>
   </form>
   {% else %}

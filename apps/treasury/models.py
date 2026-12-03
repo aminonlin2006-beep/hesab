@@ -26,8 +26,8 @@ class FinancialAccount(models.Model):
     NEG_BLOCK = "block"
     NEG_ALLOW_WITH_WARNING = "allow_with_warning"
     NEGATIVE_BALANCE_POLICY_CHOICES = [
-        (NEG_BLOCK, "مسدود (block)"),
-        (NEG_ALLOW_WITH_WARNING, "مجاز با هشدار (allow_with_warning)"),
+        (NEG_BLOCK, "اجازه نده"),
+        (NEG_ALLOW_WITH_WARNING, "اجازه بده با هشدار"),
     ]
 
     business = models.ForeignKey(
@@ -302,17 +302,17 @@ class CashTransaction(models.Model):
     TX_VENDOR_REFUND = "vendor_refund"
     TX_FREE_CASH_ENTRY = "free_cash_entry"
     TX_TYPE_CHOICES = [
-        (TX_RECEIPT, "دریافت از مشتری (P-08)"),
-        (TX_PAYMENT, "پرداخت به فروشنده (P-09)"),
-        (TX_EXPENSE_CASH, "هزینه نقدی/بانکی (P-10)"),
-        (TX_EXPENSE_ACCRUED, "هزینه پرداخت‌نشده (P-11)"),
-        (TX_TRANSFER, "انتقال وجه (P-12)"),
-        (TX_POS_SETTLEMENT, "واریز کارت‌خوان از وجوه در راه (P-13)"),
-        (TX_OWNER_DRAW, "برداشت مالک (P-14)"),
-        (TX_OWNER_CONTRIBUTION, "آورده مالک (P-14)"),
-        (TX_CUSTOMER_REFUND, "استرداد وجه به مشتری (P-22)"),
-        (TX_VENDOR_REFUND, "دریافت استرداد از فروشنده (P-23)"),
-        (TX_FREE_CASH_ENTRY, "سند وجه با حساب مقابل آزاد (P-24)"),
+        (TX_RECEIPT, "دریافت از مشتری"),
+        (TX_PAYMENT, "پرداخت به تأمین‌کننده"),
+        (TX_EXPENSE_CASH, "هزینه نقدی/بانکی"),
+        (TX_EXPENSE_ACCRUED, "هزینه پرداخت‌نشده"),
+        (TX_TRANSFER, "انتقال وجه"),
+        (TX_POS_SETTLEMENT, "واریز کارت‌خوان از وجوه در راه"),
+        (TX_OWNER_DRAW, "برداشت مالک"),
+        (TX_OWNER_CONTRIBUTION, "آورده مالک"),
+        (TX_CUSTOMER_REFUND, "استرداد وجه به مشتری"),
+        (TX_VENDOR_REFUND, "دریافت استرداد از تأمین‌کننده"),
+        (TX_FREE_CASH_ENTRY, "سند وجه با حساب مقابل آزاد"),
     ]
 
     STATUS_DRAFT = "draft"
@@ -475,8 +475,8 @@ class Allocation(models.Model):
     SOURCE_TYPE_CHOICES = [
         (SOURCE_CASH_TX, "دریافت / پرداخت"),
         (SOURCE_RETURN_CREDIT, "اعتبار برگشت"),
-        (SOURCE_OPENING_BALANCE_CREDIT, "مانده افتتاحیه بستانکار/بدهکار"),
-        (SOURCE_PARTY_ADJUSTMENT, "سند تعدیل طرف‌حساب (P-25)"),
+        (SOURCE_OPENING_BALANCE_CREDIT, "مانده اول دوره بستانکار/بدهکار"),
+        (SOURCE_PARTY_ADJUSTMENT, "اصلاح حساب اشخاص"),
     ]
 
     TARGET_INVOICE = "invoice"
@@ -486,10 +486,10 @@ class Allocation(models.Model):
     TARGET_PARTY_ADJUSTMENT = "party_adjustment"
     TARGET_TYPE_CHOICES = [
         (TARGET_INVOICE, "فاکتور"),
-        (TARGET_OPENING_BALANCE, "مانده افتتاحیه طرف‌حساب"),
-        (TARGET_REFUND, "استرداد وجه (P-22/P-23)"),
-        (TARGET_ACCRUED_EXPENSE, "هزینه معوق (P-11)"),
-        (TARGET_PARTY_ADJUSTMENT, "سند تعدیل طرف‌حساب (P-25)"),
+        (TARGET_OPENING_BALANCE, "مانده اول دوره شخص"),
+        (TARGET_REFUND, "استرداد وجه"),
+        (TARGET_ACCRUED_EXPENSE, "هزینه پرداخت‌نشده"),
+        (TARGET_PARTY_ADJUSTMENT, "اصلاح حساب اشخاص"),
     ]
 
     STATUS_ACTIVE = "active"

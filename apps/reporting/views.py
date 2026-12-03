@@ -100,28 +100,7 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_REPORTS, resource_type="Dashboard", ip_address=ip_addr
     )
-    can_view_profit = has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST)
-    can_full_export = has_business_permission(request.user, business, PERM_FULL_EXPORT)
-
-    fiscal_years = list(FiscalYear.objects.filter(business=business).order_by("-start_date"))
-    fy = next((f for f in fiscal_years if f.status == FiscalYear.STATUS_OPEN), None) or (
-        fiscal_years[0] if fiscal_years else None
-    )
-    kpis = None
-    if fy is not None:
-        kpis = dashboard_kpis(fiscal_year=fy, include_profit=can_view_profit)
-
-    return render(
-        request,
-        "reporting/dashboard.html",
-        {
-            "business": business,
-            "fy": fy,
-            "kpis": kpis,
-            "can_view_profit": can_view_profit,
-            "can_full_export": can_full_export,
-        },
-    )
+    return redirect("core:dashboard")
 
 
 @login_required
@@ -138,16 +117,9 @@ def report_hub_view(request: HttpRequest) -> HttpResponse:
         resource_type="ReportHub",
         ip_address=extract_client_ip(request),
     )
-    return render(
-        request,
-        "reporting/hub.html",
-        {
-            "business": business,
-            "can_view_profit": has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST),
-            "can_full_export": has_business_permission(request.user, business, PERM_FULL_EXPORT),
-            "can_import": has_business_permission(request.user, business, PERM_ADD_ACCOUNT),
-        },
-    )
+    from django.urls import reverse
+
+    return redirect(f"{reverse('core:dashboard')}#section-reports")
 
 
 @login_required

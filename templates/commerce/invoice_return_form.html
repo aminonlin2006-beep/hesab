@@ -5,7 +5,7 @@
 {% block content %}
 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
   <h1 class="mb-1 text-lg font-bold text-slate-900">
-    {% if return_type == 'sales_return' %}برگشت از فروش (P-04){% else %}برگشت از خرید (P-07){% endif %}
+    {% if return_type == 'sales_return' %}برگشت از فروش{% else %}برگشت از خرید{% endif %}
     — مرجع: فاکتور {{ ref_invoice.number|fa_digits }} ({{ ref_invoice.party.name }})
   </h1>
   <p class="mb-4 text-xs text-slate-500">مبلغ و بها به‌صورت تجمعی محاسبه می‌شوند تا خطای ۱ ریالی رخ ندهد.</p>
@@ -56,7 +56,7 @@
       </table>
     </div>
     {% if ref_lines %}
-    <button type="submit" class="rounded-lg bg-amber-600 px-5 py-2 text-sm font-semibold text-white hover:bg-amber-700">قطعی‌سازی برگشت</button>
+    <button type="submit" class="rounded-lg bg-amber-600 px-5 py-2 text-sm font-semibold text-white hover:bg-amber-700">ثبت قطعی برگشت</button>
     {% endif %}
   </form>
 </div>

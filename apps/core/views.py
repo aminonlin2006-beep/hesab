@@ -26,6 +26,7 @@ from apps.core.models import AuditEvent, Business, BusinessMembership, SettingCh
 from apps.core.permissions import PERM_MANAGE_SETTINGS, PERM_VIEW_REPORTS
 from apps.core.services import (
     extract_client_ip,
+    get_dashboard_data,
     record_audit_event,
     require_business_permission,
     update_business_settings,
@@ -128,19 +129,19 @@ def revoke_sessions_view(request: HttpRequest) -> HttpResponse:
 @require_GET
 def dashboard_view(request: HttpRequest) -> HttpResponse:
     business, membership = get_request_business(request)
-    recent_audits = []
-    if business is not None:
-        recent_audits = list(
-            AuditEvent.objects.filter(business=business)
-            .select_related("actor")[:10]
-        )
+    perms = membership.effective_permissions() if membership else set()
+    if request.user.is_superuser and membership is None:
+        from apps.core.permissions import ALL_PERMISSIONS
+
+        perms = set(ALL_PERMISSIONS)
+    dash_data = get_dashboard_data(business, request.user, perms) if business is not None else {}
     return render(
         request,
         "core/dashboard.html",
         {
             "business": business,
             "membership": membership,
-            "recent_audits": recent_audits,
+            **dash_data,
         },
     )
 

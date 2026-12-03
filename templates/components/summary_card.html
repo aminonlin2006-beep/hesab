@@ -1,0 +1,8 @@
+{% load hesabb_tags %}
+<div class="bg-surface rounded-card p-3.5 lg:p-4 shadow-[0_4px_14px_rgba(30,27,75,0.06)] border-t-4" style="border-top-color: {{ accent|default:'#4F46E5' }}">
+  <div class="text-[12px] lg:text-[13px] text-ink-soft">{{ label }}</div>
+  <div class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{{ amount|default:0|fa_money:unit }}</div>
+  <div class="text-[11px] lg:text-[12px] font-medium mt-0.5" style="color: {{ unit_color|default:'#475569' }}">
+    {% if unit == "rial" %}ریال{% else %}تومان{% endif %}{% if note %} · {{ note }}{% endif %}
+  </div>
+</div>

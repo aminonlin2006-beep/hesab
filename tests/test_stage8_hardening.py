@@ -199,7 +199,7 @@ def test_pwa_rtl_viewport_and_static_only_worker():
     assert "request.method !== 'GET'" in worker
     assert "url.pathname.startsWith(STATIC_PREFIX)" in worker
     assert "localStorage.clear()" in template and "sessionStorage.clear()" in template
-    assert "md:" in template
+    assert "lg:" in template or "md:" in template
 
 
 @pytest.mark.django_db(transaction=True)

@@ -1,0 +1,27 @@
+<div x-show="sheetOpen" x-cloak @keydown.escape.window="closeSheet()" class="fixed inset-0 z-50 flex items-end lg:items-center lg:justify-center" style="display: none;">
+  <button type="button" @click="closeSheet()" aria-label="بستن" class="fixed inset-0 bg-[#0F172A]/50 border-0"></button>
+  <div x-ref="sheetDialog" role="dialog" aria-modal="true" :aria-label="currentSheet ? currentSheet.label : ''" @keydown.tab="trapSheetTab($event)" class="relative w-full lg:max-w-lg bg-surface rounded-t-[26px] lg:rounded-card px-4 pt-2.5 pb-6 shadow-xl z-10 max-h-[85vh] overflow-y-auto">
+    <div class="w-11 h-1.5 rounded bg-[#CBD5E1] mx-auto mb-3.5 lg:hidden"></div>
+    <div class="flex items-center gap-3 mb-4">
+      <span class="w-11 h-11 rounded-cta text-white flex items-center justify-center shrink-0" :style="currentSheet ? 'background-color:' + currentSheet.color : 'background-color:#4F46E5'">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path :d="currentSheet ? iconPath(currentSheet.icon) : ''"></path>
+        </svg>
+      </span>
+      <span class="text-[18px] font-extrabold text-ink flex-1" x-text="currentSheet ? currentSheet.label : ''"></span>
+      <button type="button" x-ref="sheetCloseBtn" @click="closeSheet()" aria-label="بستن" class="w-11 h-11 rounded-field bg-[#F1F5F9] text-[#334155] flex items-center justify-center">
+        {% include "components/icon.html" with name="close" size="20" stroke_width="2.2" %}
+      </button>
+    </div>
+    <div class="grid grid-cols-3 gap-2.5">
+      <template x-for="item in (currentSheet ? currentSheet.items : [])" :key="item.label">
+        <a :href="item.url" class="rounded-[16px] px-1.5 py-3.5 flex flex-col items-center justify-center gap-2 min-h-[96px] text-center hover:opacity-90 transition-opacity" :style="'background-color:' + (item.tint || (currentSheet ? currentSheet.tint : '#E0E7FF'))">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" :stroke="item.color || (currentSheet ? currentSheet.color : '#4F46E5')" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path :d="iconPath(item.icon)"></path>
+          </svg>
+          <span class="text-[12.5px] font-bold text-ink leading-[1.45]" x-text="item.label"></span>
+        </a>
+      </template>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,7 @@
+{% load hesabb_tags %}
+<span class="inline-flex items-baseline gap-1 {% if status == 'reversed' %}line-through text-ink-muted{% endif %} {{ class|default:'' }}">
+  <span>{{ amount|default:0|fa_money:unit|default_if_none:"۰" }}</span>
+  {% if show_unit != False %}
+    <span class="text-[11px] font-medium text-ink-muted">{% if unit == "rial" %}ریال{% else %}تومان{% endif %}</span>
+  {% endif %}
+</span>

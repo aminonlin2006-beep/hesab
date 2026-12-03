@@ -16,4 +16,5 @@ urlpatterns = [
     path("allocations/<int:alloc_id>/release/", views.allocation_release_view, name="allocation_release"),
     path("return-credit/<int:invoice_id>/allocate/", views.return_allocate_view, name="return_allocate"),
     path("cash-sale/", views.cash_sale_create_view, name="cash_sale"),
+    path("party-adjustments/", views.party_adjustment_list_view, name="party_adjustment_list"),
 ]

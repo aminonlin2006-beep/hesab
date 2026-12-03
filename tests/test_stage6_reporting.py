@@ -548,8 +548,8 @@ def test_operator_blocked_403_from_profit_cost_and_portable_export(client, s6_en
     session.save()
 
     # Allowed read-only views
-    assert client.get(reverse("reporting:hub")).status_code == 200
-    dash_resp = client.get(reverse("reporting:dashboard"))
+    assert client.get(reverse("reporting:hub"), follow=True).status_code == 200
+    dash_resp = client.get(reverse("reporting:dashboard"), follow=True)
     assert dash_resp.status_code == 200
     assert "سود ناخالص:" not in dash_resp.content.decode("utf-8")
 
@@ -655,7 +655,7 @@ def test_portable_export_zip_contents_and_ui_smoke(client, s6_env):
         "reporting:imports",
         "reporting:portable_export",
     ):
-        r = client.get(reverse(url_name))
+        r = client.get(reverse(url_name), follow=True)
         assert r.status_code == 200, f"{url_name} returned {r.status_code}"
         assert 'dir="rtl"' in r.content.decode("utf-8")
 

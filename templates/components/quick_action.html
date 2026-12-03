@@ -1,0 +1,6 @@
+<a href="{{ item.url }}" class="flex flex-col items-center gap-1.5 min-h-[44px] group">
+  <span class="w-[52px] h-[52px] rounded-[16px] text-white flex items-center justify-center shadow-sm transition-transform group-active:scale-95" style="background-color: {{ item.color }}">
+    {% include "components/icon.html" with name=item.icon size="24" %}
+  </span>
+  <span class="text-[12px] font-medium text-ink text-center leading-tight">{{ item.label }}</span>
+</a>

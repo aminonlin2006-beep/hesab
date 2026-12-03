@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}سند افتتاحیه شروع کار (P-18) — حساب{% endblock %}
+{% block title %}سند افتتاحیه شروع کار — حساب{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
@@ -8,7 +8,7 @@
   <section class="rounded-2xl border border-teal-200 bg-white p-5 shadow-sm">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-lg font-bold text-slate-900">سند افتتاحیه قطعی‌شده (P-18)</h1>
+        <h1 class="text-lg font-bold text-slate-900">سند افتتاحیه قطعی‌شده</h1>
         <p class="text-xs text-slate-600">
           تاریخ: {{ posted_batch.effective_date|fa_jalali }} | شماره سند: {{ posted_batch.journal_entry.number|fa_digits }} | حساب مقابل: {{ posted_batch.equity_account_code|fa_digits }}
         </p>
@@ -52,7 +52,7 @@
              },
              removeRow(i) { if (this.rows.length > 1) this.rows.splice(i, 1); }
            }">
-    <h1 class="mb-1 text-lg font-bold text-slate-900">ویزارد سند افتتاحیه شروع کار (P-18)</h1>
+    <h1 class="mb-1 text-lg font-bold text-slate-900">ویزارد سند افتتاحیه شروع کار</h1>
     <p class="mb-4 text-xs text-slate-500">اختلاف تراز به‌طور خودکار در حساب {{ business.default_opening_account_code|fa_digits }} ثبت می‌شود.</p>
 
     {% if error_message %}
@@ -180,7 +180,7 @@
         <button type="button" @click="addRow()" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">+ افزودن ردیف</button>
         <div class="flex gap-2">
           <button type="submit" name="action" value="preview" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700">پیش‌نمایش تراز</button>
-          <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">قطعی‌سازی افتتاحیه</button>
+          <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">ثبت قطعی افتتاحیه</button>
         </div>
       </div>
     </form>

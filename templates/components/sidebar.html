@@ -1,0 +1,34 @@
+{% load hesabb_tags %}
+<aside class="hidden lg:flex lg:flex-col w-[260px] shrink-0 bg-brand-900 text-[#E0E7FF] px-3.5 py-5 gap-1.5 min-h-screen" x-data="{ openSec: '{{ active_nav_section_id|default:'' }}' }">
+  <a href="{% url 'core:dashboard' %}" class="flex items-center gap-2.5 px-1.5 pb-3.5">
+    <span class="w-10 h-10 rounded-field bg-accent-500 text-brand-900 font-extrabold text-[20px] flex items-center justify-center shrink-0">ح</span>
+    <div class="flex flex-col min-w-0">
+      <span class="text-[17px] font-extrabold text-white">حساب</span>
+      {% if active_business %}
+        <span class="text-[12px] text-[#A5B4FC] truncate">{{ active_business.name }}</span>
+      {% endif %}
+    </div>
+  </a>
+  <a href="{% url 'core:dashboard' %}" class="flex items-center gap-2.5 px-3 py-2.5 min-h-[44px] rounded-field text-[14px] {% if request.resolver_match.view_name == 'core:dashboard' %}bg-brand-600 text-white font-bold{% else %}text-[#E0E7FF] hover:bg-white/10 font-medium{% endif %}">
+    {% include "components/icon.html" with name="home" size="20" %}
+    <span>پیشخوان</span>
+  </a>
+  {% for sec in nav_sections %}
+    <div class="flex flex-col">
+      <button type="button" @click="openSec = (openSec === '{{ sec.id }}' ? '' : '{{ sec.id }}')" :aria-expanded="openSec === '{{ sec.id }}'" class="w-full flex items-center gap-2.5 px-3 py-2 min-h-[44px] rounded-field text-[14px] text-[#E0E7FF] hover:bg-white/10 font-medium text-right">
+        <span class="w-7 h-7 rounded-[8px] text-white flex items-center justify-center shrink-0" style="background-color: {{ sec.color }}">
+          {% include "components/icon.html" with name=sec.icon size="16" stroke_width="2.2" %}
+        </span>
+        <span class="flex-1 truncate">{{ sec.label }}</span>
+        <span class="transition-transform duration-150" :class="openSec === '{{ sec.id }}' ? 'rotate-180' : ''">
+          {% include "components/icon.html" with name="chevronDown" size="16" %}
+        </span>
+      </button>
+      <div x-show="openSec === '{{ sec.id }}'" x-cloak class="pr-9 pl-2 py-1 flex flex-col gap-0.5">
+        {% for item in sec.items %}
+          <a href="{{ item.url }}" class="px-2.5 py-2 min-h-[44px] flex items-center rounded-[10px] text-[13px] text-[#C7D2FE] hover:text-white hover:bg-white/10 {% if request.get_full_path == item.url %}bg-white/15 text-white font-bold{% endif %}">{{ item.label }}</a>
+        {% endfor %}
+      </div>
+    </div>
+  {% endfor %}
+</aside>

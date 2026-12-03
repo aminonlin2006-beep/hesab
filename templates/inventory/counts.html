@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}شمارش و تعدیل انبار (P-15 / P-16) — حساب{% endblock %}
+{% block title %}شمارش و تعدیل انبار — حساب{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
   <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت شمارش و تعدیل انبار (P-15 / P-16)</h1>
+    <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت شمارش و تعدیل انبار</h1>
     <p class="mb-4 text-xs text-slate-500">کسری و اضافی شمارش به حساب ۵۱۰۲ ثبت می‌شود. شمارش کالاهای با موجودی منفی مجاز نیست (ابتدا فاکتور خرید یا اول‌دوره را ثبت کنید).</p>
 
     {% if "post_document" in user_permissions and item_rows %}
@@ -59,7 +59,7 @@
         </table>
       </div>
       <button type="submit" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">
-        ثبت و قطعی‌سازی شمارش
+        ثبت و ثبت قطعی شمارش
       </button>
     </form>
     {% endif %}

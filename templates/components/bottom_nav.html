@@ -1,0 +1,27 @@
+<nav aria-label="منوی اصلی" class="lg:hidden fixed bottom-0 right-0 left-0 z-30 h-[76px] bg-surface border-t border-line grid grid-cols-5 items-center px-1">
+  <a href="{% url 'core:dashboard' %}" class="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11.5px] {% if request.resolver_match.view_name == 'core:dashboard' %}text-brand-600 font-bold{% else %}text-ink-soft font-medium{% endif %}">
+    {% include "components/icon.html" with name="home" size="24" %}
+    <span>خانه</span>
+  </a>
+  <button type="button" @click="openSheet('sales')" class="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11.5px] text-ink-soft font-medium">
+    {% include "components/icon.html" with name="receipt" size="24" %}
+    <span>فروش</span>
+  </button>
+  <div class="flex justify-center">
+    {% if quick_sheet_actions %}
+      <button type="button" @click="openSheet('quick')" aria-label="ثبت سند جدید" class="w-[58px] h-[58px] -mt-6 rounded-[20px] border-4 border-bg bg-brand-600 hover:bg-brand-700 text-white flex items-center justify-center shadow-[0_6px_16px_rgba(79,70,229,0.4)]">
+        {% include "components/icon.html" with name="plus" size="28" stroke_width="2.4" %}
+      </button>
+    {% else %}
+      <span class="w-[58px] h-[58px]"></span>
+    {% endif %}
+  </div>
+  <button type="button" @click="openSheet('reports')" class="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11.5px] text-ink-soft font-medium">
+    {% include "components/icon.html" with name="chart" size="24" %}
+    <span>گزارش‌ها</span>
+  </button>
+  <a href="{% url 'core:dashboard' %}#all-sections" @click="if (window.location.pathname === '{% url 'core:dashboard' %}') { $event.preventDefault(); document.getElementById('all-sections')?.scrollIntoView({behavior:'smooth'}); }" class="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11.5px] text-ink-soft font-medium">
+    {% include "components/icon.html" with name="grid" size="24" %}
+    <span>همه بخش‌ها</span>
+  </a>
+</nav>

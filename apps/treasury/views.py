@@ -800,3 +800,31 @@ def cash_sale_create_view(request: HttpRequest) -> HttpResponse:
             "financial_accounts": FinancialAccount.objects.filter(business=business, is_active=True),
         },
     )
+
+
+@login_required
+@require_GET
+def party_adjustment_list_view(request: HttpRequest) -> HttpResponse:
+    from apps.treasury.models import PartyAdjustment
+
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_MANUAL_JOURNAL,
+        resource_type="PartyAdjustment",
+        ip_address=extract_client_ip(request),
+    )
+    adjustments = (
+        PartyAdjustment.objects.filter(business=business)
+        .select_related("party", "contra_account")
+        .order_by("-effective_date", "-id")
+    )
+    return render(
+        request,
+        "treasury/party_adjustments.html",
+        {"business": business, "adjustments": adjustments},
+    )

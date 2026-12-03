@@ -609,7 +609,7 @@ def test_next_fiscal_year_before_prior_year_closes_continuity(client, s7_env):
     session["active_business_id"] = biz.id
     session.save()
     html = client.get(f"{reverse('reporting:reconciliation')}?fiscal_year={fy2.id}").content.decode("utf-8")
-    assert "P-20" in html
+    assert "سند افتتاحیه سال مالی گذشته" in html
 
     # Now close Year 1 -> P-20 posted into fy2 -> opening_not_posted flips False with ZERO double-counting!
     close_fiscal_year(business=biz, fiscal_year=fy1, actor=mgr)

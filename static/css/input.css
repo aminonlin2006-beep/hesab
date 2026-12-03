@@ -1,13 +1,50 @@
 @import "tailwindcss";
+@config "../../tailwind.config.js";
 @source "../../templates/**/*.html";
 @source "../../apps/**/*.py";
 
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/static/fonts/vazirmatn/Vazirmatn-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/static/fonts/vazirmatn/Vazirmatn-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/static/fonts/vazirmatn/Vazirmatn-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/static/fonts/vazirmatn/Vazirmatn-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   html {
-    font-family: Vazirmatn, "IRANSans", "Segoe UI", Tahoma, Arial, sans-serif;
+    font-family: Vazirmatn, Tahoma, sans-serif;
   }
   body {
-    background-color: #f8fafc;
-    color: #0f172a;
+    font-family: Vazirmatn, Tahoma, sans-serif;
+    background-color: #F3F4FA;
+    color: #0F172A;
+  }
+  button, input, select, textarea {
+    font-family: inherit;
   }
 }

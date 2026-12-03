@@ -60,7 +60,7 @@
       </div>
 
       <div x-show="txType === 'transfer'">
-        <label class="mb-1 block text-xs font-medium">حساب مقصد انتقال (P-12)</label>
+        <label class="mb-1 block text-xs font-medium">حساب مقصد انتقال</label>
         <select name="destination_financial_account_id" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
           <option value="">انتخاب...</option>
           {% for fa in financial_accounts %}
@@ -96,7 +96,7 @@
       </div>
 
       <div x-show="txType === 'free_cash_entry'">
-        <label class="mb-1 block text-xs font-medium">جهت سند وجه آزاد (P-24)</label>
+        <label class="mb-1 block text-xs font-medium">جهت سند وجه آزاد</label>
         <select name="free_direction" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
           <option value="out">خروج وجه (پرداخت)</option>
           <option value="in">ورود وجه (دریافت)</option>
@@ -111,11 +111,11 @@
       <div class="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-2">
         <label class="flex items-center gap-2 text-xs text-amber-800">
           <input type="checkbox" name="confirm_warnings" value="true">
-          تأیید هشدار مانده منفی (در صورت فعال‌بودن allow_with_warning)
+          تأیید هشدار مانده منفی (در صورت فعال‌بودن اجازه با هشدار)
         </label>
         <div class="flex gap-2">
-          <button type="submit" name="action" value="preflight" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700">پیش‌بررسی (Preflight)</button>
-          <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">ثبت و قطعی‌سازی</button>
+          <button type="submit" name="action" value="preflight" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700">پیش‌بررسی </button>
+          <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">ثبت و ثبت قطعی</button>
         </div>
       </div>
     </form>

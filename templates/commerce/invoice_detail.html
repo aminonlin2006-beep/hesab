@@ -67,7 +67,7 @@
   {% if invoice.status == 'draft' and "post_document" in user_permissions %}
   <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <div class="mb-3 flex items-center justify-between">
-      <h2 class="text-base font-bold text-slate-900">پیش‌بررسی و قطعی‌سازی (Preflight)</h2>
+      <h2 class="text-base font-bold text-slate-900">بازبینی پیش از ثبت</h2>
       <button type="button"
               hx-get="{% url 'commerce:invoice_preflight' invoice.id %}"
               hx-target="#preflight-box"
@@ -88,7 +88,7 @@
       </label>
       {% endif %}
       <button type="submit" {% if not preflight.can_post %}disabled class="rounded-lg bg-slate-300 px-5 py-2 text-sm text-slate-600"{% else %}class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800"{% endif %}>
-        قطعی‌سازی فاکتور
+        ثبت قطعی فاکتور
       </button>
     </form>
   </section>

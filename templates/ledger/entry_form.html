@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}ثبت سند دستی (P-21) — حساب{% endblock %}
+{% block title %}ثبت سند دستی — حساب{% endblock %}
 
 {% block content %}
 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
@@ -11,7 +11,7 @@
        addRow() { this.rows.push({ account: '', debit: '', credit: '', description: '' }); },
        removeRow(i) { if (this.rows.length > 2) this.rows.splice(i, 1); }
      }">
-  <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت سند دستی (P-21)</h1>
+  <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت سند دستی</h1>
   <p class="mb-4 text-xs text-slate-500">فقط حساب‌های معین غیرکنترلی مجاز هستند و مبالغ بر حسب ریال صحیح وارد می‌شوند.</p>
 
   {% if error_message %}
@@ -88,7 +88,7 @@
           ذخیره پیش‌نویس
         </button>
         <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">
-          قطعی‌سازی سند
+          ثبت قطعی سند
         </button>
       </div>
     </div>

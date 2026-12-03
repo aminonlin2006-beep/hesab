@@ -1,0 +1,208 @@
+"""Single source of truth for Hesabb navigation sections and quick actions (Phase 5)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.urls import reverse
+
+NAV_SECTIONS: list[dict[str, Any]] = [
+    {
+        "id": "sales",
+        "label": "فروش",
+        "color": "#16A34A",
+        "tint": "#DCFCE7",
+        "dark": "#15803D",
+        "icon": "receipt",
+        "items": [
+            {"label": "فاکتور فروش", "url_name": "commerce:invoice_create", "query": "type=sales", "perm": "post_document", "icon": "doc"},
+            {"label": "فروش نقدی", "url_name": "treasury:cash_sale", "query": "", "perm": "post_document", "icon": "cash"},
+            {"label": "برگشت از فروش", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret"},
+            {"label": "فهرست فاکتورهای فروش", "url_name": "commerce:invoice_list", "query": "type=sales", "perm": "view_reports", "icon": "list"},
+            {"label": "مشتریان", "url_name": "commerce:party_list", "query": "role=customer", "perm": "view_reports", "icon": "users"},
+            {"label": "گزارش فروش", "url_name": "reporting:sales_purchase", "query": "kind=sales", "perm": "view_reports", "icon": "chart"},
+        ],
+    },
+    {
+        "id": "purchase",
+        "label": "خرید",
+        "color": "#EA580C",
+        "tint": "#FFEDD5",
+        "dark": "#C2410C",
+        "icon": "cart",
+        "items": [
+            {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "doc"},
+            {"label": "برگشت از خرید", "url_name": "commerce:invoice_list", "query": "type=purchase&pick=return", "perm": "post_document", "icon": "ret"},
+            {"label": "فهرست فاکتورهای خرید", "url_name": "commerce:invoice_list", "query": "type=purchase", "perm": "view_reports", "icon": "list"},
+            {"label": "تأمین‌کنندگان", "url_name": "commerce:party_list", "query": "role=vendor", "perm": "view_reports", "icon": "users"},
+            {"label": "گزارش خرید", "url_name": "reporting:sales_purchase", "query": "kind=purchase", "perm": "view_reports", "icon": "chart"},
+        ],
+    },
+    {
+        "id": "treasury",
+        "label": "دریافت و پرداخت",
+        "color": "#2563EB",
+        "tint": "#DBEAFE",
+        "dark": "#1D4ED8",
+        "icon": "swap",
+        "items": [
+            {"label": "دریافت", "url_name": "treasury:tx_list", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow"},
+            {"label": "پرداخت", "url_name": "treasury:tx_list", "query": "tx_type=payment", "perm": "post_document", "icon": "outArrow"},
+            {"label": "ثبت هزینه", "url_name": "treasury:tx_list", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc"},
+            {"label": "انتقال وجه", "url_name": "treasury:tx_list", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap"},
+            {"label": "برداشت و آوردهٔ مالک", "url_name": "treasury:tx_list", "query": "tx_type=owner_draw", "perm": "owner_equity", "icon": "users"},
+            {"label": "استرداد وجه", "url_name": "treasury:tx_list", "query": "tx_type=customer_refund", "perm": "post_document", "icon": "ret"},
+            {"label": "سایر دریافت و پرداخت", "url_name": "treasury:tx_list", "query": "tx_type=free_cash_entry", "perm": "manual_journal", "icon": "doc"},
+            {"label": "فهرست دریافت و پرداخت", "url_name": "treasury:tx_list", "query": "", "perm": "view_reports", "icon": "list"},
+        ],
+    },
+    {
+        "id": "bank",
+        "label": "بانک و صندوق",
+        "color": "#0891B2",
+        "tint": "#CFFAFE",
+        "dark": "#0E7490",
+        "icon": "bank",
+        "items": [
+            {"label": "حساب‌های بانکی", "url_name": "treasury:account_list", "query": "type=bank", "perm": "view_reports", "icon": "bank"},
+            {"label": "صندوق‌ها", "url_name": "treasury:account_list", "query": "type=cash", "perm": "view_reports", "icon": "cash"},
+            {"label": "گردش حساب", "url_name": "treasury:account_list", "query": "pick=turnover", "perm": "view_reports", "icon": "list"},
+            {"label": "واریز کارت‌خوان", "url_name": "treasury:tx_list", "query": "tx_type=pos_settlement", "perm": "post_document", "icon": "clock"},
+        ],
+    },
+    {
+        "id": "stock",
+        "label": "کالا و انبار",
+        "color": "#7C3AED",
+        "tint": "#EDE9FE",
+        "dark": "#6D28D9",
+        "icon": "box",
+        "items": [
+            {"label": "کالاها و خدمات", "url_name": "inventory:item_list", "query": "", "perm": "view_reports", "icon": "box"},
+            {"label": "موجودی کالا", "url_name": "reporting:inventory", "query": "", "perm": "view_reports", "icon": "list"},
+            {"label": "کاردکس کالا", "url_name": "inventory:item_list", "query": "pick=kardex", "perm": "view_profit_cost", "icon": "doc"},
+            {"label": "انبارگردانی", "url_name": "inventory:stock_count_list", "query": "", "perm": "post_stock_count", "icon": "check"},
+        ],
+    },
+    {
+        "id": "people",
+        "label": "اشخاص",
+        "color": "#DB2777",
+        "tint": "#FCE7F3",
+        "dark": "#BE185D",
+        "icon": "users",
+        "items": [
+            {"label": "فهرست اشخاص", "url_name": "commerce:party_list", "query": "", "perm": "view_reports", "icon": "users"},
+            {"label": "صورت‌حساب اشخاص", "url_name": "reporting:parties", "query": "section=statement", "perm": "view_reports", "icon": "doc"},
+            {"label": "مانده و سررسید", "url_name": "reporting:parties", "query": "section=aging", "perm": "view_reports", "icon": "clock"},
+            {"label": "اصلاح حساب اشخاص", "url_name": "treasury:party_adjustment_list", "query": "", "perm": "manual_journal", "icon": "calc"},
+        ],
+    },
+    {
+        "id": "reports",
+        "label": "گزارش‌ها",
+        "color": "#D97706",
+        "tint": "#FEF3C7",
+        "dark": "#B45309",
+        "icon": "chart",
+        "items": [
+            {"label": "سود و زیان", "url_name": "reporting:management", "query": "section=income", "perm": "view_profit_cost", "icon": "chart"},
+            {"label": "ترازنامه", "url_name": "reporting:management", "query": "section=balance", "perm": "view_profit_cost", "icon": "calc"},
+            {"label": "فروش و خرید", "url_name": "reporting:sales_purchase", "query": "", "perm": "view_reports", "icon": "receipt"},
+            {"label": "کالا و انبار", "url_name": "reporting:inventory", "query": "", "perm": "view_reports", "icon": "box"},
+            {"label": "بانک و صندوق", "url_name": "reporting:cash_bank", "query": "", "perm": "view_reports", "icon": "bank"},
+            {"label": "کنترل و تطبیق حساب‌ها", "url_name": "reporting:reconciliation", "query": "", "perm": "view_profit_cost", "icon": "check"},
+        ],
+    },
+    {
+        "id": "accounting",
+        "label": "حسابداری",
+        "color": "#4F46E5",
+        "tint": "#E0E7FF",
+        "dark": "#4338CA",
+        "icon": "book",
+        "items": [
+            {"label": "اسناد حسابداری", "url_name": "ledger:entry_list", "query": "", "perm": "view_profit_cost", "icon": "list"},
+            {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "doc"},
+            {"label": "دفتر روزنامه", "url_name": "ledger:report_journal", "query": "", "perm": "view_profit_cost", "icon": "book"},
+            {"label": "دفتر کل", "url_name": "ledger:report_turnover", "query": "", "perm": "view_profit_cost", "icon": "book"},
+            {"label": "تراز آزمایشی", "url_name": "ledger:report_trial_balance", "query": "", "perm": "view_profit_cost", "icon": "calc"},
+            {"label": "جدول حساب‌ها", "url_name": "ledger:coa_list", "query": "", "perm": "view_profit_cost", "icon": "list"},
+        ],
+    },
+    {
+        "id": "settings",
+        "label": "تنظیمات",
+        "color": "#475569",
+        "tint": "#E2E8F0",
+        "dark": "#334155",
+        "icon": "gear",
+        "items": [
+            {"label": "اطلاعات کسب‌وکار", "url_name": "core:settings", "query": "", "perm": "manage_settings", "icon": "gear"},
+            {"label": "سال مالی و بستن حساب‌ها", "url_name": "ledger:fiscal_years", "query": "", "perm": "lock_and_close", "icon": "lock"},
+            {"label": "کاربران و دسترسی‌ها", "url_name": "core:session_security", "query": "", "perm": "manage_users", "icon": "shield"},
+            {"label": "اطلاعات اول دوره", "url_name": "treasury:opening_balance", "query": "", "perm": "manual_journal", "icon": "doc"},
+            {"label": "ورود اطلاعات از اکسل", "url_name": "reporting:imports", "query": "", "perm": "add_account", "icon": "upload"},
+            {"label": "پشتیبان‌گیری", "url_name": "reporting:portable_export", "query": "", "perm": "full_export", "icon": "shield"},
+            {"label": "سوابق فعالیت کاربران", "url_name": "core:audit_list", "query": "", "perm": "manage_users", "icon": "list"},
+        ],
+    },
+]
+
+QUICK_ACTIONS: list[dict[str, str]] = [
+    {"label": "فاکتور فروش", "url_name": "commerce:invoice_create", "query": "type=sales", "perm": "post_document", "icon": "receipt", "color": "#16A34A", "tint": "#DCFCE7"},
+    {"label": "فروش نقدی", "url_name": "treasury:cash_sale", "query": "", "perm": "post_document", "icon": "cash", "color": "#0891B2", "tint": "#CFFAFE"},
+    {"label": "دریافت", "url_name": "treasury:tx_list", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow", "color": "#2563EB", "tint": "#DBEAFE"},
+    {"label": "پرداخت", "url_name": "treasury:tx_list", "query": "tx_type=payment", "perm": "post_document", "icon": "outArrow", "color": "#EA580C", "tint": "#FFEDD5"},
+    {"label": "ثبت هزینه", "url_name": "treasury:tx_list", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc", "color": "#DB2777", "tint": "#FCE7F3"},
+]
+
+QUICK_SHEET_ACTIONS: list[dict[str, str]] = [
+    *QUICK_ACTIONS,
+    {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "cart", "color": "#EA580C", "tint": "#FFEDD5"},
+    {"label": "انتقال وجه", "url_name": "treasury:tx_list", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap", "color": "#2563EB", "tint": "#DBEAFE"},
+    {"label": "برگشت از فروش", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret", "color": "#16A34A", "tint": "#DCFCE7"},
+    {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "book", "color": "#4F46E5", "tint": "#E0E7FF"},
+]
+
+
+def _resolve_item_url(item: dict[str, Any]) -> str:
+    base = reverse(item["url_name"])
+    q = item.get("query") or ""
+    return f"{base}?{q}" if q else base
+
+
+def build_navigation_context(user_permissions: set[str], current_view_name: str = "") -> dict[str, Any]:
+    """Filter NAV_SECTIONS and quick actions by user_permissions."""
+    sections: list[dict[str, Any]] = []
+    active_section_id = ""
+    for sec in NAV_SECTIONS:
+        visible_items: list[dict[str, Any]] = []
+        sec_active = False
+        for item in sec["items"]:
+            if item["perm"] in user_permissions:
+                resolved = {**item, "url": _resolve_item_url(item)}
+                visible_items.append(resolved)
+                if current_view_name and item["url_name"] == current_view_name:
+                    sec_active = True
+        if visible_items:
+            sections.append({**sec, "items": visible_items, "item_count": len(visible_items)})
+            if sec_active and not active_section_id:
+                active_section_id = sec["id"]
+
+    quick_row = [
+        {**q, "url": _resolve_item_url(q)}
+        for q in QUICK_ACTIONS
+        if q["perm"] in user_permissions
+    ]
+    quick_sheet = [
+        {**q, "url": _resolve_item_url(q)}
+        for q in QUICK_SHEET_ACTIONS
+        if q["perm"] in user_permissions
+    ]
+    return {
+        "nav_sections": sections,
+        "active_nav_section_id": active_section_id,
+        "quick_actions": quick_row,
+        "quick_sheet_actions": quick_sheet,
+    }

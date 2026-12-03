@@ -69,7 +69,7 @@
             {% if "lock_and_close" in user_permissions %}
             <td class="px-3 py-2 text-xs">
               <a href="{% url 'reporting:fiscal_year_close' fy.id %}" class="font-medium text-teal-700 hover:underline">
-                {% if fy.status == 'open' %}بستن سال (P-19/P-20){% else %}وضعیت / بازگشایی{% endif %}
+                {% if fy.status == 'open' %}بستن سال {% else %}وضعیت / بازگشایی{% endif %}
               </a>
             </td>
             {% endif %}

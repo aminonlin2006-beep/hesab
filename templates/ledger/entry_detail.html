@@ -21,7 +21,7 @@
         <form method="post" action="{% url 'ledger:entry_post' entry.id %}">
           {% csrf_token %}
           <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
-            قطعی‌سازی پیش‌نویس
+            ثبت قطعی پیش‌نویس
           </button>
         </form>
         {% endif %}

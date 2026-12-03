@@ -1,40 +1,95 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}داشبورد — حساب{% endblock %}
+{% block title %}پیشخوان | {{ active_business.name|default:"حساب" }}{% endblock %}
+{% block desktop_page_title %}پیشخوان{% endblock %}
+
+{% block mobile_header %}
+<div class="lg:hidden bg-brand-900 text-white px-5 pt-4 pb-[70px] -mx-0">
+  <div class="flex items-center justify-between gap-3">
+    <div class="flex flex-col gap-0.5 min-w-0">
+      <span class="text-[13px] text-[#C7D2FE] truncate">{{ active_business.name|default:"کسب‌وکار" }}</span>
+      <span class="text-[22px] font-extrabold">پیشخوان</span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <a href="{% url 'commerce:invoice_list' %}" aria-label="جست‌وجو" class="w-11 h-11 rounded-cta bg-white/12 text-white flex items-center justify-center">
+        {% include "components/icon.html" with name="search" size="22" %}
+      </a>
+      <div class="relative" x-data="{ profileOpen: false }">
+        <button type="button" @click="profileOpen = !profileOpen" aria-label="پروفایل" class="w-11 h-11 rounded-cta bg-white/12 text-white flex items-center justify-center">
+          {% include "components/icon.html" with name="user" size="22" %}
+        </button>
+        <div x-show="profileOpen" x-cloak @click.outside="profileOpen = false" class="absolute left-0 mt-2 w-52 bg-surface text-ink rounded-card shadow-xl border border-line p-2 z-40">
+          <div class="px-3 py-2 text-[12px] text-ink-muted border-b border-line mb-1 truncate">{{ request.user.get_full_name|default:request.user.username }}</div>
+          <a href="{% url 'core:business_select' %}" class="min-h-[44px] px-3 rounded-field flex items-center text-[13.5px] font-medium hover:bg-bg">تغییر کسب‌وکار</a>
+          <form method="post" action="{% url 'core:logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="w-full min-h-[44px] px-3 rounded-field flex items-center text-[13.5px] font-bold text-[#B91C1C] hover:bg-[#FEF2F2]">خروج</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% if fy %}
+    <div class="flex flex-wrap gap-2 mt-3">
+      <span class="text-[12px] bg-accent-500 text-brand-900 font-bold px-2.5 py-1 rounded-pill">{{ fy.name|fa_digits }}</span>
+      {% if active_membership %}
+        <span class="text-[12px] bg-white/14 text-white px-2.5 py-1 rounded-pill">{{ active_membership.role.title }}</span>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
-  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-      <div>
-        <h1 class="text-xl font-bold text-slate-900">
-          {% if business %}{{ business.name }}{% else %}کسب‌وکاری انتخاب نشده است{% endif %}
-        </h1>
-        {% if business %}
-        <p class="mt-1 text-sm text-slate-600">
-          واحد نمایش: <span class="font-medium">{{ business.get_display_currency_display }}</span>
-          | سیاست موجودی منفی: <span class="font-medium">{{ business.get_negative_inventory_policy_display }}</span>
-          | تاریخ قفل: <span class="font-medium">{{ business.lock_date|fa_jalali }}</span>
-        </p>
-        {% endif %}
+<div class="space-y-5">
+  {% if kpis %}
+    <div class="-mt-[62px] lg:mt-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3.5">
+      {% include "components/summary_card.html" with label="موجودی بانک و صندوق" amount=cash_bank_total unit=kpis.display_currency accent="#0891B2" unit_color="#0E7490" %}
+      {% include "components/summary_card.html" with label="فروش امروز" amount=kpis.today_sales unit=kpis.display_currency accent="#16A34A" unit_color="#15803D" %}
+      {% include "components/summary_card.html" with label="طلب از مشتریان" amount=kpis.total_receivables unit=kpis.display_currency accent="#DB2777" unit_color="#BE185D" %}
+      {% include "components/summary_card.html" with label="بدهی به تأمین‌کنندگان" amount=kpis.total_payables unit=kpis.display_currency accent="#EA580C" unit_color="#C2410C" %}
+    </div>
+
+    <div class="space-y-2">
+      {% if kpis.any_negative_cash %}
+        {% include "components/confirm_box.html" with tone="danger" title="هشدار ماندهٔ منفی وجه" message="دست‌کم یک صندوق یا حساب بانکی دارای ماندهٔ منفی است." %}
+      {% endif %}
+      {% if kpis.negative_stock_count > 0 %}
+        {% include "components/confirm_box.html" with tone="danger" title="هشدار موجودی منفی کالا" message="تعدادی از کالاها دارای موجودی منفی هستند." %}
+      {% endif %}
+      {% if "view_profit_cost" in user_permissions and kpis.provisional_lines_count > 0 %}
+        {% include "components/confirm_box.html" with tone="warning" title="هشدار بهای موقت" message="برخی ردیف‌های فروش با بهای موقت ثبت شده‌اند و پس از خرید بعدی تسویه می‌شوند." %}
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if quick_actions %}
+    <section class="lg:hidden">
+      {% include "components/section_header.html" with title="ثبت سریع" %}
+      <div class="grid grid-cols-5 gap-1.5">
+        {% for item in quick_actions %}
+          {% include "components/quick_action.html" with item=item %}
+        {% endfor %}
       </div>
-      <div class="flex flex-wrap gap-2">
-        <a href="{% url 'core:business_select' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">تغییر کسب‌وکار</a>
-        {% if "manage_settings" in user_permissions %}
-        <a href="{% url 'core:settings' %}" class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800">تنظیمات</a>
-        {% endif %}
-      </div>
+    </section>
+  {% endif %}
+
+  <section id="all-sections">
+    <div class="lg:hidden">
+      {% include "components/section_header.html" with title="بخش‌ها" subtitle="برای دیدن گزینه‌ها روی هر بخش بزنید" %}
+    </div>
+    <div class="grid grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2.5 lg:gap-3.5">
+      {% for section in nav_sections %}
+        {% include "components/tile.html" with section=section %}
+      {% endfor %}
     </div>
   </section>
 
-  {% if business %}
-  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <div class="mb-4 flex items-center justify-between">
-      <h2 class="text-base font-bold text-slate-900">آخرین رویدادهای ممیزی</h2>
-      <a href="{% url 'core:audit_list' %}" class="text-sm font-medium text-teal-700 hover:underline">مشاهده همه</a>
-    </div>
-    {% include "core/partials/audit_table.html" with events=recent_audits %}
-  </section>
+  {% if "view_reports" in user_permissions %}
+    <section class="bg-surface rounded-card p-4 shadow-[0_2px_8px_rgba(30,27,75,0.05)]">
+      {% include "components/section_header.html" with title="آخرین اسناد" action_url="/commerce/invoices/" action_label="همهٔ اسناد" %}
+      {% include "components/data_list.html" with docs=recent_docs unit=active_business.display_currency %}
+    </section>
   {% endif %}
 </div>
 {% endblock %}

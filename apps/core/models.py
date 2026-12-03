@@ -73,8 +73,8 @@ class Business(models.Model):
     NEG_INV_BLOCK = "block"
     NEG_INV_ALLOW = "allow"
     NEGATIVE_INVENTORY_CHOICES = [
-        (NEG_INV_BLOCK, "مسدود (block)"),
-        (NEG_INV_ALLOW, "مجاز (allow)"),
+        (NEG_INV_BLOCK, "اجازه نده"),
+        (NEG_INV_ALLOW, "اجازه بده"),
     ]
 
     POS_BANK = "1102"

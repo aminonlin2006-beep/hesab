@@ -365,7 +365,7 @@ class ProvisionalCostSettlement(models.Model):
     KIND_P17 = "p17"
     KIND_RETURNED = "returned"
     KIND_CHOICES = [
-        (KIND_P17, "تعدیل P-17"),
+        (KIND_P17, "تعدیل بهای موقت"),
         (KIND_RETURNED, "برگشت فروش"),
     ]
 

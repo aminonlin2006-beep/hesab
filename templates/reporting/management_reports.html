@@ -69,7 +69,7 @@
 
 {% if inc_rep %}
 <div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-3 font-bold text-slate-900">صورت سود و زیان ساده (بدون سند بستن P-19)</h2>
+  <h2 class="mb-3 font-bold text-slate-900">صورت سود و زیان ساده (بدون سند بستن)</h2>
   <div class="space-y-2 text-sm">
     <div class="flex justify-between border-b border-slate-100 py-1"><span>جمع درآمدهای عملیاتی و غیرعملیاتی</span><span class="font-bold">{{ inc_rep.total_revenue|fa_money:inc_rep.display_currency }}</span></div>
     <div class="flex justify-between border-b border-slate-100 py-1"><span>جمع بهای تمام‌شده و تعدیل انبار (گروه ۵)</span><span class="font-bold">{{ inc_rep.total_cogs|fa_money:inc_rep.display_currency }}</span></div>

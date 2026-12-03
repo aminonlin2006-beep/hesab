@@ -1,0 +1,9 @@
+<label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+  <span>{{ label }}</span>
+  <select name="{{ name }}" class="h-12 border border-[#CBD5E1] rounded-field px-3 text-[15px] font-medium text-ink bg-surface">
+    <option value="">{{ placeholder|default:"انتخاب کالا یا خدمت..." }}</option>
+    {% for opt in options %}
+      <option value="{{ opt.id }}" {% if opt.id == selected_id %}selected{% endif %}>{{ opt.name }}</option>
+    {% endfor %}
+  </select>
+</label>

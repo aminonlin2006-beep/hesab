@@ -7,13 +7,13 @@
   <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
     <div>
       <h1 class="text-lg font-bold text-slate-900">فهرست اسناد حسابداری</h1>
-      <p class="text-xs text-slate-500">شماره سند فقط هنگام قطعی‌سازی تخصیص داده می‌شود.</p>
+      <p class="text-xs text-slate-500">شماره سند فقط هنگام ثبت قطعی تخصیص داده می‌شود.</p>
     </div>
     <div class="flex flex-wrap gap-2">
       <a href="{% url 'ledger:report_journal' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">دفتر روزنامه</a>
       {% if "manual_journal" in user_permissions %}
       <a href="{% url 'ledger:entry_create' %}" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
-        سند دستی جدید (P-21)
+        سند دستی جدید
       </a>
       {% endif %}
     </div>

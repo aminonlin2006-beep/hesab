@@ -1,0 +1,52 @@
+{% load hesabb_tags %}
+{% if docs %}
+  <div class="lg:hidden space-y-2.5">
+    {% for doc in docs %}
+      <a href="{{ doc.url }}" class="block bg-surface rounded-card p-3.5 border border-line">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[14px] font-bold text-ink">{{ doc.type_label }} {% if doc.number != "—" %}#{{ doc.number|fa_digits }}{% endif %}</span>
+          {% include "components/badge_status.html" with status=doc.status label=doc.status_label %}
+        </div>
+        <div class="mt-2 flex items-center justify-between text-[12.5px] text-ink-soft">
+          <span>{{ doc.party_name }}</span>
+          <span>{{ doc.effective_date|fa_jalali|fa_digits }}</span>
+        </div>
+        <div class="mt-1.5 text-[14px] font-extrabold text-ink">
+          {% include "components/money.html" with amount=doc.amount_rial unit=unit status=doc.status %}
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+  <div class="hidden lg:block overflow-x-auto">
+    <table class="w-full min-w-[620px] border-collapse text-[13.5px]">
+      <thead>
+        <tr class="text-ink-muted text-right">
+          <th class="p-2 font-medium">شماره</th>
+          <th class="p-2 font-medium">نوع سند</th>
+          <th class="p-2 font-medium">شخص</th>
+          <th class="p-2 font-medium">تاریخ</th>
+          <th class="p-2 font-medium">مبلغ</th>
+          <th class="p-2 font-medium">وضعیت</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for doc in docs %}
+          <tr class="border-t border-[#F1F5F9] hover:bg-bg/50">
+            <td class="p-2.5"><a href="{{ doc.url }}" class="font-bold text-brand-600 hover:underline">{{ doc.number|fa_digits }}</a></td>
+            <td class="p-2.5">{{ doc.type_label }}</td>
+            <td class="p-2.5">{{ doc.party_name }}</td>
+            <td class="p-2.5">{{ doc.effective_date|fa_jalali|fa_digits }}</td>
+            <td class="p-2.5 font-bold">{% include "components/money.html" with amount=doc.amount_rial unit=unit status=doc.status show_unit=True %}</td>
+            <td class="p-2.5">{% include "components/badge_status.html" with status=doc.status label=doc.status_label %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  {% if quick_actions %}
+    {% include "components/empty_state.html" with title="هنوز سندی ثبت نشده است" subtitle="برای شروع، از ثبت سریع یک سند جدید بسازید." %}
+  {% else %}
+    {% include "components/empty_state.html" with title="هنوز سندی ثبت نشده است" subtitle="در این دوره هنوز سندی برای نمایش وجود ندارد." %}
+  {% endif %}
+{% endif %}

@@ -67,8 +67,8 @@
                   <input type="hidden" name="action" value="policy">
                   <input type="hidden" name="account_id" value="{{ row.obj.id }}">
                   <select name="negative_balance_policy" class="w-full rounded border bg-white px-2 py-1 text-xs">
-                    <option value="block" {% if row.obj.negative_balance_policy == 'block' %}selected{% endif %}>مسدود (block)</option>
-                    <option value="allow_with_warning" {% if row.obj.negative_balance_policy == 'allow_with_warning' %}selected{% endif %}>مجاز با هشدار</option>
+                    <option value="block" {% if row.obj.negative_balance_policy == 'block' %}selected{% endif %}>اجازه نده</option>
+                    <option value="اجازه بده با هشدار" {% if row.obj.negative_balance_policy == 'اجازه بده با هشدار' %}selected{% endif %}>مجاز با هشدار</option>
                   </select>
                   <input type="text" name="reason" required placeholder="دلیل تغییر سیاست..." class="w-full rounded border px-2 py-1 text-xs">
                   <button type="submit" class="rounded bg-amber-600 px-3 py-1 text-xs text-white">ذخیره سیاست</button>

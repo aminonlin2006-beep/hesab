@@ -1,5 +1,5 @@
-/* Hesabb v1: static-asset cache only; never cache pages or queue writes. */
-const CACHE_NAME = 'hesabb-static-v1';
+/* Hesabb: static-asset cache only; never cache pages or queue writes. */
+const CACHE_NAME = 'hesabb-static-v5.0.0-alpha1';
 const STATIC_PREFIX = new URL('/static/', self.location.origin).pathname;
 
 self.addEventListener('install', (event) => {

@@ -1,0 +1,8 @@
+<div class="flex items-baseline justify-between gap-2 mb-2.5">
+  <h2 class="text-[15px] font-extrabold text-ink">{{ title }}</h2>
+  {% if action_url and action_label %}
+    <a href="{{ action_url }}" class="text-[13px] font-bold text-brand-600 hover:text-brand-700 min-h-[44px] inline-flex items-center">{{ action_label }}</a>
+  {% elif subtitle %}
+    <span class="text-[12px] text-ink-muted">{{ subtitle }}</span>
+  {% endif %}
+</div>

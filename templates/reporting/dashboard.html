@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}داشبورد شاخص‌ها (KPI) | حساب{% endblock %}
+{% block title %}پیشخوان | حساب{% endblock %}
 {% block content %}
 <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
   <div>
@@ -23,7 +23,7 @@
 {% endif %}
 {% if kpis.has_provisional_warning %}
 <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-  ⚠️ <strong>هشدار موجودی منفی / بهای موقت:</strong> {{ kpis.negative_stock_count|fa_digits }} ردیف موجودی منفی پوشش‌نیافته وجود دارد. سود ناخالص تا ثبت خرید پوشش‌دهنده (P-17) موقت محسوب می‌شود.
+  ⚠️ <strong>هشدار موجودی منفی / بهای موقت:</strong> {{ kpis.negative_stock_count|fa_digits }} ردیف موجودی منفی پوشش‌نیافته وجود دارد. سود ناخالص تا ثبت خرید پوشش‌دهنده موقت محسوب می‌شود.
 </div>
 {% endif %}
 {% if kpis.any_negative_cash %}
@@ -80,7 +80,7 @@
   </a>
   <a href="{% url 'reporting:cash_bank' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
     <div class="font-semibold text-slate-900">گزارش صندوق و بانک</div>
-    <div class="mt-1 text-xs text-slate-500">خلاصه مانده‌ها، وجوه در راه و انتقال‌های P-12</div>
+    <div class="mt-1 text-xs text-slate-500">خلاصه مانده‌ها، وجوه در راه و انتقال‌های بین‌حسابی</div>
   </a>
   {% if can_view_profit %}
   <a href="{% url 'reporting:management' %}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-500">
