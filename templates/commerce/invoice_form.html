@@ -1,113 +1,140 @@
 {% extends "base.html" %}
-{% block title %}ثبت فاکتور — حساب{% endblock %}
+{% load hesabb_tags %}
+{% block title %}{% if form_values.invoice_type == "purchase" %}فاکتور خرید جدید{% else %}فاکتور فروش جدید{% endif %} — حساب{% endblock %}
+{% block desktop_page_title %}{% if form_values.invoice_type == "purchase" %}فاکتور خرید جدید{% else %}فاکتور فروش جدید{% endif %}{% endblock %}
+{% block mobile_page_title %}{% if form_values.invoice_type == "purchase" %}فاکتور خرید جدید{% else %}فاکتور فروش جدید{% endif %}{% endblock %}
 
 {% block content %}
 {{ rows|json_script:"invoice-rows" }}
-<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-     x-data="{
-       invType: '{{ form_values.invoice_type }}',
-       rows: JSON.parse(document.getElementById('invoice-rows').textContent),
-       addRow() { this.rows.push({ item: '', expense: '', qty: '1', price: '', discount: '', description: '' }); },
-       removeRow(i) { if (this.rows.length > 1) this.rows.splice(i, 1); }
-     }">
-  <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت فاکتور فروش / خرید</h1>
-  <p class="mb-4 text-xs text-slate-500">همهٔ جمع‌ها، تخفیف کلی و هزینهٔ مستقیم تأمین‌کننده در سرور محاسبه می‌شوند.</p>
+{{ item_meta|json_script:"invoice-item-meta" }}
+<form method="post" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4"
+      x-data="{
+        isPurchase: {% if form_values.invoice_type == 'purchase' %}true{% else %}false{% endif %},
+        rows: JSON.parse(document.getElementById('invoice-rows').textContent).map(r => ({...r, more: !!(r.discount || r.description)})),
+        meta: JSON.parse(document.getElementById('invoice-item-meta').textContent),
+        addRow() { this.rows.push({ item: '', expense: '', qty: '1', price: '', discount: '', description: '', more: false }); },
+        removeRow(i) { if (this.rows.length > 1) { this.rows.splice(i, 1); } else { this.rows[0] = { item: '', expense: '', qty: '1', price: '', discount: '', description: '', more: false }; } },
+        ascii(v) { return String(v || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫', '.'); },
+        step(row, d) { const n = this.ascii(row.qty); const v = /^\d+(\.\d{1,3})?$/.test(n) ? Number(n) : 0; row.qty = String(Math.max(0, Math.round((v + d) * 1000) / 1000)); }
+      }">
+  {% csrf_token %}
+  <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+  <input type="hidden" name="invoice_type" value="{{ form_values.invoice_type }}">
 
-  {% if error_message %}
-  <div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{{ error_message }}</div>
+  {% url "commerce:invoice_list" as list_url %}
+  {% if form_values.invoice_type == "purchase" %}
+    {% include "components/page_header.html" with title="فاکتور خرید جدید" dark_bg=section.dark status="draft" back_url=list_url %}
+  {% else %}
+    {% include "components/page_header.html" with title="فاکتور فروش جدید" dark_bg=section.dark status="draft" back_url=list_url %}
   {% endif %}
 
-  <form method="post" class="space-y-4">
-    {% csrf_token %}
-    <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <div>
-        <label class="mb-1 block text-xs font-medium">نوع فاکتور</label>
-        <select name="invoice_type" x-model="invType" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
-          <option value="sales">فاکتور فروش</option>
-          <option value="purchase">فاکتور خرید</option>
-        </select>
-      </div>
-      <div>
-        <label class="mb-1 block text-xs font-medium">شخص</label>
-        <select name="party_id" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
-          <option value="">انتخاب کنید...</option>
-          {% for p in parties %}
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+    <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+      <span>{% if form_values.invoice_type == "purchase" %}تأمین‌کننده{% else %}مشتری{% endif %}</span>
+      <select name="party_id" required class="h-12 rounded-field border-[1.5px] px-3 text-[15px] font-medium text-ink bg-surface" style="border-color: {{ section.color }}">
+        <option value="">انتخاب کنید...</option>
+        {% for p in parties %}
           <option value="{{ p.id }}" {% if form_values.party_id|stringformat:"s" == p.id|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
-          {% endfor %}
-        </select>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="grid grid-cols-2 gap-2.5">
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>تاریخ</span>
+        <input type="text" inputmode="numeric" name="effective_date_jalali" value="{{ form_values.effective_date_jalali }}" required placeholder="۱۴۰۵/۰۹/۱۲" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+      </label>
+      <div class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>شمارهٔ فاکتور</span>
+        <span class="h-12 rounded-field border-[1.5px] border-dashed border-[#CBD5E1] px-3 flex items-center text-[13px] font-medium text-ink-muted">پس از ثبت قطعی</span>
       </div>
-      <div>
-        <label class="mb-1 block text-xs font-medium">تاریخ مؤثر (شمسی)</label>
-        <input type="text" inputmode="numeric" name="effective_date_jalali" value="{{ form_values.effective_date_jalali }}" dir="ltr" required
-               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-      </div>
-      <div>
-        <label class="mb-1 block text-xs font-medium">تخفیف کل فاکتور ({{ unit_label }})</label>
-        <input type="text" inputmode="decimal" name="invoice_discount" value="{{ form_values.invoice_discount }}" dir="ltr"
-               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-      </div>
-      <div x-show="invType === 'purchase'">
-        <label class="mb-1 block text-xs font-medium">هزینهٔ مستقیم تأمین‌کننده ({{ unit_label }})</label>
-        <input type="text" inputmode="decimal" name="direct_cost" value="{{ form_values.direct_cost }}" dir="ltr"
-               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-      </div>
-      <div class="sm:col-span-2 lg:col-span-3">
-        <label class="mb-1 block text-xs font-medium">شرح</label>
-        <input type="text" name="description" value="{{ form_values.description }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-      </div>
+    </div>
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
+    <div class="flex items-center justify-between">
+      <span class="text-[15px] font-extrabold text-ink">اقلام فاکتور</span>
+      <span class="text-[12px] text-ink-muted" x-text="rows.length.toLocaleString('fa-IR') + ' قلم'"></span>
     </div>
 
-    <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-slate-200 text-right text-xs">
-        <thead class="bg-slate-50 text-slate-600">
-          <tr>
-            <th class="px-2 py-2">کالا / خدمت</th>
-            <th class="px-2 py-2" x-show="invType === 'purchase'">حساب هزینه (۶۱xx)</th>
-            <th class="px-2 py-2">تعداد</th>
-            <th class="px-2 py-2">قیمت واحد ({{ unit_label }})</th>
-            <th class="px-2 py-2">تخفیف ردیف ({{ unit_label }})</th>
-            <th class="px-2 py-2">شرح</th>
-            <th class="px-2 py-2">حذف</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          <template x-for="(row, idx) in rows" :key="idx">
-            <tr>
-              <td class="px-2 py-2">
-                <select name="line_item" x-model="row.item" class="min-w-36 rounded border bg-white px-2 py-1.5">
-                  <option value="">انتخاب کالا/خدمت...</option>
-                  {% for it in items %}
-                  <option value="{{ it.id }}">{{ it.code }} - {{ it.name }}</option>
-                  {% endfor %}
-                </select>
-              </td>
-              <td class="px-2 py-2" x-show="invType === 'purchase'">
-                <select name="line_expense_account" x-model="row.expense" class="min-w-32 rounded border bg-white px-2 py-1.5">
-                  <option value="">— (کالا)</option>
-                  {% for acc in expense_accounts %}
-                  <option value="{{ acc.code }}">{{ acc.code }} - {{ acc.name }}</option>
-                  {% endfor %}
-                </select>
-              </td>
-              <td class="px-2 py-2"><input type="text" inputmode="decimal" name="line_qty" x-model="row.qty" dir="ltr" class="w-20 rounded border px-2 py-1.5"></td>
-              <td class="px-2 py-2"><input type="text" inputmode="decimal" name="line_price" x-model="row.price" dir="ltr" class="w-28 rounded border px-2 py-1.5"></td>
-              <td class="px-2 py-2"><input type="text" inputmode="decimal" name="line_discount" x-model="row.discount" dir="ltr" class="w-24 rounded border px-2 py-1.5"></td>
-              <td class="px-2 py-2"><input type="text" name="line_description" x-model="row.description" class="w-28 rounded border px-2 py-1.5"></td>
-              <td class="px-2 py-2"><button type="button" @click="removeRow(idx)" class="text-rose-600 hover:underline">حذف</button></td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
-
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <button type="button" @click="addRow()" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">+ افزودن ردیف</button>
-      <div class="flex flex-wrap gap-2">
-        <button type="submit" name="action" value="draft" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700">ذخیره پیش‌نویس </button>
-        <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">ثبت قطعی مستقیم</button>
+    <template x-for="(row, idx) in rows" :key="idx">
+      <div class="border border-line rounded-cta p-3 flex flex-col gap-2.5">
+        <div class="flex items-start gap-2">
+          <div class="flex-1 min-w-0 flex flex-col gap-1">
+            <select name="line_item" x-model="row.item" :aria-label="'کالا یا خدمت ردیف ' + (idx + 1).toLocaleString('fa-IR')" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[14.5px] font-bold text-ink bg-surface">
+              <option value="">انتخاب کالا یا خدمت...</option>
+              {% for it in items %}<option value="{{ it.id }}">{{ it.name }}</option>{% endfor %}
+            </select>
+            <span class="text-[12px] text-ink-muted" x-show="row.item && meta[row.item]" x-text="meta[row.item] ? ('کد ' + meta[row.item].code + ' · موجودی: ' + meta[row.item].stock) : ''"></span>
+            <select name="line_expense_account" x-model="row.expense" x-show="isPurchase" :disabled="!isPurchase" aria-label="یا حساب هزینه" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
+              <option value="">یا حساب هزینه / دارایی (بدون کالا)</option>
+              {% for acc in expense_accounts %}<option value="{{ acc.code }}">{{ acc.code|fa_digits }} — {{ acc.name }}</option>{% endfor %}
+            </select>
+            <input type="hidden" name="line_expense_account" value="" :disabled="isPurchase">
+          </div>
+          <button type="button" @click="removeRow(idx)" aria-label="حذف قلم" class="w-11 h-11 rounded-[10px] bg-[#FEF2F2] text-[#B91C1C] flex items-center justify-center shrink-0">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 items-end">
+          <div class="flex flex-col gap-1 text-[12px] text-ink-soft">
+            <span x-text="'تعداد' + (row.item && meta[row.item] ? ' (' + meta[row.item].unit + ')' : '')">تعداد</span>
+            <span class="flex items-center justify-between gap-1 rounded-field border-[1.5px] border-[#CBD5E1] h-11 px-1">
+              <button type="button" @click="step(row, -1)" aria-label="کم کردن" class="w-9 h-9 rounded-[9px] bg-[#F1F5F9] text-[18px] text-ink">−</button>
+              <input type="text" inputmode="decimal" name="line_qty" x-model="row.qty" aria-label="تعداد" class="w-full min-w-0 text-center text-[15px] font-bold text-ink bg-transparent border-0 focus:outline-none">
+              <button type="button" @click="step(row, 1)" aria-label="افزودن" class="w-9 h-9 rounded-[9px] text-[18px]" style="background-color: {{ section.tint }}; color: {{ section.dark }}">+</button>
+            </span>
+          </div>
+          <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
+            <span>قیمت واحد ({{ unit_label }})</span>
+            <input type="text" inputmode="decimal" name="line_price" x-model="row.price" placeholder="۰" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] font-medium text-ink bg-surface">
+          </label>
+        </div>
+        <div class="bg-[#F8FAFC] rounded-[10px] px-2.5 py-1.5 flex flex-col gap-2">
+          <button type="button" @click="row.more = !row.more" class="self-start min-h-[36px] text-[13px] font-bold text-brand-600" x-text="row.more ? '− بستن تخفیف و شرح' : '+ تخفیف و شرح این قلم'"></button>
+          <div x-show="row.more" class="grid grid-cols-2 gap-2.5 pb-1">
+            <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
+              <span>تخفیف این قلم ({{ unit_label }})</span>
+              <input type="text" inputmode="decimal" name="line_discount" x-model="row.discount" placeholder="۰" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] text-ink bg-surface">
+            </label>
+            <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
+              <span>شرح</span>
+              <input type="text" name="line_description" x-model="row.description" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[14px] text-ink bg-surface">
+            </label>
+          </div>
+        </div>
       </div>
+    </template>
+
+    <button type="button" @click="addRow()" class="h-12 rounded-field border-[1.5px] border-dashed text-[14px] font-bold flex items-center justify-center gap-1.5" style="border-color: {{ section.color }}; background-color: {{ section.tint }}; color: {{ section.dark }}">
+      {% include "components/icon.html" with name="plus" size="20" stroke_width="2.2" %}
+      <span>افزودن کالا یا خدمت</span>
+    </button>
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+    <div class="grid grid-cols-2 gap-2.5">
+      <label class="flex flex-col gap-1 text-[13px] font-bold text-[#334155]">
+        <span>تخفیف کل فاکتور ({{ unit_label }})</span>
+        <input type="text" inputmode="decimal" name="invoice_discount" value="{{ form_values.invoice_discount }}" placeholder="۰" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] text-ink bg-surface">
+      </label>
+      {% if form_values.invoice_type == "purchase" %}
+        <label class="flex flex-col gap-1 text-[13px] font-bold text-[#334155]">
+          <span>هزینهٔ حمل و مستقیم خرید ({{ unit_label }})</span>
+          <input type="text" inputmode="decimal" name="direct_cost" value="{{ form_values.direct_cost }}" placeholder="۰" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] text-ink bg-surface">
+        </label>
+      {% endif %}
     </div>
-  </form>
-</div>
+    <p class="text-[12px] text-ink-muted">جمع اقلام و مبلغ قابل پرداخت در صفحهٔ بعد (بازبینی پیش از ثبت) از سرور محاسبه و نمایش داده می‌شود.</p>
+    <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+      <span>توضیحات (اختیاری)</span>
+      <textarea name="description" rows="2" class="rounded-field border-[1.5px] border-[#CBD5E1] p-2.5 text-[14px] text-ink bg-surface resize-none">{{ form_values.description }}</textarea>
+    </label>
+  </section>
+
+  {% include "components/action_bar.html" with secondary_label="ذخیرهٔ پیش‌نویس" secondary_value="draft" primary_label="ادامه و بازبینی" primary_value="review" primary_bg=section.dark %}
+</form>
 {% endblock %}

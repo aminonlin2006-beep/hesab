@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}بازبینی پیش از ثبت — حساب{% endblock %}
+{% block desktop_page_title %}بازبینی پیش از ثبت{% endblock %}
+{% block mobile_page_title %}بازبینی پیش از ثبت{% endblock %}
+
+{% block content %}
+<form method="post" action="{% url 'commerce:invoice_create' %}" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4"
+      x-data="{ need: {{ preflight.warnings|length }}, checked: 0 }">
+  {% csrf_token %}
+  {# every value of the form travels unchanged, so «بازگشت و ویرایش» and «ثبت قطعی» use exactly what was reviewed #}
+  {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  {% for row in rows %}
+    <input type="hidden" name="line_item" value="{{ row.item }}">
+    <input type="hidden" name="line_expense_account" value="{{ row.expense }}">
+    <input type="hidden" name="line_qty" value="{{ row.qty }}">
+    <input type="hidden" name="line_price" value="{{ row.price }}">
+    <input type="hidden" name="line_discount" value="{{ row.discount }}">
+    <input type="hidden" name="line_description" value="{{ row.description }}">
+  {% endfor %}
+
+  {% if is_sales %}
+    {% include "components/page_header.html" with title="بازبینی فاکتور فروش" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+  {% else %}
+    {% include "components/page_header.html" with title="بازبینی فاکتور خرید" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
+    <div class="flex flex-col gap-0.5">
+      <span class="text-[12px] text-ink-muted">{% if is_sales %}مشتری{% else %}تأمین‌کننده{% endif %}</span>
+      <span class="font-bold text-ink">{{ party.name|default:"—" }}</span>
+    </div>
+    <div class="flex flex-col gap-0.5">
+      <span class="text-[12px] text-ink-muted">تاریخ</span>
+      <span class="font-bold text-ink">{{ effective_date|fa_jalali }}</span>
+    </div>
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2">
+    <span class="text-[15px] font-extrabold text-ink">اقلام فاکتور</span>
+    {% for ln in review_lines %}
+      <div class="border-b border-line last:border-0 py-2 flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[14px] font-bold text-ink">{{ ln.name }}</div>
+          <div class="text-[12px] text-ink-muted">
+            {{ ln.qty_milli|fa_qty }} {{ ln.unit }} × {{ ln.unit_price_rial|fa_money:unit }}
+            {% if ln.line_discount_rial %} · تخفیف {{ ln.line_discount_rial|fa_money:unit }}{% endif %}
+          </div>
+        </div>
+        <div class="text-[14px] font-extrabold text-ink whitespace-nowrap">{% include "components/money.html" with amount=ln.net_rial unit=unit %}</div>
+      </div>
+    {% endfor %}
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2">
+    <div class="flex justify-between text-[13.5px] text-ink-soft"><span>جمع اقلام</span><span>{% include "components/money.html" with amount=subtotal_rial unit=unit %}</span></div>
+    {% if preflight.summary.invoice_discount_rial %}
+      <div class="flex justify-between text-[13.5px] text-ink-soft"><span>تخفیف کل فاکتور</span><span class="text-[#BE185D]">−{% include "components/money.html" with amount=preflight.summary.invoice_discount_rial unit=unit %}</span></div>
+    {% endif %}
+    {% if preflight.summary.direct_cost_rial %}
+      <div class="flex justify-between text-[13.5px] text-ink-soft"><span>هزینهٔ حمل و مستقیم خرید</span><span>{% include "components/money.html" with amount=preflight.summary.direct_cost_rial unit=unit %}</span></div>
+    {% endif %}
+    <div class="h-px bg-line my-1"></div>
+    {% if net_total_rial is not None %}
+      <div class="flex justify-between items-baseline">
+        <span class="text-[15px] font-extrabold text-ink">مبلغ قابل پرداخت</span>
+        <span class="text-[20px] font-extrabold" style="color: {{ section.dark }}">{% include "components/money.html" with amount=net_total_rial unit=unit %}</span>
+      </div>
+      <div class="text-[12px] text-ink-muted">به حروف: {{ net_total_words }}</div>
+    {% else %}
+      <div class="text-[13px] text-ink-muted">به‌دلیل خطاهای زیر، جمع فاکتور محاسبه نشد.</div>
+    {% endif %}
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
+    <span class="text-[15px] font-extrabold text-ink">اثر این فاکتور</span>
+    {% for eff in stock_effects %}
+      <div class="flex justify-between gap-3">
+        <span class="text-ink-soft">موجودی {{ eff.name }}</span>
+        <span class="font-bold {% if eff.negative %}text-[#991B1B]{% else %}text-ink{% endif %}">{{ eff.before|fa_qty }} ← {{ eff.after|fa_qty }} {{ eff.unit }}</span>
+      </div>
+    {% empty %}
+      <div class="text-ink-soft">روی موجودی کالا اثری ندارد.</div>
+    {% endfor %}
+    <div class="text-ink-soft">
+      {% if is_sales %}فروش نسیه است: روی صندوق و بانک اثری ندارد و مبلغ به بدهی {{ party.name|default:"مشتری" }} اضافه می‌شود.
+      {% else %}خرید نسیه است: روی صندوق و بانک اثری ندارد و مبلغ به طلب {{ party.name|default:"تأمین‌کننده" }} اضافه می‌شود.{% endif %}
+    </div>
+  </section>
+
+  {% if preflight.blocking_errors %}
+    <section role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#991B1B]">
+      <div class="font-bold mb-1">پیش از ثبت باید این موارد رفع شوند:</div>
+      <ul class="list-disc pr-5 flex flex-col gap-1">{% for err in preflight.blocking_errors %}<li>{{ err }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+
+  {% if preflight.warnings %}
+    <section class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-[13.5px] text-[#92400E] flex flex-col gap-2">
+      <div class="font-bold">هشدارها — هر کدام را خوانده و تأیید کنید:</div>
+      {% for w in preflight.warnings %}
+        <label class="flex items-start gap-2 min-h-[44px]">
+          <input type="checkbox" class="mt-1 w-5 h-5 shrink-0" @change="checked += $event.target.checked ? 1 : -1">
+          <span>{{ w }}</span>
+        </label>
+      {% endfor %}
+      <input type="hidden" name="confirm_warnings" value="on">
+    </section>
+  {% endif %}
+
+  {% if not preflight.blocking_errors and not preflight.warnings %}
+    <div class="rounded-card border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-3 text-[13.5px] font-medium text-[#166534]">همهٔ کنترل‌ها موفق بود؛ فاکتور آمادهٔ ثبت قطعی است.</div>
+  {% endif %}
+
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
+    <button type="submit" name="action" value="edit" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">بازگشت و ویرایش</button>
+    <button type="submit" name="action" value="post"
+            {% if not preflight.can_post %}disabled{% endif %}
+            :disabled="{% if preflight.can_post %}checked < need{% else %}true{% endif %}"
+            class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت قطعی</button>
+  </div>
+</form>
+{% endblock %}

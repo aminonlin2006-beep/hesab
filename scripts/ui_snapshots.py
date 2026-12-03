@@ -300,6 +300,90 @@ def mobile_header_color(b: Browser) -> str:
     )
 
 
+# --------------------------------------------------------------------------- phase 5b: forms
+SALES_DARK = "rgb(21, 128, 61)"  # #15803D
+
+
+def _fill_invoice_form_js() -> str:
+    """Fill the sales invoice form like a user would (first customer, first two items)."""
+    return """
+(() => {
+  const fire = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); };
+  const party = document.querySelector('select[name=party_id]');
+  if (!party || party.options.length < 2) return 'no customer';
+  fire(party, party.options[party.options.length > 2 ? 2 : 1].value);
+  return 'ok';
+})()"""
+
+
+def shots_5b(b: "Browser", base: str, shot) -> None:
+    form_url = base + "/commerce/invoices/new/?type=sales"
+    for width, height, suffix in ((390, 844, "390"), (1280, 1000, "1280")):
+        print(f"== {suffix} sales invoice form (empty)")
+        b.viewport(width, height, remember=True)
+        b.goto(form_url)
+        for line in check_common(b, base):
+            print(line)
+        b.wait_true("document.querySelectorAll('select[name=line_item]').length === 1", "one item row rendered by Alpine")
+        color = b.js(
+            "(() => { const h = [...document.querySelectorAll('form h1')].find(e => e.textContent.includes('فاکتور فروش جدید'));"
+            " const box = h && h.closest('[style*=background-color]'); return box ? getComputedStyle(box).backgroundColor : null; })()"
+        )
+        if color != SALES_DARK:
+            raise CheckFailed(f"invoice header colour is {color}, expected {SALES_DARK}")
+        print(f"OK  header colour {color}")
+        if not b.js("[...document.querySelectorAll('button')].some(x => x.textContent.includes('ادامه و بازبینی'))"):
+            raise CheckFailed("«ادامه و بازبینی» button missing")
+        if b.js("document.body.innerText.includes('ثبت قطعی مستقیم')"):
+            raise CheckFailed("direct post button still present")
+        print("OK  action bar: ذخیرهٔ پیش‌نویس / ادامه و بازبینی")
+        shot(f"invoice_form_empty_{suffix}.png", full_page=suffix == "390")
+
+    print("== 390 sales invoice form (filled, two rows)")
+    b.viewport(390, 844, remember=True)
+    b.goto(form_url)
+    b.wait_true("window.Alpine && document.querySelectorAll('select[name=line_item]').length === 1", "form ready")
+    if b.js(_fill_invoice_form_js()) != "ok":
+        raise CheckFailed("demo data has no customer to select")
+    b.js("[...document.querySelectorAll('button')].find(x => x.textContent.includes('افزودن کالا یا خدمت')).click()")
+    b.wait_true("document.querySelectorAll('select[name=line_item]').length === 2", "second row added")
+    filled = b.js(
+        """(() => {
+          const fire = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); };
+          const items = [...document.querySelectorAll('select[name=line_item]')];
+          const opts = [...items[0].options].filter(o => o.value);
+          if (opts.length < 1) return 'no items';
+          fire(items[0], opts[0].value); fire(items[1], (opts[1] || opts[0]).value);
+          const qty = [...document.querySelectorAll('input[name=line_qty]')];
+          const price = [...document.querySelectorAll('input[name=line_price]')];
+          fire(qty[0], '۱۰'); fire(price[0], '۲۸۵٬۰۰۰'); fire(qty[1], '۲'); fire(price[1], '۱٬۹۸۰٬۰۰۰');
+          return 'ok';
+        })()"""
+    )
+    if filled != "ok":
+        raise CheckFailed(f"could not fill rows: {filled}")
+    b.wait_true(
+        "[...document.querySelectorAll('select[name=line_item]')].every(s => s.value)",
+        "items selected",
+    )
+    time.sleep(0.3)
+    shot("invoice_form_filled_390.png", full_page=True)
+
+    print("== 390 review page")
+    b.events.clear()
+    b.js("[...document.querySelectorAll('button')].find(x => x.textContent.includes('ادامه و بازبینی')).click()")
+    b.wait_event("Page.loadEventFired", timeout=40)
+    b.wait_true("document.body.innerText.includes('بازبینی فاکتور فروش')", "review page shown")
+    text = b.js("document.body.innerText")
+    for needed in ("مبلغ قابل پرداخت", "به حروف", "اثر این فاکتور", "ثبت قطعی", "بازگشت و ویرایش"):
+        if needed not in text:
+            raise CheckFailed(f"review page lacks {needed!r}")
+    if "۶٬۸۱۰٬۰۰۰" not in text:
+        raise CheckFailed("review total ۶٬۸۱۰٬۰۰۰ not shown")
+    print("OK  review: total ۶٬۸۱۰٬۰۰۰ تومان, words, effects, buttons")
+    shot("invoice_review_390.png", full_page=True)
+
+
 # --------------------------------------------------------------------------- session
 def django_session_cookie(username: str) -> tuple[str, str, str]:
     """Create a logged-in session for username (no password) and return (cookie_name, key, session_key)."""
@@ -352,7 +436,7 @@ def find_chrome(explicit: str | None) -> str:
 # --------------------------------------------------------------------------- main
 def run(args: argparse.Namespace) -> int:
     base = args.base_url.rstrip("/")
-    out = Path(args.out)
+    out = Path(args.out or (ROOT / "docs" / "screenshots" / f"phase{args.set}"))
     out.mkdir(parents=True, exist_ok=True)
     session_key = None
     if args.cookie:
@@ -373,110 +457,113 @@ def run(args: argparse.Namespace) -> int:
             print(f"SAVED {name} ({len(raw)} bytes, sha {digest})")
             return raw
 
-        dashboard = base + "/"
+        if args.set == "5b":
+            shots_5b(b, base, shot)
+        else:
+            dashboard = base + "/"
 
-        # ---------------- 390: dashboard
-        print("== 390 dashboard")
-        b.viewport(*MOBILE, remember=True)
-        b.goto(dashboard)
-        if "/login" in (b.js("location.pathname") or ""):
-            raise CheckFailed("redirected to login: session cookie not accepted")
-        for line in check_common(b, base):
-            print(line)
-        color = mobile_header_color(b)
-        if color != BRAND_900:
-            raise CheckFailed(f"mobile header background is {color}, expected {BRAND_900}")
-        print(f"OK  header background {color}")
-        nav = 'nav[aria-label="منوی اصلی"]'
-        b.wait_true(visible(nav), "bottom nav visible at 390")
-        fixed = b.js(
-            f"(() => {{ const n = document.querySelector({json.dumps(nav)}); const r = n.getBoundingClientRect();"
-            " return getComputedStyle(n).position === 'fixed' && Math.abs(r.bottom - innerHeight) < 1; })()"
-        )
-        if not fixed:
-            raise CheckFailed("bottom nav is not fixed to the bottom of the window")
-        print("OK  bottom nav fixed at bottom of window")
-        if b.js(visible("aside")):
-            raise CheckFailed("desktop sidebar is visible at 390")
-        print("OK  sidebar hidden at 390")
-        shot("dashboard_390.png", full_page=True)
+            # ---------------- 390: dashboard
+            print("== 390 dashboard")
+            b.viewport(*MOBILE, remember=True)
+            b.goto(dashboard)
+            if "/login" in (b.js("location.pathname") or ""):
+                raise CheckFailed("redirected to login: session cookie not accepted")
+            for line in check_common(b, base):
+                print(line)
+            color = mobile_header_color(b)
+            if color != BRAND_900:
+                raise CheckFailed(f"mobile header background is {color}, expected {BRAND_900}")
+            print(f"OK  header background {color}")
+            nav = 'nav[aria-label="منوی اصلی"]'
+            b.wait_true(visible(nav), "bottom nav visible at 390")
+            fixed = b.js(
+                f"(() => {{ const n = document.querySelector({json.dumps(nav)}); const r = n.getBoundingClientRect();"
+                " return getComputedStyle(n).position === 'fixed' && Math.abs(r.bottom - innerHeight) < 1; })()"
+            )
+            if not fixed:
+                raise CheckFailed("bottom nav is not fixed to the bottom of the window")
+            print("OK  bottom nav fixed at bottom of window")
+            if b.js(visible("aside")):
+                raise CheckFailed("desktop sidebar is visible at 390")
+            print("OK  sidebar hidden at 390")
+            shot("dashboard_390.png", full_page=True)
 
-        # ---------------- 390: sales sheet
-        print("== 390 sales sheet")
-        b.viewport(*MOBILE, remember=True)
-        b.goto(dashboard)
-        b.wait_true("window.Alpine", "Alpine ready")
-        if not b.js(click_by_text(nav + " button", "فروش")):
-            raise CheckFailed("'فروش' button not found in bottom nav")
-        b.wait_true(visible("[role=dialog]"), "sales dialog visible")
-        text = b.js("document.querySelector('[role=dialog]').innerText")
-        for needed in ("فاکتور فروش", "گزارش فروش"):
-            if needed not in text:
-                raise CheckFailed(f"sales dialog lacks {needed!r}")
-        print("OK  sales dialog shows فاکتور فروش and گزارش فروش")
-        time.sleep(0.4)
-        sales_raw = shot("sales_sheet_390.png", full_page=False)
+            # ---------------- 390: sales sheet
+            print("== 390 sales sheet")
+            b.viewport(*MOBILE, remember=True)
+            b.goto(dashboard)
+            b.wait_true("window.Alpine", "Alpine ready")
+            if not b.js(click_by_text(nav + " button", "فروش")):
+                raise CheckFailed("'فروش' button not found in bottom nav")
+            b.wait_true(visible("[role=dialog]"), "sales dialog visible")
+            text = b.js("document.querySelector('[role=dialog]').innerText")
+            for needed in ("فاکتور فروش", "گزارش فروش"):
+                if needed not in text:
+                    raise CheckFailed(f"sales dialog lacks {needed!r}")
+            print("OK  sales dialog shows فاکتور فروش and گزارش فروش")
+            time.sleep(0.4)
+            sales_raw = shot("sales_sheet_390.png", full_page=False)
 
-        # ---------------- 390: quick (+) sheet
-        print("== 390 quick sheet")
-        b.goto(dashboard)
-        b.wait_true("window.Alpine", "Alpine ready")
-        plus_selector = json.dumps(nav + ' button[aria-label="ثبت سند جدید"]')
-        clicked = b.js(
-            f"(() => {{ const el = document.querySelector({plus_selector});"
-            " if (!el) return false; el.click(); return true; })()"
-        )
-        if not clicked:
-            raise CheckFailed("'+' button not found (user may lack posting permissions)")
-        b.wait_true(visible("[role=dialog]"), "quick dialog visible")
-        label = b.js("document.querySelector('[role=dialog]').getAttribute('aria-label')")
-        if label != "ثبت سند جدید":
-            raise CheckFailed(f"quick dialog label is {label!r}")
-        print("OK  quick dialog 'ثبت سند جدید' visible")
-        time.sleep(0.4)
-        quick_raw = shot("quick_sheet_390.png", full_page=False)
-        if quick_raw == sales_raw:
-            raise CheckFailed("sales and quick sheet screenshots are identical")
+            # ---------------- 390: quick (+) sheet
+            print("== 390 quick sheet")
+            b.goto(dashboard)
+            b.wait_true("window.Alpine", "Alpine ready")
+            plus_selector = json.dumps(nav + ' button[aria-label="ثبت سند جدید"]')
+            clicked = b.js(
+                f"(() => {{ const el = document.querySelector({plus_selector});"
+                " if (!el) return false; el.click(); return true; })()"
+            )
+            if not clicked:
+                raise CheckFailed("'+' button not found (user may lack posting permissions)")
+            b.wait_true(visible("[role=dialog]"), "quick dialog visible")
+            label = b.js("document.querySelector('[role=dialog]').getAttribute('aria-label')")
+            if label != "ثبت سند جدید":
+                raise CheckFailed(f"quick dialog label is {label!r}")
+            print("OK  quick dialog 'ثبت سند جدید' visible")
+            time.sleep(0.4)
+            quick_raw = shot("quick_sheet_390.png", full_page=False)
+            if quick_raw == sales_raw:
+                raise CheckFailed("sales and quick sheet screenshots are identical")
 
-        # ---------------- 1280: dashboard
-        print("== 1280 dashboard")
-        b.viewport(*DESKTOP, remember=True)
-        b.goto(dashboard)
-        for line in check_common(b, base):
-            print(line)
-        b.wait_true(visible("aside"), "sidebar visible at 1280")
-        if b.js(visible(nav)):
-            raise CheckFailed("bottom nav visible at 1280")
-        print("OK  aside visible, bottom nav hidden at 1280")
-        shot("dashboard_1280.png", full_page=True)
+            # ---------------- 1280: dashboard
+            print("== 1280 dashboard")
+            b.viewport(*DESKTOP, remember=True)
+            b.goto(dashboard)
+            for line in check_common(b, base):
+                print(line)
+            b.wait_true(visible("aside"), "sidebar visible at 1280")
+            if b.js(visible(nav)):
+                raise CheckFailed("bottom nav visible at 1280")
+            print("OK  aside visible, bottom nav hidden at 1280")
+            shot("dashboard_1280.png", full_page=True)
 
-        # ---------------- 1280: sidebar on a sales page (section open by default)
-        print("== 1280 sidebar (sales page)")
-        b.goto(base + "/commerce/invoices/?type=sales")
-        b.wait_true("window.Alpine", "Alpine ready")
-        b.wait_true(visible("aside"), "sidebar visible")
-        open_items = b.js(
-            f"[...document.querySelectorAll('aside a')].filter(a => {VISIBLE_JS}(a)).map(a => a.textContent.trim())"
-        )
-        if "فاکتور فروش" not in open_items:
-            raise CheckFailed(f"sales section not open in sidebar on a sales page: {open_items}")
-        print("OK  sales section open in sidebar")
-        time.sleep(0.3)
-        shot("sidebar_1280.png", full_page=False)
+            # ---------------- 1280: sidebar on a sales page (section open by default)
+            print("== 1280 sidebar (sales page)")
+            b.goto(base + "/commerce/invoices/?type=sales")
+            b.wait_true("window.Alpine", "Alpine ready")
+            b.wait_true(visible("aside"), "sidebar visible")
+            open_items = b.js(
+                f"[...document.querySelectorAll('aside a')].filter(a => {VISIBLE_JS}(a)).map(a => a.textContent.trim())"
+            )
+            if "فاکتور فروش" not in open_items:
+                raise CheckFailed(f"sales section not open in sidebar on a sales page: {open_items}")
+            print("OK  sales section open in sidebar")
+            time.sleep(0.3)
+            shot("sidebar_1280.png", full_page=False)
 
-        # ---------------- 1280: reports section opened by click
-        print("== 1280 sidebar reports open")
-        b.goto(dashboard)
-        b.wait_true("window.Alpine", "Alpine ready")
-        if not b.js(click_by_text("aside button", "گزارش‌ها")):
-            raise CheckFailed("'گزارش‌ها' button not found in sidebar")
-        b.wait_true(
-            f"[...document.querySelectorAll('aside a')].some(a => a.textContent.trim() === 'سود و زیان' && {VISIBLE_JS}(a))",
-            "reports items visible in sidebar",
-        )
-        print("OK  reports section open in sidebar")
-        time.sleep(0.3)
-        shot("sidebar_reports_open_1280.png", full_page=False)
+            # ---------------- 1280: reports section opened by click
+            print("== 1280 sidebar reports open")
+            b.goto(dashboard)
+            b.wait_true("window.Alpine", "Alpine ready")
+            if not b.js(click_by_text("aside button", "گزارش‌ها")):
+                raise CheckFailed("'گزارش‌ها' button not found in sidebar")
+            b.wait_true(
+                f"[...document.querySelectorAll('aside a')].some(a => a.textContent.trim() === 'سود و زیان' && {VISIBLE_JS}(a))",
+                "reports items visible in sidebar",
+            )
+            print("OK  reports section open in sidebar")
+            time.sleep(0.3)
+            shot("sidebar_reports_open_1280.png", full_page=False)
     except CheckFailed as exc:
         print(f"FAIL {exc}")
         return 1
@@ -497,7 +584,8 @@ def main() -> int:
     parser.add_argument("--user", default="hesabb_demo_manager", help="user to log in as (no password needed)")
     parser.add_argument("--cookie", help="name=value session cookie instead of creating one via Django")
     parser.add_argument("--chrome", help="path to Chromium/Chrome")
-    parser.add_argument("--out", default=str(OUT_DIR), help="output directory")
+    parser.add_argument("--set", choices=("5a", "5b"), default="5a", help="which screenshot set to take")
+    parser.add_argument("--out", default=None, help="output directory (default docs/screenshots/phase<set>)")
     return run(parser.parse_args())
 
 

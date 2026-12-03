@@ -93,12 +93,12 @@ def _invoice_env(manager_user):
     return biz, customer, items
 
 
-def _post_invoice(client, customer, items, *, date, prices, qtys=None, action="draft"):
+def _post_invoice(client, customer, items, *, date, prices, qtys=None, action="draft", invoice_type="sales"):
     qtys = qtys or ["1"] * len(items)
     return client.post(
         reverse("commerce:invoice_create"),
         {
-            "invoice_type": "sales",
+            "invoice_type": invoice_type,
             "effective_date_jalali": date,
             "party_id": str(customer.id),
             "invoice_discount": "",
@@ -173,3 +173,61 @@ def test_invoice_form_requires_party(client, manager_user):
     )
     assert resp.status_code == 200
     assert "شخص را انتخاب کنید" in resp.content.decode()
+
+
+@pytest.mark.django_db
+def test_invoice_review_saves_nothing_and_shows_server_totals(client, manager_user):
+    from apps.commerce.models import Invoice
+
+    biz, customer, items = _invoice_env(manager_user)
+    client.force_login(manager_user)
+    resp = _post_invoice(
+        client, customer, items[:2], date="1405/09/12", prices=["۲۸۵٬۰۰۰", "۱٬۹۸۰٬۰۰۰"], qtys=["10", "2"], action="review"
+    )
+    assert resp.status_code == 200
+    html = resp.content.decode()
+    assert "بازبینی فاکتور فروش" in html
+    # 10 x 285,000 + 2 x 1,980,000 = 6,810,000 toman
+    assert "۶٬۸۱۰٬۰۰۰" in html
+    assert "شش میلیون و هشتصد و ده هزار تومان" in html
+    assert html.count('name="line_item"') == 2
+    assert 'value="review"' not in html
+    assert not Invoice.objects.filter(business=biz).exists()
+
+
+@pytest.mark.django_db
+def test_invoice_review_edit_returns_form_with_rows(client, manager_user):
+    biz, customer, items = _invoice_env(manager_user)
+    client.force_login(manager_user)
+    resp = _post_invoice(client, customer, items, date="1405/09/12", prices=["1", "2", "3"], action="edit")
+    assert resp.status_code == 200
+    rows, html = _rows_in(resp)
+    assert [r["price"] for r in rows] == ["1", "2", "3"]
+    assert 'value="review"' in html
+
+
+@pytest.mark.django_db
+def test_invoice_post_from_review(client, manager_user):
+    from apps.commerce.models import Invoice
+    from apps.commerce.services import create_party
+
+    biz, customer, items = _invoice_env(manager_user)
+    vendor = create_party(business=biz, name="تأمین‌کنندهٔ فرم", is_customer=False, is_vendor=True, actor=manager_user)
+    client.force_login(manager_user)
+    resp = _post_invoice(
+        client, vendor, items[:1], date="1405/09/12", prices=["۱۰۰٬۰۰۰"], qtys=["5"], action="post", invoice_type="purchase"
+    )
+    assert resp.status_code == 302
+    inv = Invoice.objects.get(business=biz)
+    assert inv.status == Invoice.STATUS_POSTED
+    assert inv.net_total_rial == 5_000_000
+
+
+@pytest.mark.django_db
+def test_invoice_form_has_no_direct_post_button(client, manager_user):
+    _invoice_env(manager_user)
+    client.force_login(manager_user)
+    html = client.get(reverse("commerce:invoice_create"), {"type": "sales"}).content.decode()
+    assert "ثبت قطعی مستقیم" not in html
+    assert 'value="review"' in html and "ادامه و بازبینی" in html
+    assert 'value="post"' not in html

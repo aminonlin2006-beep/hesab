@@ -49,6 +49,10 @@ from apps.core.form_inputs import (
     row_prefix,
 )
 from apps.core.types import (
+    amount_in_words,
+    format_qty_milli,
+    multiply_qty_price_rial,
+    to_persian_digits,
     format_jalali,
     jalali_to_gregorian,
     normalize_digits,
@@ -221,6 +225,130 @@ def _invoice_line_inputs(rows: list[dict[str, str]], unit: str) -> list[InvoiceL
     return lines
 
 
+def _invoice_section(invoice_type: str) -> dict[str, str]:
+    """Colours of the menu section the invoice belongs to (sales / purchase)."""
+    from apps.core.navigation import NAV_SECTIONS
+
+    wanted = "purchase" if invoice_type in (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN) else "sales"
+    return next(sec for sec in NAV_SECTIONS if sec["id"] == wanted)
+
+
+_FA_SEPARATORS = str.maketrans({",": "٬", ".": "٫"})
+
+
+def _item_meta(business, items) -> dict[str, dict[str, str]]:
+    """Per item: code, base unit and current stock text for the line cards (display only)."""
+    from apps.inventory.models import StockBalance
+
+    stock: dict[int, int] = {}
+    for bal in StockBalance.objects.filter(business=business, item__in=items):
+        stock[bal.item_id] = stock.get(bal.item_id, 0) + bal.qty_milli
+    meta: dict[str, dict[str, str]] = {}
+    for it in items:
+        is_goods = it.item_type == Item.TYPE_GOODS
+        meta[str(it.id)] = {
+            "name": it.name,
+            "code": to_persian_digits(it.code),
+            "unit": it.base_unit,
+            "stock": (
+                format_qty_milli(stock.get(it.id, 0), persian_digits=True).translate(_FA_SEPARATORS) + " " + it.base_unit
+            )
+            if is_goods
+            else "خدمت",
+        }
+    return meta
+
+
+def _render_invoice_review(
+    request,
+    *,
+    business,
+    form_values,
+    rows,
+    unit,
+    inv_type,
+    eff_date,
+    party_id,
+    line_inputs,
+    inv_disc,
+    direct_cost,
+) -> HttpResponse:
+    """«بازبینی پیش از ثبت»: server preflight + per-line amounts; the form values travel as hidden fields."""
+    from apps.inventory.models import StockBalance
+
+    party = Party.objects.filter(business=business, pk=party_id).first()
+    preflight = preflight_invoice(
+        business=business,
+        invoice_type=inv_type,
+        effective_date=eff_date,
+        party=party_id,
+        lines=line_inputs,
+        invoice_discount_rial=inv_disc,
+        direct_cost_rial=direct_cost,
+    )
+    item_ids = [ln.item for ln in line_inputs if ln.item]
+    items = {it.id: it for it in Item.objects.filter(business=business, pk__in=item_ids)}
+    accounts = {
+        acc.code: acc
+        for acc in Account.objects.filter(business=business, code__in=[ln.expense_account for ln in line_inputs if ln.expense_account])
+    }
+    stock: dict[int, int] = {}
+    for bal in StockBalance.objects.filter(business=business, item_id__in=item_ids):
+        stock[bal.item_id] = stock.get(bal.item_id, 0) + bal.qty_milli
+
+    sign = -1 if inv_type == Invoice.TYPE_SALES else 1
+    review_lines = []
+    moved: dict[int, int] = {}
+    for ln in line_inputs:
+        gross = multiply_qty_price_rial(ln.qty_milli, ln.unit_price_rial)
+        item = items.get(ln.item) if ln.item else None
+        if item is not None and item.item_type == Item.TYPE_GOODS:
+            moved[item.id] = moved.get(item.id, 0) + ln.qty_milli
+        review_lines.append(
+            {
+                "name": item.name if item else (accounts[ln.expense_account].name if ln.expense_account in accounts else ln.expense_account),
+                "unit": item.base_unit if item else "",
+                "qty_milli": ln.qty_milli,
+                "unit_price_rial": ln.unit_price_rial,
+                "line_discount_rial": ln.line_discount_rial,
+                "net_rial": gross - ln.line_discount_rial,
+            }
+        )
+    stock_effects = [
+        {
+            "name": items[item_id].name,
+            "unit": items[item_id].base_unit,
+            "before": stock.get(item_id, 0),
+            "after": stock.get(item_id, 0) + sign * qty,
+            "negative": stock.get(item_id, 0) + sign * qty < 0,
+        }
+        for item_id, qty in moved.items()
+    ]
+    summary = preflight.get("summary") or {}
+    net_total = summary.get("net_total_rial")
+    return render(
+        request,
+        "commerce/invoice_review.html",
+        {
+            "business": business,
+            "form_values": form_values,
+            "rows": rows,
+            "unit": unit,
+            "unit_label": "تومان" if unit == "toman" else "ریال",
+            "section": _invoice_section(inv_type),
+            "is_sales": inv_type == Invoice.TYPE_SALES,
+            "party": party,
+            "effective_date": eff_date,
+            "review_lines": review_lines,
+            "stock_effects": stock_effects,
+            "preflight": preflight,
+            "subtotal_rial": sum(rl["net_rial"] for rl in review_lines),
+            "net_total_rial": net_total,
+            "net_total_words": amount_in_words(net_total, unit) if net_total is not None else "",
+        },
+    )
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def invoice_create_view(request: HttpRequest) -> HttpResponse:
@@ -254,6 +382,9 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
     if not rows:
         rows = [_EMPTY_INVOICE_ROW.copy()]
 
+    if form_values["invoice_type"] not in (Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE):
+        form_values["invoice_type"] = default_type
+
     if request.method == "POST":
         action = request.POST.get("action", "draft")
         try:
@@ -264,7 +395,9 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             direct_cost = parse_form_amount(form_values["direct_cost"], unit, label="هزینهٔ مستقیم خرید")
             line_inputs = _invoice_line_inputs(rows, unit)
 
-            if action == "draft":
+            if action == "edit":
+                pass  # back from the review page: show the form again with the same values
+            elif action == "draft":
                 inv = create_draft_invoice(
                     business=business,
                     invoice_type=inv_type,
@@ -278,7 +411,8 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     ip_address=ip_addr,
                 )
                 messages.success(request, "پیش‌نویس فاکتور ذخیره شد.")
-            else:
+                return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+            elif action == "post":
                 inv = post_invoice(
                     business=business,
                     invoice_type=inv_type,
@@ -290,15 +424,35 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     direct_cost_rial=direct_cost,
                     description=form_values["description"],
                     idempotency_key=form_values["idempotency_key"],
-                    confirm_warnings=request.POST.get("confirm_warnings") == "true",
+                    confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
                     ip_address=ip_addr,
                 )
-                messages.success(request, f"فاکتور شماره {inv.number} قطعی شد.")
-            return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+                messages.success(request, f"فاکتور شماره {inv.number} ثبت قطعی شد.")
+                return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+            else:  # "review": read-only preflight, nothing is saved
+                if not line_inputs:
+                    raise FormInputError("دست‌کم یک ردیف کالا یا خدمت وارد کنید.")
+                return _render_invoice_review(
+                    request,
+                    business=business,
+                    form_values=form_values,
+                    rows=rows,
+                    unit=unit,
+                    inv_type=inv_type,
+                    eff_date=eff_date,
+                    party_id=party_id,
+                    line_inputs=line_inputs,
+                    inv_disc=inv_disc,
+                    direct_cost=direct_cost,
+                )
         except (ValueError, TypeError, ValidationError) as exc:
             error_message = form_error_message(exc)
 
     parties = Party.objects.filter(business=business, is_active=True).order_by("-is_system", "name")
+    if form_values["invoice_type"] == Invoice.TYPE_PURCHASE:
+        parties = parties.filter(is_vendor=True)
+    else:
+        parties = parties.filter(is_customer=True)
     items = Item.objects.filter(business=business, is_active=True).order_by("code")
     expense_accounts = [
         acc
@@ -321,6 +475,8 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             "rows": rows,
             "unit": unit,
             "unit_label": "تومان" if unit == "toman" else "ریال",
+            "section": _invoice_section(form_values["invoice_type"]),
+            "item_meta": _item_meta(business, items),
         },
     )
 
