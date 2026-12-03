@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}بازبینی پیش از ثبت — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4" x-data="{ need: {{ preflight.warnings|length }}, checked: 0 }">
+  {% csrf_token %}
+  {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  {% include "components/page_header.html" with title="بازبینی "|add:group.title subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">نوع</span><span class="font-bold text-ink">{{ type_label }}</span></div>
+    {% if party %}<div class="flex justify-between gap-3"><span class="text-ink-muted">شخص</span><span class="font-bold text-ink">{{ party.name }}</span></div>{% endif %}
+    {% if fa %}<div class="flex justify-between gap-3"><span class="text-ink-muted">{% if dest %}از{% else %}صندوق یا حساب{% endif %}</span><span class="font-bold text-ink">{{ fa.name }}</span></div>{% endif %}
+    {% if dest %}<div class="flex justify-between gap-3"><span class="text-ink-muted">به</span><span class="font-bold text-ink">{{ dest.name }}</span></div>{% endif %}
+    {% if contra %}<div class="flex justify-between gap-3"><span class="text-ink-muted">حساب</span><span class="font-bold text-ink">{{ contra.code|fa_digits }} — {{ contra.name }}</span></div>{% endif %}
+    {% if form_values.description %}<div class="flex justify-between gap-3"><span class="text-ink-muted">توضیحات</span><span class="text-ink">{{ form_values.description }}</span></div>{% endif %}
+    <div class="h-px bg-line my-1"></div>
+    <div class="flex justify-between items-baseline"><span class="text-[15px] font-extrabold text-ink">مبلغ</span><span class="text-[20px] font-extrabold" style="color: {{ section.dark }}">{{ amount_text }}</span></div>
+    {% if fee_text %}<div class="flex justify-between"><span class="text-ink-soft">کارمزد</span><span>{{ fee_text }}</span></div>{% endif %}
+    <div class="text-[12px] text-ink-muted">به حروف: {{ amount_words }}</div>
+  </section>
+
+  {% if cash_rows or party_balance %}
+    <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
+      <span class="text-[15px] font-extrabold text-ink">اثر این سند</span>
+      {% for row in cash_rows %}
+        <div class="flex justify-between gap-3"><span class="text-ink-soft">{{ row.label }}</span><span class="font-bold {% if row.after < 0 %}text-[#991B1B]{% else %}text-ink{% endif %}">{{ row.before|fa_money:unit }} ← {{ row.after|fa_money:unit }}</span></div>
+      {% endfor %}
+      {% if party_balance %}<div class="flex justify-between gap-3"><span class="text-ink-soft">{{ party.name }} پیش از این سند</span><span class="font-bold text-ink">{{ party_balance }}</span></div>{% endif %}
+    </section>
+  {% endif %}
+
+  {% if preflight.blocking_errors %}
+    <section role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#991B1B]">
+      <div class="font-bold mb-1">پیش از ثبت باید این موارد رفع شوند:</div>
+      <ul class="list-disc pr-5 flex flex-col gap-1">{% for err in preflight.blocking_errors %}<li>{{ err }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if preflight.warnings %}
+    <section class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-[13.5px] text-[#92400E] flex flex-col gap-2">
+      <div class="font-bold">هشدارها — هر کدام را خوانده و تأیید کنید:</div>
+      {% for w in preflight.warnings %}
+        <label class="flex items-start gap-2 min-h-[44px]"><input type="checkbox" class="mt-1 w-5 h-5 shrink-0" @change="checked += $event.target.checked ? 1 : -1"><span>{{ w }}</span></label>
+      {% endfor %}
+      <input type="hidden" name="confirm_warnings" value="on">
+    </section>
+  {% endif %}
+  {% if not preflight.blocking_errors and not preflight.warnings %}
+    <div class="rounded-card border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-3 text-[13.5px] font-medium text-[#166534]">همهٔ کنترل‌ها موفق بود؛ سند آمادهٔ ثبت قطعی است.</div>
+  {% endif %}
+
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
+    <button type="submit" name="action" value="edit" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">بازگشت و ویرایش</button>
+    <button type="submit" name="action" value="post" {% if not preflight.can_post %}disabled{% endif %}
+            :disabled="{% if preflight.can_post %}checked < need{% else %}true{% endif %}"
+            class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت قطعی</button>
+  </div>
+</form>
+{% endblock %}

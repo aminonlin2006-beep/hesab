@@ -307,7 +307,7 @@ def test_active_nav_item_uses_query_params():
     assert active("commerce:invoice_list", "type=sales&pick=return") == ("sales", "برگشت از فروش")
     assert active("commerce:party_list", "role=vendor") == ("purchase", "تأمین‌کنندگان")
     assert active("reporting:management", "section=balance") == ("reports", "ترازنامه")
-    assert active("treasury:tx_list", "tx_type=receipt") == ("treasury", "دریافت")
+    assert active("treasury:tx_create", "tx_type=receipt") == ("treasury", "دریافت")
     assert active("commerce:invoice_list", "")[1] == ""
 
 

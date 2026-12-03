@@ -198,4 +198,34 @@
       fa: fa
     };
   };
+
+  // ------------------------------------------------------------------ «دریافت و پرداخت» forms
+  window.hesabbTxForm = function (cfg) {
+    return {
+      txType: cfg.txType,
+      roles: cfg.roles || {},
+      party: { id: cfg.party ? String(cfg.party.id) : '', name: cfg.party ? cfg.party.name : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1 },
+      searchSeq: 0,
+      role() { return this.roles[this.txType] || ''; },
+      needsParty() { return !!this.role(); },
+      typeChanged() { this.party.id = ''; this.party.name = ''; this.party.q = ''; this.party.results = []; },
+      async searchParty() {
+        if (this.party.id && this.party.q !== this.party.name) { this.party.id = ''; }
+        var mine = ++this.searchSeq, state = this.party;
+        try {
+          var resp = await fetch(cfg.partyUrl + '?role=' + this.role() + '&q=' + encodeURIComponent(state.q || ''), { headers: { 'X-Requested-With': 'fetch' } });
+          if (!resp.ok) return;
+          var json = await resp.json();
+          if (mine !== this.searchSeq) return;
+          state.results = json.results || []; state.active = state.results.length ? 0 : -1; state.open = true;
+        } catch (e) { state.results = []; }
+      },
+      move(delta) {
+        var st = this.party; if (!st.results.length) return;
+        st.open = true; st.active = (st.active + delta + st.results.length) % st.results.length;
+      },
+      pickParty(p) { if (!p) return; this.party.id = String(p.id); this.party.name = p.name; this.party.q = p.name; this.party.open = false; },
+      fa: fa
+    };
+  };
 })();

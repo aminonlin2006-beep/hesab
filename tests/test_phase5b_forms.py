@@ -443,3 +443,67 @@ def test_cash_mode_menu_item_opens_form_in_cash_mode(client, manager_user):
     client.force_login(manager_user)
     html = client.get(reverse("commerce:invoice_create"), {"type": "sales", "mode": "cash"}).content.decode()
     assert "saleMode: 'cash'" in html and "صندوق فرم" in html
+
+
+# --------------------------------------------------------------------------- «دریافت و پرداخت» forms
+def _tx_post(client, **data):
+    payload = {"effective_date_jalali": "1405/09/12", "description": "", **data}
+    return client.post(reverse("treasury:tx_create") + f"?tx_type={data.get('tx_type', 'receipt')}", payload)
+
+
+@pytest.mark.django_db
+def test_tx_forms_open_for_every_menu_item(client, manager_user):
+    _cash_env(manager_user)
+    client.force_login(manager_user)
+    for tx_type in ("receipt", "payment", "expense_cash", "transfer", "owner_draw", "customer_refund", "free_cash_entry", "pos_settlement"):
+        resp = client.get(reverse("treasury:tx_create"), {"tx_type": tx_type})
+        assert resp.status_code == 200, tx_type
+        assert "ادامه و بازبینی" in resp.content.decode()
+
+
+@pytest.mark.django_db
+def test_receipt_review_then_post_in_toman(client, manager_user):
+    from apps.treasury.models import CashTransaction
+
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    client.force_login(manager_user)
+    common = dict(tx_type="receipt", party_id=str(customer.id), financial_account_id=str(cash.id), amount="۲۵۰٬۰۰۰", method="cash")
+    html = _tx_post(client, action="review", **common).content.decode()
+    assert "بازبینی دریافت از مشتری" in html and "۲۵۰٬۰۰۰ تومان" in html and "دویست و پنجاه هزار تومان" in html
+    assert "موجودی صندوق فرم" in html
+    assert not CashTransaction.objects.filter(business=biz).exists()
+    resp = _tx_post(client, action="post", **common)
+    assert resp.status_code == 302
+    tx = CashTransaction.objects.get(business=biz)
+    assert tx.tx_type == "receipt" and tx.amount_rial == 2_500_000 and tx.party_id == customer.id
+
+
+@pytest.mark.django_db
+def test_unpaid_expense_needs_no_cash_account(client, manager_user):
+    from apps.ledger.models import Account
+    from apps.treasury.models import CashTransaction
+
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    expense = Account.objects.filter(business=biz, code__startswith="61", is_postable=True, is_active=True).order_by("code").first()
+    client.force_login(manager_user)
+    resp = _tx_post(client, tx_type="expense_accrued", contra_account_code=expense.code, amount="۱۰۰٬۰۰۰", action="post")
+    assert resp.status_code == 302, resp.content.decode()[:1500]
+    tx = CashTransaction.objects.get(business=biz)
+    assert tx.tx_type == "expense_accrued" and tx.financial_account_id is None and tx.amount_rial == 1_000_000
+
+
+@pytest.mark.django_db
+def test_tx_form_errors_are_persian_and_keep_values(client, manager_user):
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    client.force_login(manager_user)
+    html = _tx_post(client, tx_type="receipt", financial_account_id=str(cash.id), amount="۲۵۰٬۰۰۰", action="review").content.decode()
+    assert "مشتری را انتخاب کنید" in html and 'value="۲۵۰٬۰۰۰"' in html
+    html = _tx_post(client, tx_type="payment", amount="12.55", action="review").content.decode()
+    assert "حداکثر یک رقم اعشار" in html
+
+
+@pytest.mark.django_db
+def test_owner_forms_need_owner_permission(client, operator_user):
+    client.force_login(operator_user)
+    assert client.get(reverse("treasury:tx_create"), {"tx_type": "owner_draw"}).status_code == 403
+    assert client.get(reverse("treasury:tx_create"), {"tx_type": "receipt"}).status_code in (200, 302)

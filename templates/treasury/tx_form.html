@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% load static hesabb_tags %}
+{% block title %}{{ group.title }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+{{ types_party_role|json_script:"tx-roles" }}
+<script src="{% static 'js/hesabb_forms.js' %}"></script>
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4"
+      x-data="hesabbTxForm({
+        txType: '{{ form_values.tx_type }}',
+        roles: JSON.parse(document.getElementById('tx-roles').textContent),
+        party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
+        partyUrl: '{% url "commerce:party_search" %}'
+      })">
+  {% csrf_token %}
+  <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+  {% url "treasury:tx_list" as list_url %}
+  {% include "components/page_header.html" with title=group.title dark_bg=section.dark back_url=list_url %}
+
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+    {% if group.types|length > 1 %}
+      <div role="radiogroup" aria-label="{{ group.title }}" class="grid grid-cols-2 gap-1 bg-[#F1F5F9] rounded-field p-1">
+        {% for value, label in group.types %}
+          <label class="h-10 rounded-[9px] flex items-center justify-center text-[14px] cursor-pointer"
+                 :class="txType === '{{ value }}' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft font-medium'"
+                 :style="txType === '{{ value }}' ? 'color: {{ section.dark }}' : ''">
+            <input type="radio" name="tx_type" value="{{ value }}" x-model="txType" @change="typeChanged()" class="sr-only">
+            <span>{{ label }}</span>
+          </label>
+        {% endfor %}
+      </div>
+    {% else %}
+      <input type="hidden" name="tx_type" value="{{ form_values.tx_type }}">
+    {% endif %}
+
+    <div class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]" x-show="needsParty()" x-cloak>
+      <span x-text="role() === 'vendor' ? (txType === 'expense_accrued' ? 'تأمین‌کننده (اختیاری)' : 'تأمین‌کننده') : 'مشتری'"></span>
+      <div class="relative" @click.outside="party.open = false">
+        <input type="hidden" name="party_id" :value="needsParty() ? party.id : ''">
+        <input type="text" x-model="party.q" @input.debounce.250ms="searchParty()" @focus="searchParty()"
+               @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
+               @keydown.enter.prevent="pickParty(party.results[party.active])" @keydown.escape="party.open = false"
+               role="combobox" :aria-expanded="party.open" aria-autocomplete="list" autocomplete="off"
+               :placeholder="role() === 'vendor' ? 'جست‌وجوی تأمین‌کننده با نام یا تلفن' : 'جست‌وجوی مشتری با نام یا تلفن'"
+               class="h-12 w-full rounded-field border-[1.5px] px-3 text-[15px] font-medium text-ink bg-surface" style="border-color: {{ section.color }}">
+        <ul x-show="party.open && party.results.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+          <template x-for="(p, i) in party.results" :key="p.id">
+            <li role="option" :aria-selected="i === party.active" @mousedown.prevent="pickParty(p)"
+                :class="i === party.active ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
+              <span class="text-[14px] font-bold text-ink" x-text="p.name"></span>
+              <bdi dir="ltr" class="text-[12px] text-ink-muted" x-text="fa(p.phone || '')"></bdi>
+            </li>
+          </template>
+        </ul>
+        <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted">شخصی پیدا نشد.</div>
+      </div>
+    </div>
+
+    {% if group_key == "free" %}
+      <div role="radiogroup" aria-label="جهت" class="grid grid-cols-2 gap-1 bg-[#F1F5F9] rounded-field p-1" x-data="{ dir: '{{ form_values.free_direction }}' }">
+        <label class="h-10 rounded-[9px] flex items-center justify-center text-[14px] cursor-pointer" :class="dir === 'in' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft'"><input type="radio" name="free_direction" value="in" x-model="dir" class="sr-only"><span>ورود وجه</span></label>
+        <label class="h-10 rounded-[9px] flex items-center justify-center text-[14px] cursor-pointer" :class="dir === 'out' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft'"><input type="radio" name="free_direction" value="out" x-model="dir" class="sr-only"><span>خروج وجه</span></label>
+      </div>
+    {% endif %}
+
+    <div class="grid grid-cols-2 gap-2.5">
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>مبلغ ({{ unit_label }})</span>
+        <input type="text" inputmode="decimal" name="amount" value="{{ form_values.amount }}" required placeholder="۰" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[16px] font-bold text-ink bg-surface">
+      </label>
+      {% include "components/field_jdate.html" with value=form_values.effective_date_jalali input_id="tx-date" %}
+    </div>
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+    {% if group_key == "expense" or group_key == "free" %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>{% if group_key == "expense" %}حساب هزینه{% else %}حساب مقابل{% endif %}</span>
+        <select name="contra_account_code" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
+          <option value="">انتخاب کنید...</option>
+          {% for acc in contra_accounts %}<option value="{{ acc.code }}" {% if form_values.contra_account_code == acc.code %}selected{% endif %}>{{ acc.code|fa_digits }} — {{ acc.name }}</option>{% endfor %}
+        </select>
+      </label>
+    {% endif %}
+
+    <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]" x-show="txType !== 'expense_accrued'">
+      <span>{% if group_key == "transfer" %}از صندوق یا حساب{% elif group_key == "pos" %}حساب بانکی کارت‌خوان{% else %}صندوق یا حساب بانکی{% endif %}</span>
+      <select name="financial_account_id" :disabled="txType === 'expense_accrued'" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
+        <option value="">انتخاب کنید...</option>
+        {% for fa in financial_accounts %}<option value="{{ fa.id }}" {% if form_values.financial_account_id == fa.id|stringformat:"s" %}selected{% endif %}>{{ fa.name }} ({{ fa.get_account_type_display }})</option>{% endfor %}
+      </select>
+    </label>
+
+    {% if group_key == "transfer" %}
+      <div class="grid grid-cols-2 gap-2.5">
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+          <span>به صندوق یا حساب</span>
+          <select name="destination_financial_account_id" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
+            <option value="">انتخاب کنید...</option>
+            {% for fa in financial_accounts %}<option value="{{ fa.id }}" {% if form_values.destination_financial_account_id == fa.id|stringformat:"s" %}selected{% endif %}>{{ fa.name }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+          <span>کارمزد ({{ unit_label }})</span>
+          <input type="text" inputmode="decimal" name="fee" value="{{ form_values.fee }}" placeholder="۰" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+        </label>
+      </div>
+    {% endif %}
+
+    {% if group_key == "receipt" %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>روش دریافت</span>
+        <select name="method" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
+          {% for value, label in methods %}<option value="{{ value }}" {% if form_values.method == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+    {% endif %}
+
+    <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+      <span>توضیحات (اختیاری)</span>
+      <textarea name="description" rows="2" class="rounded-field border-[1.5px] border-[#CBD5E1] p-2.5 text-[14px] text-ink bg-surface resize-none">{{ form_values.description }}</textarea>
+    </label>
+  </section>
+
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
+    <button type="submit" name="action" value="review" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+      <span>ادامه و بازبینی</span>
+      {% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
+    </button>
+  </div>
+</form>
+{% endblock %}

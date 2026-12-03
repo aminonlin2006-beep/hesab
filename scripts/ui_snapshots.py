@@ -358,6 +358,35 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
     print("OK  cash mode: cash box select shown, draft hidden")
     shot("invoice_form_cash_390.png", full_page=False)
 
+    print("== 390 receipt form and review")
+    b.viewport(390, 844, remember=True)
+    b.goto(base + "/treasury/transactions/new/?tx_type=receipt")
+    b.wait_true("window.Alpine && document.querySelector('input[name=party_id]')", "receipt form ready")
+    if b.js(_pick_first_js("input[role=combobox]")) != "ok":
+        raise CheckFailed("customer picker on receipt form returned no result")
+    ok = b.js(
+        """(() => {
+          const fire = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); };
+          const fa = document.querySelector('select[name=financial_account_id]');
+          const opt = [...fa.options].find(o => o.value);
+          if (!opt) return 'no account';
+          fire(fa, opt.value); fire(document.querySelector('input[name=amount]'), '۲۵۰٬۰۰۰');
+          return 'ok';
+        })()"""
+    )
+    if ok != "ok":
+        raise CheckFailed(f"receipt form: {ok}")
+    time.sleep(0.3)
+    shot("receipt_form_390.png", full_page=True)
+    b.events.clear()
+    b.js("document.querySelector('button[value=review]').click()")
+    b.wait_event("Page.loadEventFired", timeout=40)
+    b.wait_true("document.body.innerText.includes('بازبینی دریافت از مشتری')", "receipt review shown")
+    if "۲۵۰٬۰۰۰" not in b.js("document.body.innerText"):
+        raise CheckFailed("receipt review lacks the amount")
+    print("OK  receipt form -> review (۲۵۰٬۰۰۰ تومان)")
+    shot("receipt_review_390.png", full_page=True)
+
     print("== 390 date picker and item search open")
     b.viewport(390, 844, remember=True)
     b.goto(form_url)

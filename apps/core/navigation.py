@@ -47,13 +47,13 @@ NAV_SECTIONS: list[dict[str, Any]] = [
         "dark": "#1D4ED8",
         "icon": "swap",
         "items": [
-            {"label": "دریافت", "url_name": "treasury:tx_list", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow"},
-            {"label": "پرداخت", "url_name": "treasury:tx_list", "query": "tx_type=payment", "perm": "post_document", "icon": "outArrow"},
-            {"label": "ثبت هزینه", "url_name": "treasury:tx_list", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc"},
-            {"label": "انتقال وجه", "url_name": "treasury:tx_list", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap"},
-            {"label": "برداشت و آوردهٔ مالک", "url_name": "treasury:tx_list", "query": "tx_type=owner_draw", "perm": "owner_equity", "icon": "users"},
-            {"label": "استرداد وجه", "url_name": "treasury:tx_list", "query": "tx_type=customer_refund", "perm": "post_document", "icon": "ret"},
-            {"label": "سایر دریافت و پرداخت", "url_name": "treasury:tx_list", "query": "tx_type=free_cash_entry", "perm": "manual_journal", "icon": "doc"},
+            {"label": "دریافت", "url_name": "treasury:tx_create", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow"},
+            {"label": "پرداخت", "url_name": "treasury:tx_create", "query": "tx_type=payment", "perm": "post_document", "icon": "outArrow"},
+            {"label": "ثبت هزینه", "url_name": "treasury:tx_create", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc"},
+            {"label": "انتقال وجه", "url_name": "treasury:tx_create", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap"},
+            {"label": "برداشت و آوردهٔ مالک", "url_name": "treasury:tx_create", "query": "tx_type=owner_draw", "perm": "owner_equity", "icon": "users"},
+            {"label": "استرداد وجه", "url_name": "treasury:tx_create", "query": "tx_type=customer_refund", "perm": "post_document", "icon": "ret"},
+            {"label": "سایر دریافت و پرداخت", "url_name": "treasury:tx_create", "query": "tx_type=free_cash_entry", "perm": "manual_journal", "icon": "doc"},
             {"label": "فهرست دریافت و پرداخت", "url_name": "treasury:tx_list", "query": "", "perm": "view_reports", "icon": "list"},
         ],
     },
@@ -68,7 +68,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "حساب‌های بانکی", "url_name": "treasury:account_list", "query": "type=bank", "perm": "view_reports", "icon": "bank"},
             {"label": "صندوق‌ها", "url_name": "treasury:account_list", "query": "type=cash", "perm": "view_reports", "icon": "cash"},
             {"label": "گردش حساب", "url_name": "treasury:account_list", "query": "pick=turnover", "perm": "view_reports", "icon": "list"},
-            {"label": "واریز کارت‌خوان", "url_name": "treasury:tx_list", "query": "tx_type=pos_settlement", "perm": "post_document", "icon": "clock"},
+            {"label": "واریز کارت‌خوان", "url_name": "treasury:tx_create", "query": "tx_type=pos_settlement", "perm": "post_document", "icon": "clock"},
         ],
     },
     {
@@ -153,15 +153,15 @@ NAV_SECTIONS: list[dict[str, Any]] = [
 QUICK_ACTIONS: list[dict[str, str]] = [
     {"label": "فاکتور فروش", "url_name": "commerce:invoice_create", "query": "type=sales", "perm": "post_document", "icon": "receipt", "color": "#16A34A", "tint": "#DCFCE7"},
     {"label": "فروش نقدی", "url_name": "commerce:invoice_create", "query": "type=sales&mode=cash", "perm": "post_document", "icon": "cash", "color": "#0891B2", "tint": "#CFFAFE"},
-    {"label": "دریافت", "url_name": "treasury:tx_list", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow", "color": "#2563EB", "tint": "#DBEAFE"},
-    {"label": "پرداخت", "url_name": "treasury:tx_list", "query": "tx_type=payment", "perm": "post_document", "icon": "outArrow", "color": "#EA580C", "tint": "#FFEDD5"},
-    {"label": "ثبت هزینه", "url_name": "treasury:tx_list", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc", "color": "#DB2777", "tint": "#FCE7F3"},
+    {"label": "دریافت", "url_name": "treasury:tx_create", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow", "color": "#2563EB", "tint": "#DBEAFE"},
+    {"label": "پرداخت", "url_name": "treasury:tx_create", "query": "tx_type=payment", "perm": "post_document", "icon": "outArrow", "color": "#EA580C", "tint": "#FFEDD5"},
+    {"label": "ثبت هزینه", "url_name": "treasury:tx_create", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc", "color": "#DB2777", "tint": "#FCE7F3"},
 ]
 
 QUICK_SHEET_ACTIONS: list[dict[str, str]] = [
     *QUICK_ACTIONS,
     {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "cart", "color": "#EA580C", "tint": "#FFEDD5"},
-    {"label": "انتقال وجه", "url_name": "treasury:tx_list", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap", "color": "#2563EB", "tint": "#DBEAFE"},
+    {"label": "انتقال وجه", "url_name": "treasury:tx_create", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap", "color": "#2563EB", "tint": "#DBEAFE"},
     {"label": "برگشت از فروش", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret", "color": "#16A34A", "tint": "#DCFCE7"},
     {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "book", "color": "#4F46E5", "tint": "#E0E7FF"},
 ]
