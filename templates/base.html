@@ -25,7 +25,7 @@
             {% if active_business %}
               <span class="text-[12px] text-[#C7D2FE] truncate">{{ active_business.name }}</span>
             {% endif %}
-            <span class="text-[18px] font-extrabold truncate">{% block mobile_page_title %}حساب{% endblock %}</span>
+            <span class="text-[18px] font-extrabold truncate">{% block mobile_page_title %}{{ active_nav_item_label|default:"حساب" }}{% endblock %}</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <a href="{% url 'commerce:invoice_list' %}" aria-label="جست‌وجو" class="w-11 h-11 rounded-cta bg-white/15 text-white flex items-center justify-center">
@@ -49,7 +49,7 @@
         {% endblock %}
 
         <header class="hidden lg:flex items-center gap-3 px-6 pt-5 pb-2">
-          <h1 class="text-[24px] font-extrabold text-ink flex-1 truncate">{% block desktop_page_title %}{% block page_title %}پیشخوان{% endblock %}{% endblock %}</h1>
+          <h1 class="text-[24px] font-extrabold text-ink flex-1 truncate">{% block desktop_page_title %}{% block page_title %}{{ active_nav_item_label|default:"حساب" }}{% endblock %}{% endblock %}</h1>
           <form method="get" action="{% url 'commerce:invoice_list' %}" class="flex items-center gap-2 bg-surface border border-line rounded-field px-3 h-11 w-80">
             {% include "components/icon.html" with name="search" size="20" stroke="#64748B" %}
             <input type="search" name="q" value="{{ query|default:'' }}" placeholder="جست‌وجوی فاکتور با شماره یا نام شخص" aria-label="جست‌وجو" class="border-0 outline-none text-[14px] flex-1 min-w-0 bg-transparent text-ink">

@@ -287,3 +287,41 @@ def test_collectstatic_with_manifest_storage(tmp_path, settings):
     call_command("collectstatic", interactive=False, verbosity=0)
     assert (tmp_path / "collected" / "staticfiles.json").exists()
     assert not (BASE_DIR / "static/css/input.css").exists(), "Tailwind source must live outside static/"
+
+
+def test_active_nav_item_uses_query_params():
+    """The active menu item (page title + open sidebar section) follows the query string."""
+    from django.http import QueryDict
+
+    from apps.core.navigation import build_navigation_context
+    from apps.core.permissions import ALL_PERMISSIONS
+
+    perms = set(ALL_PERMISSIONS)
+
+    def active(view, query):
+        ctx = build_navigation_context(perms, current_view_name=view, current_query=QueryDict(query))
+        return ctx["active_nav_section_id"], ctx["active_nav_item_label"]
+
+    assert active("commerce:invoice_list", "type=purchase") == ("purchase", "فهرست فاکتورهای خرید")
+    assert active("commerce:invoice_list", "type=sales&q=x") == ("sales", "فهرست فاکتورهای فروش")
+    assert active("commerce:invoice_list", "type=sales&pick=return") == ("sales", "برگشت از فروش")
+    assert active("commerce:party_list", "role=vendor") == ("purchase", "تأمین‌کنندگان")
+    assert active("reporting:management", "section=balance") == ("reports", "ترازنامه")
+    assert active("treasury:tx_list", "tx_type=receipt") == ("treasury", "دریافت")
+    assert active("commerce:invoice_list", "")[1] == ""
+
+
+@pytest.mark.django_db
+def test_page_title_is_not_always_dashboard(client, manager_user):
+    """Non-dashboard pages must not show «پیشخوان» as their header title."""
+    biz = _setup_ui_env("p5a-title", manager_user, ROLE_MANAGER)
+    client.force_login(manager_user)
+    session = client.session
+    session["active_business_id"] = biz.id
+    session.save()
+
+    html = client.get(reverse("commerce:party_list"), {"role": "vendor"}).content.decode()
+    assert re.search(r"<h1[^>]*>\s*تأمین‌کنندگان\s*</h1>", html)
+    assert not re.search(r"<h1[^>]*>\s*پیشخوان\s*</h1>", html)
+    dashboard = client.get(reverse("core:dashboard")).content.decode()
+    assert re.search(r"<h1[^>]*>\s*پیشخوان\s*</h1>", dashboard)

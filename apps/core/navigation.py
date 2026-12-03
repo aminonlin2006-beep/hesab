@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import parse_qsl
 
 from django.urls import reverse
 
@@ -172,23 +173,43 @@ def _resolve_item_url(item: dict[str, Any]) -> str:
     return f"{base}?{q}" if q else base
 
 
-def build_navigation_context(user_permissions: set[str], current_view_name: str = "") -> dict[str, Any]:
-    """Filter NAV_SECTIONS and quick actions by user_permissions."""
+def _item_match_score(item: dict[str, Any], current_view_name: str, current_query: Any) -> int:
+    """-1 if the item does not describe the current page, else the number of matching query params."""
+    if not current_view_name or item["url_name"] != current_view_name:
+        return -1
+    params = parse_qsl(item.get("query") or "")
+    for key, value in params:
+        if current_query is None or current_query.get(key) != value:
+            return -1
+    return len(params)
+
+
+def build_navigation_context(
+    user_permissions: set[str], current_view_name: str = "", current_query: Any = None
+) -> dict[str, Any]:
+    """Filter NAV_SECTIONS and quick actions by user_permissions.
+
+    The active item is the visible item whose url_name equals the current view and
+    whose query params are all present in the request, preferring the most specific
+    one (e.g. ?type=sales&pick=return beats ?type=sales). Its label is the page title.
+    """
     sections: list[dict[str, Any]] = []
-    active_section_id = ""
+    best: tuple[int, str, str] = (-1, "", "")  # (score, section id, item label)
+    fallback_section_id = ""
     for sec in NAV_SECTIONS:
         visible_items: list[dict[str, Any]] = []
-        sec_active = False
         for item in sec["items"]:
             if item["perm"] in user_permissions:
                 resolved = {**item, "url": _resolve_item_url(item)}
                 visible_items.append(resolved)
-                if current_view_name and item["url_name"] == current_view_name:
-                    sec_active = True
+                if current_view_name and item["url_name"] == current_view_name and not fallback_section_id:
+                    fallback_section_id = sec["id"]
+                score = _item_match_score(item, current_view_name, current_query)
+                if score > best[0]:
+                    best = (score, sec["id"], item["label"])
         if visible_items:
             sections.append({**sec, "items": visible_items, "item_count": len(visible_items)})
-            if sec_active and not active_section_id:
-                active_section_id = sec["id"]
+    active_section_id = best[1] or fallback_section_id
 
     quick_row = [
         {**q, "url": _resolve_item_url(q)}
@@ -203,6 +224,7 @@ def build_navigation_context(user_permissions: set[str], current_view_name: str 
     return {
         "nav_sections": sections,
         "active_nav_section_id": active_section_id,
+        "active_nav_item_label": best[2],
         "quick_actions": quick_row,
         "quick_sheet_actions": quick_sheet,
     }
