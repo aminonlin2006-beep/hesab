@@ -305,3 +305,60 @@ def test_invoice_preview_requires_post_permission(client, viewer_user):
     client.force_login(viewer_user)
     resp = client.post(reverse("commerce:invoice_form_preview"), {"invoice_type": "sales"})
     assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+def test_party_search_filters_by_role_name_and_phone(client, manager_user):
+    from apps.commerce.services import create_party
+
+    biz, customer, items = _invoice_env(manager_user)
+    create_party(business=biz, name="رضا تأمین", is_customer=False, is_vendor=True, phone="09121112233", actor=manager_user)
+    create_party(business=biz, name="مینا خریدار", is_customer=True, phone="09354445566", actor=manager_user)
+    client.force_login(manager_user)
+    url = reverse("commerce:party_search")
+    names = lambda params: [r["name"] for r in client.get(url, params).json()["results"]]  # noqa: E731
+    assert "رضا تأمین" not in names({"role": "customer", "q": ""})
+    assert names({"role": "vendor", "q": "رضا"}) == ["رضا تأمین"]
+    assert names({"role": "customer", "q": "۰۹۳۵۴"}) == ["مینا خریدار"]
+
+
+@pytest.mark.django_db
+def test_item_search_by_code_barcode_name_with_default_price(client, manager_user):
+    from apps.inventory.models import Item
+    from apps.inventory.services import create_item
+
+    biz, customer, items = _invoice_env(manager_user)
+    create_item(
+        business=biz, item_type=Item.TYPE_GOODS, code="OIL-15", name="روغن آفتابگردان",
+        barcode="6260001112223", default_sale_price=2_850_000, actor=manager_user,
+    )
+    client.force_login(manager_user)
+    url = reverse("commerce:item_search")
+    by_barcode = client.get(url, {"q": "۶۲۶۰۰۰۱۱۱۲۲۲۳"}).json()["results"]
+    assert [r["name"] for r in by_barcode] == ["روغن آفتابگردان"]
+    assert by_barcode[0]["price"] == "۲۸۵٬۰۰۰"
+    assert client.get(url, {"q": "OIL-15"}).json()["results"][0]["name"] == "روغن آفتابگردان"
+    assert client.get(url, {"q": "آفتاب"}).json()["results"][0]["name"] == "روغن آفتابگردان"
+    assert client.get(url, {"q": "OIL-15", "type": "purchase"}).json()["results"][0]["price"] == ""
+
+
+@pytest.mark.django_db
+def test_pickers_need_post_permission(client, viewer_user):
+    client.force_login(viewer_user)
+    assert client.get(reverse("commerce:party_search")).status_code == 403
+    assert client.get(reverse("commerce:item_search")).status_code == 403
+
+
+@pytest.mark.django_db
+def test_invoice_form_uses_pickers_and_keeps_selection_after_error(client, manager_user):
+    biz, customer, items = _invoice_env(manager_user)
+    client.force_login(manager_user)
+    html = client.get(reverse("commerce:invoice_create"), {"type": "sales"}).content.decode()
+    assert '<select name="line_item"' not in html and '<select name="party_id"' not in html
+    assert "jdatePicker(" in html and "hesabbInvoiceForm(" in html
+    resp = _post_invoice(client, customer, items[:1], date="1405/13/01", prices=["1"])
+    html = resp.content.decode()
+    assert customer.name in html  # the chosen party is shown again
+    rows, _ = _rows_in(resp)
+    meta = json.loads(re.search(r'<script id="invoice-item-meta" type="application/json">(.*?)</script>', html, re.S).group(1))
+    assert meta[rows[0]["item"]]["name"] == items[0].name

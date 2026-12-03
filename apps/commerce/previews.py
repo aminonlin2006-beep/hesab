@@ -140,3 +140,82 @@ def invoice_form_preview(*, business, post, rows: list[dict[str, str]], unit: st
     result["totals"] = totals
     return result
 
+
+
+# --------------------------------------------------------------------------- pickers (Fix-23)
+PICKER_LIMIT = 20
+
+
+def amount_input_text(rials: int, unit: str) -> str:
+    """Rial amount as text for an amount input in the display unit (Persian digits, ٬ grouping)."""
+    rials = int(rials)
+    if unit == "toman":
+        whole, rem = divmod(rials, 10)
+        text = f"{whole:,}" + (f".{rem}" if rem else "")
+    else:
+        text = f"{rials:,}"
+    from apps.core.types import to_persian_digits
+
+    return to_persian_digits(text).translate(_FA_SEPARATORS)
+
+
+def search_parties(business, query: str, role: str) -> list[dict[str, Any]]:
+    """Active parties of the given role matching name or phone; walk-in customer only for sales."""
+    from django.db.models import Q
+
+    from apps.core.types import normalize_digits
+
+    qs = Party.objects.filter(business=business, is_active=True)
+    qs = qs.filter(is_vendor=True) if role == "vendor" else qs.filter(is_customer=True)
+    text = (query or "").strip()
+    if text:
+        digits = normalize_digits(text)
+        qs = qs.filter(Q(name__icontains=text) | Q(phone__icontains=digits))
+    rows = []
+    for party in qs.order_by("-is_system", "name")[:PICKER_LIMIT]:
+        rows.append({"id": party.id, "name": party.name, "phone": party.phone})
+    return rows
+
+
+def search_items(business, query: str, unit: str, *, for_sale: bool) -> list[dict[str, Any]]:
+    """Active items matching name, code or barcode; exact code/barcode first."""
+    from django.db.models import Case, IntegerField, Q, Value, When
+
+    from apps.core.types import format_qty_milli, normalize_digits, to_persian_digits
+    from apps.inventory.models import Item, StockBalance
+
+    text = (query or "").strip()
+    qs = Item.objects.filter(business=business, is_active=True)
+    if text:
+        code = normalize_digits(text)
+        qs = qs.filter(
+            Q(name__icontains=text) | Q(code__icontains=code) | Q(barcode=code)
+        ).annotate(
+            exact=Case(
+                When(Q(code__iexact=code) | Q(barcode=code), then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        ).order_by("exact", "code")
+    else:
+        qs = qs.order_by("code")
+    items = list(qs[:PICKER_LIMIT])
+    stock: dict[int, int] = {}
+    for bal in StockBalance.objects.filter(business=business, item__in=items):
+        stock[bal.item_id] = stock.get(bal.item_id, 0) + bal.qty_milli
+    rows = []
+    for it in items:
+        goods = it.item_type == Item.TYPE_GOODS
+        rows.append(
+            {
+                "id": it.id,
+                "name": it.name,
+                "code": to_persian_digits(it.code),
+                "unit": it.base_unit,
+                "stock": (format_qty_milli(stock.get(it.id, 0)).translate(_FA_SEPARATORS) + " " + it.base_unit)
+                if goods
+                else "خدمت",
+                "price": amount_input_text(it.default_sale_price, unit) if for_sale and it.default_sale_price else "",
+            }
+        )
+    return rows

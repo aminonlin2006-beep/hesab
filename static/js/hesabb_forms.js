@@ -1,0 +1,195 @@
+/* Hesabb form helpers (Phase 5b): Jalali date picker, party/item pickers, invoice form state.
+   No money is calculated here: amounts and totals always come from the server preview.
+   Jalali <-> Gregorian conversion follows jalaali-js (MIT, Behrang Noruzi Niya). */
+(function () {
+  'use strict';
+
+  // ------------------------------------------------------------------ Jalali calendar
+  var BREAKS = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
+  function div(a, b) { return ~~(a / b); }
+  function mod(a, b) { return a - ~~(a / b) * b; }
+  function jalCal(jy) {
+    var bl = BREAKS.length, gy = jy + 621, leapJ = -14, jp = BREAKS[0], jm, jump = 0, leap, leapG, march, n, i;
+    for (i = 1; i < bl; i += 1) {
+      jm = BREAKS[i]; jump = jm - jp;
+      if (jy < jm) break;
+      leapJ = leapJ + div(jump, 33) * 8 + div(mod(jump, 33), 4);
+      jp = jm;
+    }
+    n = jy - jp;
+    leapJ = leapJ + div(n, 33) * 8 + div(mod(n, 33) + 3, 4);
+    if (mod(jump, 33) === 4 && jump - n === 4) leapJ += 1;
+    leapG = div(gy, 4) - div((div(gy, 100) + 1) * 3, 4) - 150;
+    march = 20 + leapJ - leapG;
+    if (jump - n < 6) n = n - jump + div(jump + 4, 33) * 33;
+    leap = mod(mod(n + 1, 33) - 1, 4);
+    if (leap === -1) leap = 4;
+    return { leap: leap, gy: gy, march: march };
+  }
+  function g2d(gy, gm, gd) {
+    var d = div((gy + div(gm - 8, 6) + 100100) * 1461, 4) + div(153 * mod(gm + 9, 12) + 2, 5) + gd - 34840408;
+    return d - div(div(gy + 100100 + div(gm - 8, 6), 100) * 3, 4) + 752;
+  }
+  function d2g(jdn) {
+    var j = 4 * jdn + 139361631;
+    j = j + div(div(4 * jdn + 183187720, 146097) * 3, 4) * 4 - 3908;
+    var i = div(mod(j, 1461), 4) * 5 + 308;
+    var gd = div(mod(i, 153), 5) + 1, gm = mod(div(i, 153), 12) + 1, gy = div(j, 1461) - 100100 + div(8 - gm, 6);
+    return { gy: gy, gm: gm, gd: gd };
+  }
+  function j2d(jy, jm, jd) { var r = jalCal(jy); return g2d(r.gy, 3, r.march) + (jm - 1) * 31 - div(jm, 7) * (jm - 7) + jd - 1; }
+  function d2j(jdn) {
+    var g = d2g(jdn), jy = g.gy - 621, r = jalCal(jy), k = jdn - g2d(g.gy, 3, r.march), jm, jd;
+    if (k >= 0) {
+      if (k <= 185) { jm = 1 + div(k, 31); jd = mod(k, 31) + 1; return { jy: jy, jm: jm, jd: jd }; }
+      k -= 186;
+    } else {
+      jy -= 1; k += 179; if (r.leap === 1) k += 1;
+    }
+    jm = 7 + div(k, 30); jd = mod(k, 30) + 1;
+    return { jy: jy, jm: jm, jd: jd };
+  }
+  function monthLength(jy, jm) { return jm <= 6 ? 31 : jm <= 11 ? 30 : (jalCal(jy).leap === 0 ? 30 : 29); }
+
+  var FA = '۰۱۲۳۴۵۶۷۸۹';
+  function fa(v) { return String(v).replace(/[0-9]/g, function (d) { return FA[+d]; }); }
+  function ascii(v) {
+    return String(v || '').replace(/[۰-۹]/g, function (d) { return FA.indexOf(d); })
+      .replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/٫/g, '.');
+  }
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  var MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+
+  function todayJalali() {
+    var now = new Date();
+    return d2j(g2d(now.getFullYear(), now.getMonth() + 1, now.getDate()));
+  }
+
+  window.hesabbJalali = { toJalali: d2j, toJdn: j2d, gregorianToJdn: g2d, jdnToGregorian: d2g, monthLength: monthLength };
+
+  window.jdatePicker = function (initial) {
+    return {
+      value: initial || '',
+      open: false,
+      viewY: 0,
+      viewM: 0,
+      weekdays: ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'],
+      init() { this.syncView(); },
+      parsed() {
+        var m = /^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/.exec(ascii(this.value).trim());
+        if (!m) return null;
+        var y = +m[1], mo = +m[2], d = +m[3];
+        if (mo < 1 || mo > 12 || d < 1 || d > monthLength(y, mo)) return null;
+        return { jy: y, jm: mo, jd: d };
+      },
+      syncView() { var p = this.parsed() || todayJalali(); this.viewY = p.jy; this.viewM = p.jm; },
+      toggle() { if (!this.open) this.syncView(); this.open = !this.open; },
+      shift(delta) {
+        var m = this.viewM + delta, y = this.viewY;
+        if (m < 1) { m = 12; y -= 1; } if (m > 12) { m = 1; y += 1; }
+        this.viewY = y; this.viewM = m;
+      },
+      title() { return MONTHS[this.viewM - 1] + ' ' + fa(this.viewY); },
+      cells() {
+        var first = j2d(this.viewY, this.viewM, 1), lead = (first + 2) % 7, out = [], i, sel = this.parsed(), t = todayJalali();
+        for (i = 0; i < lead; i += 1) out.push({ key: 'b' + i, day: 0 });
+        for (i = 1; i <= monthLength(this.viewY, this.viewM); i += 1) {
+          out.push({
+            key: 'd' + i, day: i, label: fa(i),
+            selected: !!sel && sel.jy === this.viewY && sel.jm === this.viewM && sel.jd === i,
+            today: t.jy === this.viewY && t.jm === this.viewM && t.jd === i
+          });
+        }
+        return out;
+      },
+      pick(day) {
+        this.value = fa(this.viewY + '/' + pad(this.viewM) + '/' + pad(day));
+        this.open = false;
+        var input = this.$refs.dateInput;
+        if (input) { input.value = this.value; input.dispatchEvent(new Event('change', { bubbles: true })); }
+      },
+      today() { var t = todayJalali(); this.viewY = t.jy; this.viewM = t.jm; this.pick(t.jd); }
+    };
+  };
+
+  // ------------------------------------------------------------------ invoice form
+  function blankRow() { return { item: '', expense: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1 }; }
+
+  window.hesabbInvoiceForm = function (cfg) {
+    return {
+      isPurchase: !!cfg.isPurchase,
+      meta: cfg.meta || {},
+      rows: (cfg.rows || []).map(function (r) {
+        var row = Object.assign(blankRow(), r);
+        row.more = !!(r.discount || r.description);
+        row.q = (cfg.meta[r.item] && cfg.meta[r.item].name) || '';
+        return row;
+      }),
+      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1 },
+      preview: { lines: [], totals: null, party_balance: '', errors: [] },
+      seq: 0,
+      searchSeq: 0,
+      init() { var self = this; this.$nextTick(function () { self.refresh(); }); },
+      async refresh() {
+        var mine = ++this.seq;
+        try {
+          var resp = await fetch(cfg.previewUrl, { method: 'POST', body: new FormData(this.$refs.form), headers: { 'X-Requested-With': 'fetch' } });
+          if (!resp.ok) return;
+          var json = await resp.json();
+          if (mine === this.seq) this.preview = json;
+        } catch (e) { /* offline: totals still appear on the review page */ }
+      },
+      async lookup(url, state, extra) {
+        var mine = ++this.searchSeq;
+        try {
+          var resp = await fetch(url + '?q=' + encodeURIComponent(state.q || '') + (extra || ''), { headers: { 'X-Requested-With': 'fetch' } });
+          if (!resp.ok) return;
+          var json = await resp.json();
+          if (mine !== this.searchSeq) return;
+          state.results = json.results || [];
+          state.active = state.results.length ? 0 : -1;
+          state.open = true;
+        } catch (e) { state.results = []; }
+      },
+      move(state, delta) {
+        if (!state.results.length) return;
+        state.open = true;
+        state.active = (state.active + delta + state.results.length) % state.results.length;
+      },
+      // ---- party
+      searchParty() {
+        if (this.party.id && this.party.q !== this.party.name) { this.party.id = ''; }
+        this.lookup(cfg.partyUrl, this.party, '&role=' + (this.isPurchase ? 'vendor' : 'customer'));
+      },
+      pickParty(p) {
+        if (!p) return;
+        this.party.id = String(p.id); this.party.name = p.name; this.party.q = p.name; this.party.open = false;
+        var self = this; this.$nextTick(function () { self.refresh(); });
+      },
+      // ---- items
+      searchItem(row) {
+        if (row.item && row.q !== (this.meta[row.item] && this.meta[row.item].name)) { row.item = ''; }
+        this.lookup(cfg.itemUrl, row, '&type=' + (this.isPurchase ? 'purchase' : 'sales'));
+      },
+      pickItem(row, it) {
+        if (!it) return;
+        this.meta[String(it.id)] = { name: it.name, code: it.code, unit: it.unit, stock: it.stock };
+        row.item = String(it.id); row.q = it.name; row.open = false;
+        if (!row.price && it.price) row.price = it.price;
+        var self = this; this.$nextTick(function () { self.refresh(); });
+      },
+      addRow() { this.rows.push(blankRow()); var self = this; this.$nextTick(function () { self.refresh(); }); },
+      removeRow(i) {
+        if (this.rows.length > 1) this.rows.splice(i, 1); else this.rows[0] = blankRow();
+        var self = this; this.$nextTick(function () { self.refresh(); });
+      },
+      step(row, d) {
+        var n = ascii(row.qty), v = /^\d+(\.\d{1,3})?$/.test(n) ? Number(n) : 0;
+        row.qty = fa(Math.max(0, Math.round((v + d) * 1000) / 1000));
+        var self = this; this.$nextTick(function () { self.refresh(); });
+      },
+      count() { return fa(this.rows.length); },
+      fa: fa
+    };
+  };
+})();

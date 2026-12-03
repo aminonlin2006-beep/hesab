@@ -5,32 +5,21 @@
 {% block mobile_header %}{% endblock %}
 
 {% block content %}
+{% load static %}
 {{ rows|json_script:"invoice-rows" }}
 {{ item_meta|json_script:"invoice-item-meta" }}
+<script src="{% static 'js/hesabb_forms.js' %}"></script>
 <form method="post" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4" x-ref="form"
       @input.debounce.300ms="refresh()" @change.debounce.300ms="refresh()"
-      x-init="$nextTick(() => refresh())"
-      x-data="{
-        preview: { lines: [], totals: null, party_balance: '', errors: [] },
-        seq: 0,
-        async refresh() {
-          const mine = ++this.seq;
-          const data = new FormData(this.$refs.form);
-          try {
-            const resp = await fetch('{% url "commerce:invoice_form_preview" %}', { method: 'POST', body: data, headers: { 'X-Requested-With': 'fetch' } });
-            if (!resp.ok) return;
-            const json = await resp.json();
-            if (mine === this.seq) this.preview = json;
-          } catch (e) { /* offline: totals appear on the review page */ }
-        },
-        isPurchase: {% if form_values.invoice_type == 'purchase' %}true{% else %}false{% endif %},
-        rows: JSON.parse(document.getElementById('invoice-rows').textContent).map(r => ({...r, more: !!(r.discount || r.description)})),
+      x-data="hesabbInvoiceForm({
+        rows: JSON.parse(document.getElementById('invoice-rows').textContent),
         meta: JSON.parse(document.getElementById('invoice-item-meta').textContent),
-        addRow() { this.rows.push({ item: '', expense: '', qty: '1', price: '', discount: '', description: '', more: false }); this.$nextTick(() => this.refresh()); },
-        removeRow(i) { if (this.rows.length > 1) { this.rows.splice(i, 1); } else { this.rows[0] = { item: '', expense: '', qty: '1', price: '', discount: '', description: '', more: false }; } this.$nextTick(() => this.refresh()); },
-        ascii(v) { return String(v || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫', '.'); },
-        step(row, d) { const n = this.ascii(row.qty); const v = /^\d+(\.\d{1,3})?$/.test(n) ? Number(n) : 0; row.qty = String(Math.max(0, Math.round((v + d) * 1000) / 1000)); this.$nextTick(() => this.refresh()); }
-      }">
+        isPurchase: {% if form_values.invoice_type == 'purchase' %}true{% else %}false{% endif %},
+        party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
+        previewUrl: '{% url "commerce:invoice_form_preview" %}',
+        partyUrl: '{% url "commerce:party_search" %}',
+        itemUrl: '{% url "commerce:item_search" %}'
+      })">
   {% csrf_token %}
   <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
   <input type="hidden" name="invoice_type" value="{{ form_values.invoice_type }}">
@@ -49,19 +38,55 @@
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
     <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
       <span>{% if form_values.invoice_type == "purchase" %}تأمین‌کننده{% else %}مشتری{% endif %}</span>
-      <select name="party_id" required class="h-12 rounded-field border-[1.5px] px-3 text-[15px] font-medium text-ink bg-surface" style="border-color: {{ section.color }}">
-        <option value="">انتخاب کنید...</option>
-        {% for p in parties %}
-          <option value="{{ p.id }}" {% if form_values.party_id|stringformat:"s" == p.id|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
-        {% endfor %}
-      </select>
+      <div class="relative" @click.outside="party.open = false">
+        <input type="hidden" name="party_id" :value="party.id" value="{{ form_values.party_id }}">
+        <input type="text" x-model="party.q" @input.debounce.250ms="searchParty()" @focus="searchParty()"
+               @keydown.down.prevent="move(party, 1)" @keydown.up.prevent="move(party, -1)"
+               @keydown.enter.prevent="pickParty(party.results[party.active])" @keydown.escape="party.open = false"
+               role="combobox" :aria-expanded="party.open" aria-autocomplete="list" autocomplete="off"
+               placeholder="{% if form_values.invoice_type == 'purchase' %}جست‌وجوی تأمین‌کننده با نام یا تلفن{% else %}جست‌وجوی مشتری با نام یا تلفن{% endif %}"
+               class="h-12 w-full rounded-field border-[1.5px] px-3 text-[15px] font-medium text-ink bg-surface" style="border-color: {{ section.color }}">
+        <ul x-show="party.open && party.results.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+          <template x-for="(p, i) in party.results" :key="p.id">
+            <li role="option" :aria-selected="i === party.active" @mousedown.prevent="pickParty(p)"
+                :class="i === party.active ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
+              <span class="text-[14px] font-bold text-ink" x-text="p.name"></span>
+              <bdi dir="ltr" class="text-[12px] text-ink-muted" x-text="fa(p.phone || '')"></bdi>
+            </li>
+          </template>
+        </ul>
+        <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted">شخصی پیدا نشد.</div>
+      </div>
       <span class="text-[12px] font-medium text-[#BE185D]" x-show="preview.party_balance" x-text="preview.party_balance"></span>
     </label>
     <div class="grid grid-cols-2 gap-2.5">
-      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
-        <span>تاریخ</span>
-        <input type="text" inputmode="numeric" name="effective_date_jalali" value="{{ form_values.effective_date_jalali }}" required placeholder="۱۴۰۵/۰۹/۱۲" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
-      </label>
+      <div class="relative flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]" x-data="jdatePicker('{{ form_values.effective_date_jalali|escapejs }}')" @click.outside="open = false" @keydown.escape="open = false">
+        <label for="invoice-date">تاریخ</label>
+        <div class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] bg-surface flex items-center gap-1 pr-3 pl-1">
+          <input id="invoice-date" x-ref="dateInput" type="text" inputmode="numeric" name="effective_date_jalali" x-model="value" required placeholder="۱۴۰۵/۰۹/۱۲" class="flex-1 min-w-0 h-full bg-transparent border-0 text-[15px] font-medium text-ink focus:outline-none">
+          <button type="button" @click="toggle()" aria-label="باز کردن تقویم" class="w-10 h-10 rounded-[10px] flex items-center justify-center text-brand-600">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M9 3v4M15 3v4"></path></svg>
+          </button>
+        </div>
+        <div x-show="open" x-cloak role="dialog" aria-label="تقویم" class="absolute z-30 top-full mt-1 right-0 w-[296px] bg-surface border border-line rounded-card shadow-xl p-3 font-normal">
+          <div class="flex items-center justify-between mb-2">
+            <button type="button" @click="shift(-1)" aria-label="ماه قبل" class="w-10 h-10 rounded-[10px] bg-[#F1F5F9] text-ink flex items-center justify-center">{% include "components/icon.html" with name="chevronRight" size="18" %}</button>
+            <span class="text-[15px] font-extrabold text-ink" x-text="title()"></span>
+            <button type="button" @click="shift(1)" aria-label="ماه بعد" class="w-10 h-10 rounded-[10px] bg-[#F1F5F9] text-ink flex items-center justify-center">{% include "components/icon.html" with name="chevronLeft" size="18" %}</button>
+          </div>
+          <div class="grid grid-cols-7 gap-1 text-center text-[12px] text-ink-muted mb-1">
+            <template x-for="w in weekdays"><span x-text="w"></span></template>
+          </div>
+          <div class="grid grid-cols-7 gap-1">
+            <template x-for="c in cells()" :key="c.key">
+              <button type="button" @click="c.day && pick(c.day)" x-text="c.label || ''" :disabled="!c.day" :aria-hidden="!c.day"
+                      :class="!c.day ? 'invisible' : (c.selected ? 'bg-brand-600 text-white font-bold' : (c.today ? 'border border-brand-600 text-brand-600' : 'text-ink hover:bg-[#F1F5F9]'))"
+                      class="h-9 rounded-[9px] text-[14px]"></button>
+            </template>
+          </div>
+          <button type="button" @click="today()" class="mt-2 w-full min-h-[40px] rounded-field bg-[#E0E7FF] text-brand-700 text-[13px] font-bold">امروز</button>
+        </div>
+      </div>
       <div class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
         <span>شمارهٔ فاکتور</span>
         <span class="h-12 rounded-field border-[1.5px] border-dashed border-[#CBD5E1] px-3 flex items-center text-[13px] font-medium text-ink-muted">پس از ثبت قطعی</span>
@@ -72,17 +97,32 @@
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
     <div class="flex items-center justify-between">
       <span class="text-[15px] font-extrabold text-ink">اقلام فاکتور</span>
-      <span class="text-[12px] text-ink-muted" x-text="rows.length.toLocaleString('fa-IR') + ' قلم'"></span>
+      <span class="text-[12px] text-ink-muted" x-text="count() + ' قلم'"></span>
     </div>
 
     <template x-for="(row, idx) in rows" :key="idx">
       <div class="border border-line rounded-cta p-3 flex flex-col gap-2.5">
         <div class="flex items-start gap-2">
           <div class="flex-1 min-w-0 flex flex-col gap-1">
-            <select name="line_item" x-model="row.item" :aria-label="'کالا یا خدمت ردیف ' + (idx + 1).toLocaleString('fa-IR')" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[14.5px] font-bold text-ink bg-surface">
-              <option value="">انتخاب کالا یا خدمت...</option>
-              {% for it in items %}<option value="{{ it.id }}">{{ it.name }}</option>{% endfor %}
-            </select>
+            <div class="relative" @click.outside="row.open = false">
+              <input type="hidden" name="line_item" :value="row.item">
+              <input type="text" x-model="row.q" @input.debounce.250ms="searchItem(row)" @focus="searchItem(row)"
+                     @keydown.down.prevent="move(row, 1)" @keydown.up.prevent="move(row, -1)"
+                     @keydown.enter.prevent="pickItem(row, row.results[row.active])" @keydown.escape="row.open = false"
+                     role="combobox" :aria-expanded="row.open" aria-autocomplete="list" autocomplete="off"
+                     :aria-label="'کالا یا خدمت ردیف ' + fa(idx + 1)" placeholder="جست‌وجوی کالا با نام، کد یا بارکد"
+                     class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[14.5px] font-bold text-ink bg-surface">
+              <ul x-show="row.open && row.results.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+                <template x-for="(it, i) in row.results" :key="it.id">
+                  <li role="option" :aria-selected="i === row.active" @mousedown.prevent="pickItem(row, it)"
+                      :class="i === row.active ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex flex-col justify-center cursor-pointer">
+                    <span class="text-[14px] font-bold text-ink" x-text="it.name"></span>
+                    <span class="text-[12px] text-ink-muted">کد <bdi dir="ltr" x-text="it.code"></bdi> · <span x-text="it.stock"></span></span>
+                  </li>
+                </template>
+              </ul>
+              <div x-show="row.open && !row.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted">کالایی پیدا نشد.</div>
+            </div>
             <span class="text-[12px] text-ink-muted" x-show="row.item && meta[row.item]">کد <bdi dir="ltr" x-text="meta[row.item]?.code"></bdi> · موجودی: <span x-text="meta[row.item]?.stock"></span></span>
             <select name="line_expense_account" x-model="row.expense" x-show="isPurchase" :disabled="!isPurchase" aria-label="یا حساب هزینه" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
               <option value="">یا حساب هزینه / دارایی (بدون کالا)</option>

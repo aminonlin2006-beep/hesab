@@ -304,16 +304,25 @@ def mobile_header_color(b: Browser) -> str:
 SALES_DARK = "rgb(21, 128, 61)"  # #15803D
 
 
-def _fill_invoice_form_js() -> str:
-    """Fill the sales invoice form like a user would (first customer, first two items)."""
-    return """
-(() => {
-  const fire = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); };
-  const party = document.querySelector('select[name=party_id]');
-  if (!party || party.options.length < 2) return 'no customer';
-  fire(party, party.options[party.options.length > 2 ? 2 : 1].value);
-  return 'ok';
-})()"""
+def _pick_first_js(input_selector: str, index: int = 0) -> str:
+    """Focus a picker input (opens the search list) and choose the first result, like a user tap."""
+    return f"""
+(async () => {{
+  const input = document.querySelectorAll({json.dumps(input_selector)})[{index}];
+  if (!input) return 'no input';
+  input.focus();
+  input.dispatchEvent(new Event('focus'));
+  for (let i = 0; i < 40; i++) {{
+    const box = input.parentElement.querySelector('[role=listbox]');
+    const first = box && box.querySelector('[role=option]');
+    if (first && getComputedStyle(box).display !== 'none') {{
+      first.dispatchEvent(new MouseEvent('mousedown', {{bubbles: true}}));
+      return 'ok';
+    }}
+    await new Promise(r => setTimeout(r, 150));
+  }}
+  return 'no results';
+}})()"""
 
 
 def shots_5b(b: "Browser", base: str, shot) -> None:
@@ -324,7 +333,7 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
         b.goto(form_url)
         for line in check_common(b, base):
             print(line)
-        b.wait_true("document.querySelectorAll('select[name=line_item]').length === 1", "one item row rendered by Alpine")
+        b.wait_true("document.querySelectorAll('input[name=line_item]').length === 1", "one item row rendered by Alpine")
         color = b.js(
             "(() => { const h = [...document.querySelectorAll('form h1')].find(e => e.textContent.includes('فاکتور فروش جدید'));"
             " const box = h && h.closest('[style*=background-color]'); return box ? getComputedStyle(box).backgroundColor : null; })()"
@@ -339,21 +348,42 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
         print("OK  action bar: ذخیرهٔ پیش‌نویس / ادامه و بازبینی")
         shot(f"invoice_form_empty_{suffix}.png", full_page=suffix == "390")
 
+    print("== 390 date picker and item search open")
+    b.viewport(390, 844, remember=True)
+    b.goto(form_url)
+    b.wait_true("window.Alpine && document.querySelectorAll('input[name=line_item]').length === 1", "form ready")
+    b.js("document.querySelector('button[aria-label=\\'باز کردن تقویم\\']').click()")
+    b.wait_true(visible("[role=dialog][aria-label=تقویم]"), "calendar open")
+    title = b.js("document.querySelector('[role=dialog][aria-label=تقویم]').innerText")
+    if "آذر" not in title and "دی" not in title and "آبان" not in title:
+        print(f"NOTE calendar title: {title[:40]!r}")
+    print("OK  Jalali calendar opens")
+    shot("date_picker_390.png", full_page=False)
+    b.js("document.querySelector('button[aria-label=\\'باز کردن تقویم\\']').click()")
+    b.js("(() => { const i = document.querySelector(\"input[role=combobox][placeholder*='کالا']\"); i.focus(); i.dispatchEvent(new Event('focus')); })()")
+    b.wait_true(visible("input[name=line_item] ~ [role=listbox]") + " || " + visible("[role=listbox]"), "item search list open")
+    print("OK  item search list opens")
+    time.sleep(0.3)
+    shot("item_picker_390.png", full_page=False)
+
     print("== 390 sales invoice form (filled, two rows)")
     b.viewport(390, 844, remember=True)
     b.goto(form_url)
-    b.wait_true("window.Alpine && document.querySelectorAll('select[name=line_item]').length === 1", "form ready")
-    if b.js(_fill_invoice_form_js()) != "ok":
-        raise CheckFailed("demo data has no customer to select")
+    b.wait_true("window.Alpine && document.querySelectorAll('input[name=line_item]').length === 1", "form ready")
+    if b.js(_pick_first_js("input[role=combobox][placeholder*='مشتری']")) != "ok":
+        raise CheckFailed("customer picker returned no result")
+    b.wait_true("document.querySelector('input[name=party_id]').value", "customer chosen")
+    print("OK  customer picker")
     b.js("[...document.querySelectorAll('button')].find(x => x.textContent.includes('افزودن کالا یا خدمت')).click()")
-    b.wait_true("document.querySelectorAll('select[name=line_item]').length === 2", "second row added")
+    b.wait_true("document.querySelectorAll('input[name=line_item]').length === 2", "second row added")
+    for row in (0, 1):
+        if b.js(_pick_first_js("input[role=combobox][placeholder*='کالا']", row)) != "ok":
+            raise CheckFailed(f"item picker returned no result in row {row + 1}")
+    b.wait_true("[...document.querySelectorAll('input[name=line_item]')].every(i => i.value)", "items chosen")
+    print("OK  item picker (two rows)")
     filled = b.js(
         """(() => {
           const fire = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); };
-          const items = [...document.querySelectorAll('select[name=line_item]')];
-          const opts = [...items[0].options].filter(o => o.value);
-          if (opts.length < 1) return 'no items';
-          fire(items[0], opts[0].value); fire(items[1], (opts[1] || opts[0]).value);
           const qty = [...document.querySelectorAll('input[name=line_qty]')];
           const price = [...document.querySelectorAll('input[name=line_price]')];
           fire(qty[0], '۱۰'); fire(price[0], '۲۸۵٬۰۰۰'); fire(qty[1], '۲'); fire(price[1], '۱٬۹۸۰٬۰۰۰');
@@ -362,10 +392,6 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
     )
     if filled != "ok":
         raise CheckFailed(f"could not fill rows: {filled}")
-    b.wait_true(
-        "[...document.querySelectorAll('select[name=line_item]')].every(s => s.value)",
-        "items selected",
-    )
     b.wait_true("document.body.innerText.includes('۶٬۸۱۰٬۰۰۰')", "live server total ۶٬۸۱۰٬۰۰۰ on the form", timeout=10)
     b.wait_true("document.body.innerText.includes('۲٬۸۵۰٬۰۰۰')", "live row amount ۲٬۸۵۰٬۰۰۰ on the form", timeout=10)
     if not b.js("document.body.innerText.includes('مانده:')"):

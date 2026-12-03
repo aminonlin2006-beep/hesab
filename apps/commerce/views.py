@@ -476,7 +476,12 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             "unit": unit,
             "unit_label": "تومان" if unit == "toman" else "ریال",
             "section": _invoice_section(form_values["invoice_type"]),
-            "item_meta": _item_meta(business, items),
+            "item_meta": _item_meta(
+                business, items.filter(pk__in=[int(r["item"]) for r in rows if str(r["item"]).isdigit()])
+            ),
+            "selected_party": parties.filter(pk=int(form_values["party_id"])).first()
+            if str(form_values["party_id"]).isdigit()
+            else None,
         },
     )
 
@@ -496,6 +501,36 @@ def invoice_form_preview_view(request: HttpRequest) -> HttpResponse:
     rows = _invoice_rows_from_post(request.POST)
     return JsonResponse(
         invoice_form_preview(business=business, post=request.POST, rows=rows, unit=business.display_currency)
+    )
+
+
+@login_required
+@require_GET
+def party_search_view(request: HttpRequest) -> HttpResponse:
+    """Party picker search (Fix-23): ?q=name-or-phone&role=customer|vendor."""
+    from apps.commerce.previews import search_parties
+
+    business, _ = get_request_business(request)
+    if business is None:
+        return JsonResponse({"error": "no active business"}, status=400)
+    require_business_permission(request.user, business, PERM_POST_DOCUMENT, resource_type="Party")
+    role = "vendor" if request.GET.get("role") == "vendor" else "customer"
+    return JsonResponse({"results": search_parties(business, request.GET.get("q", "")[:100], role)})
+
+
+@login_required
+@require_GET
+def item_search_view(request: HttpRequest) -> HttpResponse:
+    """Item picker search (Fix-23): ?q=name-code-or-barcode&type=sales|purchase."""
+    from apps.commerce.previews import search_items
+
+    business, _ = get_request_business(request)
+    if business is None:
+        return JsonResponse({"error": "no active business"}, status=400)
+    require_business_permission(request.user, business, PERM_POST_DOCUMENT, resource_type="Item")
+    for_sale = request.GET.get("type", "sales") != "purchase"
+    return JsonResponse(
+        {"results": search_items(business, request.GET.get("q", "")[:100], business.display_currency, for_sale=for_sale)}
     )
 
 
