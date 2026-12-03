@@ -7,10 +7,11 @@
   <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
     <div>
       <h1 class="text-lg font-bold text-slate-900">{% if pick_return %}انتخاب فاکتور مرجع{% else %}فهرست فاکتورها و برگشت‌ها{% endif %}</h1>
+      {% if pick_return %}<p class="mt-1 text-sm text-slate-600">فاکتوری را که می‌خواهید برگشت بزنید انتخاب کنید.</p>{% endif %}
       <form method="get" class="mt-3 flex flex-wrap gap-2">
         {% if inv_type %}<input type="hidden" name="type" value="{{ inv_type }}">{% endif %}
         {% if pick_return %}<input type="hidden" name="pick" value="return">{% endif %}
-        <input type="search" name="q" value="{{ query }}" aria-label="جست‌وجوی فاکتور" placeholder="شخص، کالا یا شمارهٔ فاکتور" class="rounded-lg border px-3 py-2 text-sm">
+        <input type="search" name="q" value="{{ query }}" aria-label="جست‌وجوی فاکتور" placeholder="جست‌وجوی فاکتور با شماره یا نام شخص" class="rounded-lg border px-3 py-2 text-sm">
         <button class="rounded-lg border px-3 py-2 text-sm">جست‌وجو</button>
       </form>
       {% if not pick_return %}

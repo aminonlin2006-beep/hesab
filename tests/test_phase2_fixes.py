@@ -223,7 +223,7 @@ def test_fix07_b_prevent_double_consumption_and_return_reversal(p2_env):
         actor=acc,
     )
     # Reversing return while allocated to B must be blocked
-    with pytest.raises(ValidationError, match="ابتدا تخصیص اعتبار این برگشت را آزاد کنید"):
+    with pytest.raises(ValidationError, match="ابتدا تسویه با اعتبار این برگشت را لغو کنید"):
         reverse_invoice(
             invoice=ret,
             effective_date=jalali_to_gregorian("1405/01/08"),

@@ -195,3 +195,95 @@ def test_fix21_manifest_storage_and_sw_version():
     sw_text = (BASE_DIR / "static" / "sw.js").read_text(encoding="utf-8")
     app_ver = getattr(settings, "APP_VERSION", "")
     assert app_ver and app_ver in sw_text
+
+
+@pytest.mark.django_db
+def test_navigation_distinct_content(client, manager_user):
+    """Menu items that share a view must show different content (Fix-5a-b item 4)."""
+    from apps.commerce.models import Invoice, Party
+    from apps.treasury.models import FinancialAccount
+    from apps.treasury.services import create_financial_account
+
+    biz = _setup_ui_env("p5a-distinct", manager_user, ROLE_MANAGER)
+    fy = biz.fiscal_years.get()
+    alice = Party.objects.create(business=biz, name="آلیس مشتری", phone="09120000001")
+    bob = Party.objects.create(business=biz, name="باب تأمین‌کننده", is_customer=False, is_vendor=True)
+    inv_alice = Invoice.objects.create(business=biz, fiscal_year=fy, party=alice,
+                                       invoice_type=Invoice.TYPE_SALES, effective_date=fy.start_date,
+                                       created_by=manager_user)
+    inv_bob = Invoice.objects.create(business=biz, fiscal_year=fy, party=bob,
+                                     invoice_type=Invoice.TYPE_PURCHASE, effective_date=fy.start_date,
+                                     created_by=manager_user)
+    cash = create_financial_account(business=biz, account_type=FinancialAccount.TYPE_CASH,
+                                    name="صندوق اصلی", actor=manager_user)
+    bank = create_financial_account(business=biz, account_type=FinancialAccount.TYPE_BANK,
+                                    name="بانک ملت", actor=manager_user)
+
+    client.force_login(manager_user)
+    session = client.session
+    session["active_business_id"] = biz.id
+    session.save()
+
+    def main_of(resp):
+        html = resp.content.decode()
+        return html.split("<main", 1)[1].split("</main>", 1)[0]
+
+    def page(name, **params):
+        resp = client.get(reverse(name), params)
+        assert resp.status_code == 200, (name, params, resp.status_code)
+        return resp
+
+    # Customers vs vendors
+    assert bob.name not in main_of(page("commerce:party_list", role="customer"))
+    assert alice.name not in main_of(page("commerce:party_list", role="vendor"))
+
+    # Return picker: drafts excluded, helper text shown, return link only
+    picker = page("commerce:invoice_list", type="sales", pick="return")
+    assert inv_alice not in list(picker.context["invoices"])
+    assert "فاکتوری را که می‌خواهید برگشت بزنید انتخاب کنید" in picker.content.decode()
+
+    # Search: party name, phone and invoice number
+    assert list(page("commerce:invoice_list", q="آلیس").context["invoices"]) == [inv_alice]
+    assert list(page("commerce:invoice_list", q="۰۹۱۲۰۰۰۰۰۰۱").context["invoices"]) == [inv_alice]
+    assert inv_bob not in list(page("commerce:invoice_list", q="آلیس").context["invoices"])
+
+    # Bank vs cash
+    bank_rows = [r["obj"] for r in page("treasury:account_list", type="bank").context["account_rows"]]
+    cash_rows = [r["obj"] for r in page("treasury:account_list", type="cash").context["account_rows"]]
+    assert bank_rows == [bank] and cash_rows == [cash]
+    turnover = page("treasury:account_list", pick="turnover").content.decode()
+    assert "حساب را انتخاب کنید" in turnover
+    assert reverse("treasury:account_turnover", args=[cash.id]) in turnover
+
+    # Income statement vs balance sheet
+    income = main_of(page("reporting:management", section="income"))
+    balance = main_of(page("reporting:management", section="balance"))
+    assert "ترازنامه" not in income and "سود و زیان" in income
+    assert "ترازنامه" in balance and "صورت سود و زیان" not in balance
+
+    # Sales vs purchase report
+    sales = main_of(page("reporting:sales_purchase", kind="sales"))
+    purchase = main_of(page("reporting:sales_purchase", kind="purchase"))
+    assert "گزارش فروش" in sales and "خالص خرید" not in sales
+    assert "گزارش خرید" in purchase and "خالص فروش" not in purchase
+
+    # Kardex picker
+    kardex = page("inventory:item_list", pick="kardex").content.decode()
+    assert "کالا را انتخاب کنید" in kardex
+
+
+def test_negative_policy_option_values_are_codes():
+    """<option value> of policy selects must be model codes, never Persian labels."""
+    html = (BASE_DIR / "templates/treasury/accounts.html").read_text(encoding="utf-8")
+    assert 'value="allow_with_warning"' in html
+    assert 'value="اجازه بده با هشدار"' not in html
+
+
+def test_collectstatic_with_manifest_storage(tmp_path, settings):
+    """collectstatic must succeed with ManifestStaticFilesStorage (no unresolvable @import/url)."""
+    from django.core.management import call_command
+
+    settings.STATIC_ROOT = tmp_path / "collected"
+    call_command("collectstatic", interactive=False, verbosity=0)
+    assert (tmp_path / "collected" / "staticfiles.json").exists()
+    assert not (BASE_DIR / "static/css/input.css").exists(), "Tailwind source must live outside static/"

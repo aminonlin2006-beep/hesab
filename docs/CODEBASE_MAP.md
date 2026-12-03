@@ -134,10 +134,12 @@ templates/
 │   commerce/invoice_form.html
 │   treasury/opening.html
 │   …
+assets/css/input.css                     Tailwind v4 source (kept outside static/ so
+│       ManifestStaticFilesStorage does not post-process @import "tailwindcss")
+
 static/
 │   sw.js                                 service worker: method≠GET guard,
 │       STATIC_PREFIX check
-│   input.css                             Tailwind v4 source
 │   app.css                               compiled output
 │   vendor/
 │       alpine.min.js

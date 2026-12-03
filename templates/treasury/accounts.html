@@ -6,6 +6,7 @@
 <div class="space-y-6">
   <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <h1 class="mb-1 text-lg font-bold text-slate-900">{% if pick_turnover %}انتخاب حساب برای مشاهدهٔ گردش{% elif account_type == 'bank' %}حساب‌های بانکی{% elif account_type == 'cash' %}صندوق‌ها{% else %}صندوق‌ها و حساب‌های بانکی{% endif %}</h1>
+    {% if pick_turnover %}<p class="mb-2 text-sm text-slate-600">حساب را انتخاب کنید.</p>{% endif %}
     <p class="mb-4 text-xs text-slate-500">تغییر سیاست مانده منفی فقط با مجوز مدیر و ذکر دلیل الزامی مجاز است.</p>
 
     {% if not pick_turnover and "add_account" in user_permissions %}
@@ -68,7 +69,7 @@
                   <input type="hidden" name="account_id" value="{{ row.obj.id }}">
                   <select name="negative_balance_policy" class="w-full rounded border bg-white px-2 py-1 text-xs">
                     <option value="block" {% if row.obj.negative_balance_policy == 'block' %}selected{% endif %}>اجازه نده</option>
-                    <option value="اجازه بده با هشدار" {% if row.obj.negative_balance_policy == 'اجازه بده با هشدار' %}selected{% endif %}>اجازه بده با هشدار</option>
+                    <option value="allow_with_warning" {% if row.obj.negative_balance_policy == 'allow_with_warning' %}selected{% endif %}>اجازه بده با هشدار</option>
                   </select>
                   <input type="text" name="reason" required placeholder="دلیل تغییر سیاست..." class="w-full rounded border px-2 py-1 text-xs">
                   <button type="submit" class="rounded bg-amber-600 px-3 py-1 text-xs text-white">ذخیره سیاست</button>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}گزارش‌های مدیریتی سود و ترازنامه | حساب{% endblock %}
+{% block title %}{% if management_section == 'balance' %}ترازنامه{% elif management_section == 'income' %}سود و زیان{% else %}گزارش‌های مدیریتی{% endif %} | حساب{% endblock %}
 {% block content %}
 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
   <h1 class="text-xl font-bold text-slate-900">{% if management_section == 'balance' %}ترازنامه{% elif management_section == 'income' %}سود و زیان{% else %}گزارش‌های مدیریتی{% endif %}</h1>

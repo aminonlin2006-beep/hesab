@@ -156,12 +156,10 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
     query = request.GET.get("q", "").strip()[:150]
     if query:
         normalized = normalize_digits(query)
-        matches = Q(party__name__icontains=query) | Q(lines__item__name__icontains=query) | Q(lines__item__code__icontains=normalized)
-        if normalized.isascii() and normalized.isdecimal() and len(normalized) <= 19:
-            number = int(normalized)
-            if number <= 2**63 - 1:
-                matches |= Q(number=number)
-        invoices = invoices.filter(matches).distinct()
+        matches = Q(party__name__icontains=query) | Q(party__phone__icontains=normalized)
+        if normalized.isascii() and normalized.isdecimal() and len(normalized) <= 18:
+            matches |= Q(number=int(normalized))
+        invoices = invoices.filter(matches)
     invoices = invoices.order_by("-effective_date", "-id")[:100]
 
     return render(

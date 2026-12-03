@@ -41,7 +41,7 @@ python manage.py migrate --noinput
 CI=1 python -m pytest -q
 
 # 5. Tailwind build (one‑off or watch)
-./bin/tailwindcss -i static/css/input.css -o static/css/app.css --minify
+./bin/tailwindcss -i assets/css/input.css -o static/css/app.css --minify
 
 # 6. Seed demo data (idempotent)
 python manage.py seed_demo_data

@@ -6,6 +6,7 @@
 <div class="space-y-6">
   <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <h1 class="mb-1 text-lg font-bold text-slate-900">{% if pick_kardex %}انتخاب کالا برای مشاهدهٔ کاردکس{% else %}کالاها و خدمات{% endif %}</h1>
+    {% if pick_kardex %}<p class="mb-2 text-sm text-slate-600">کالا را انتخاب کنید.</p>{% endif %}
     <p class="mb-4 text-xs text-slate-500">حساب درآمد فقط از گروه ۴۱ یا ۴۲ قابل انتخاب است. برای کالاها، ردیف موجودی صفر به‌صورت خودکار ایجاد می‌شود.</p>
 
     {% if not pick_kardex and "add_account" in user_permissions %}

@@ -38,6 +38,7 @@
 
 {% if report %}
 <div class="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-4">
+  {% if report_kind != 'purchase' %}
   <div class="rounded-xl border border-slate-200 bg-white p-4">
     <div class="text-xs text-slate-500">خالص فروش</div>
     <div class="mt-1 font-bold text-emerald-700">{{ report.summary.net_sales|fa_money:report.display_currency }}</div>
@@ -47,6 +48,8 @@
     <div class="text-xs text-slate-500">برگشت از فروش</div>
     <div class="mt-1 font-bold text-rose-700">{{ report.summary.sales_returns|fa_money:report.display_currency }}</div>
   </div>
+  {% endif %}
+  {% if report_kind != 'sales' %}
   <div class="rounded-xl border border-slate-200 bg-white p-4">
     <div class="text-xs text-slate-500">خالص خرید</div>
     <div class="mt-1 font-bold text-slate-900">{{ report.summary.net_purchases|fa_money:report.display_currency }}</div>
@@ -57,6 +60,7 @@
     <div class="mt-1 font-bold text-slate-800">{{ report.summary.purchase_returns|fa_money:report.display_currency }}</div>
     <div class="text-xs text-slate-500">حمل مستقیم خرید: {{ report.summary.purchase_direct_cost|fa_money:report.display_currency }}</div>
   </div>
+  {% endif %}
 </div>
 
 <div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -67,10 +71,10 @@
         <tr>
           <th class="px-3 py-2 text-right">کد</th>
           <th class="px-3 py-2 text-right">عنوان</th>
-          <th class="px-3 py-2 text-right">تعداد فروش</th>
-          <th class="px-3 py-2 text-right">مبلغ فروش</th>
-          <th class="px-3 py-2 text-right">تعداد خرید</th>
-          <th class="px-3 py-2 text-right">مبلغ خرید</th>
+          {% if report_kind != 'purchase' %}<th class="px-3 py-2 text-right">تعداد فروش</th>
+          <th class="px-3 py-2 text-right">مبلغ فروش</th>{% endif %}
+          {% if report_kind != 'sales' %}<th class="px-3 py-2 text-right">تعداد خرید</th>
+          <th class="px-3 py-2 text-right">مبلغ خرید</th>{% endif %}
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
@@ -78,10 +82,10 @@
         <tr>
           <td class="px-3 py-2">{{ row.code|fa_digits }}</td>
           <td class="px-3 py-2 font-medium">{{ row.name }}</td>
-          <td class="px-3 py-2">{{ row.sales_qty_milli|fa_qty }}</td>
-          <td class="px-3 py-2">{{ row.sales_net|fa_money:report.display_currency }}</td>
-          <td class="px-3 py-2">{{ row.purchase_qty_milli|fa_qty }}</td>
-          <td class="px-3 py-2">{{ row.purchase_net|fa_money:report.display_currency }}</td>
+          {% if report_kind != 'purchase' %}<td class="px-3 py-2">{{ row.sales_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2">{{ row.sales_net|fa_money:report.display_currency }}</td>{% endif %}
+          {% if report_kind != 'sales' %}<td class="px-3 py-2">{{ row.purchase_qty_milli|fa_qty }}</td>
+          <td class="px-3 py-2">{{ row.purchase_net|fa_money:report.display_currency }}</td>{% endif %}
         </tr>
         {% endfor %}
       </tbody>
