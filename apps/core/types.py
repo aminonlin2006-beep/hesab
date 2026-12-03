@@ -246,3 +246,62 @@ def format_jalali(
     j_date = gregorian_to_jalali(value)
     text = f"{j_date.year:04d}/{j_date.month:02d}/{j_date.day:02d}"
     return to_persian_digits(text) if persian_digits else text
+
+
+# --------------------------------------------------------------------------- number to Persian words
+_ONES = ("", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه")
+_TEENS = ("ده", "یازده", "دوازده", "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده")
+_TENS = ("", "", "بیست", "سی", "چهل", "پنجاه", "شصت", "هفتاد", "هشتاد", "نود")
+_HUNDREDS = ("", "صد", "دویست", "سیصد", "چهارصد", "پانصد", "ششصد", "هفتصد", "هشتصد", "نهصد")
+_SCALES = ("", "هزار", "میلیون", "میلیارد", "هزار میلیارد", "میلیون میلیارد")
+
+
+def _three_digits_to_words(n: int) -> list[str]:
+    parts: list[str] = []
+    hundreds, rest = divmod(n, 100)
+    if hundreds:
+        parts.append(_HUNDREDS[hundreds])
+    if 10 <= rest < 20:
+        parts.append(_TEENS[rest - 10])
+    else:
+        tens, ones = divmod(rest, 10)
+        if tens:
+            parts.append(_TENS[tens])
+        if ones:
+            parts.append(_ONES[ones])
+    return parts
+
+
+def number_to_persian_words(value: int) -> str:
+    """Integer to Persian words: 6_710_000 -> «شش میلیون و هفتصد و ده هزار»."""
+    _reject_float(value)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError("number_to_persian_words expects an int")
+    if value == 0:
+        return "صفر"
+    if value < 0:
+        return "منفی " + number_to_persian_words(-value)
+    groups: list[int] = []
+    n = value
+    while n:
+        n, group = divmod(n, 1000)
+        groups.append(group)
+    if len(groups) > len(_SCALES):
+        raise ValueError("number too large for words")
+    chunks: list[str] = []
+    for scale_index in range(len(groups) - 1, -1, -1):
+        group = groups[scale_index]
+        if not group:
+            continue
+        words = " و ".join(_three_digits_to_words(group))
+        scale = _SCALES[scale_index]
+        chunks.append(f"{words} {scale}" if scale else words)
+    return " و ".join(chunks)
+
+
+def amount_in_words(rials: Rial, display_unit: str = "toman") -> str:
+    """Rial amount in words in the display unit (falls back to Rial when Toman has a fraction)."""
+    _reject_float(rials)
+    if display_unit == "toman" and int(rials) % 10 == 0:
+        return f"{number_to_persian_words(int(rials) // 10)} تومان"
+    return f"{number_to_persian_words(int(rials))} ریال"

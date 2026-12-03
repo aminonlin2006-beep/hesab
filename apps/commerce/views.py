@@ -39,6 +39,15 @@ from apps.core.permissions import (
     PERM_VIEW_REPORTS,
 )
 from apps.core.services import extract_client_ip, require_business_permission
+from apps.core.form_inputs import (
+    FormInputError,
+    form_error_message,
+    parse_form_amount,
+    parse_form_date,
+    parse_form_id,
+    parse_form_qty,
+    row_prefix,
+)
 from apps.core.types import (
     format_jalali,
     jalali_to_gregorian,
@@ -169,6 +178,49 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
     )
 
 
+_EMPTY_INVOICE_ROW = {"item": "", "expense": "", "qty": "1", "price": "", "discount": "", "description": ""}
+_INVOICE_ROW_FIELDS = (
+    ("item", "line_item"),
+    ("expense", "line_expense_account"),
+    ("qty", "line_qty"),
+    ("price", "line_price"),
+    ("discount", "line_discount"),
+    ("description", "line_description"),
+)
+
+
+def _invoice_rows_from_post(post) -> list[dict[str, str]]:
+    """Raw row values exactly as typed, so they can be shown again after an error (Fix-22)."""
+    columns = {key: post.getlist(field) for key, field in _INVOICE_ROW_FIELDS}
+    count = max((len(values) for values in columns.values()), default=0)
+    return [
+        {key: (columns[key][i] if i < len(columns[key]) else "")[:200] for key, _ in _INVOICE_ROW_FIELDS}
+        for i in range(count)
+    ]
+
+
+def _invoice_line_inputs(rows: list[dict[str, str]], unit: str) -> list[InvoiceLineInput]:
+    lines: list[InvoiceLineInput] = []
+    for idx, row in enumerate(rows, start=1):
+        has_ref = bool(row["item"] or row["expense"])
+        has_amount = any(normalize_digits(row[k]).strip("0., ") for k in ("price", "discount"))
+        if not has_ref:
+            if has_amount or row["description"].strip():
+                raise FormInputError(f"{row_prefix(idx)}کالا، خدمت یا حساب هزینه را انتخاب کنید.")
+            continue
+        lines.append(
+            InvoiceLineInput(
+                item=parse_form_id(row["item"], missing_message=f"{row_prefix(idx)}کالا نامعتبر است.") if row["item"] else None,
+                expense_account=row["expense"] or None,
+                qty_milli=parse_form_qty(row["qty"], row=idx),
+                unit_price_rial=parse_form_amount(row["price"], unit, label="قیمت واحد", row=idx),
+                line_discount_rial=parse_form_amount(row["discount"], unit, label="تخفیف ردیف", row=idx),
+                description=row["description"].strip(),
+            )
+        )
+    return lines
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def invoice_create_view(request: HttpRequest) -> HttpResponse:
@@ -187,49 +239,30 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
         default_type = Invoice.TYPE_SALES
 
     error_message = ""
-    default_date = format_jalali(today_tehran(), persian_digits=False)
+    unit = business.display_currency
+    default_date = format_jalali(today_tehran(), persian_digits=True)
     form_values = {
         "invoice_type": request.POST.get("invoice_type", default_type),
         "effective_date_jalali": request.POST.get("effective_date_jalali", default_date),
         "party_id": request.POST.get("party_id", ""),
-        "invoice_discount_rial": request.POST.get("invoice_discount_rial", "0"),
-        "direct_cost_rial": request.POST.get("direct_cost_rial", "0"),
+        "invoice_discount": request.POST.get("invoice_discount", ""),
+        "direct_cost": request.POST.get("direct_cost", ""),
         "description": request.POST.get("description", ""),
         "idempotency_key": request.POST.get("idempotency_key", str(uuid.uuid4())),
     }
+    rows = _invoice_rows_from_post(request.POST) if request.method == "POST" else []
+    if not rows:
+        rows = [_EMPTY_INVOICE_ROW.copy()]
 
     if request.method == "POST":
         action = request.POST.get("action", "draft")
         try:
-            eff_date = jalali_to_gregorian(form_values["effective_date_jalali"])
+            eff_date = parse_form_date(form_values["effective_date_jalali"])
             inv_type = form_values["invoice_type"]
-            party_id = int(request.POST.get("party_id"))
-            inv_disc = parse_rial(form_values["invoice_discount_rial"] or "0")
-            direct_cost = parse_rial(form_values["direct_cost_rial"] or "0")
-
-            item_refs = request.POST.getlist("line_item")
-            exp_refs = request.POST.getlist("line_expense_account")
-            qtys = request.POST.getlist("line_qty")
-            prices = request.POST.getlist("line_price")
-            discs = request.POST.getlist("line_discount")
-            descs = request.POST.getlist("line_description")
-
-            line_inputs: list[InvoiceLineInput] = []
-            for it_ref, exp_ref, q_raw, p_raw, d_raw, l_desc in zip(
-                item_refs, exp_refs, qtys, prices, discs, descs
-            ):
-                if not it_ref and not exp_ref:
-                    continue
-                line_inputs.append(
-                    InvoiceLineInput(
-                        item=int(it_ref) if it_ref else None,
-                        expense_account=exp_ref or None,
-                        qty_milli=parse_qty_milli(q_raw or "0"),
-                        unit_price_rial=parse_rial(p_raw or "0"),
-                        line_discount_rial=parse_rial(d_raw or "0"),
-                        description=l_desc.strip(),
-                    )
-                )
+            party_id = parse_form_id(form_values["party_id"], missing_message="شخص را انتخاب کنید.")
+            inv_disc = parse_form_amount(form_values["invoice_discount"], unit, label="تخفیف کل فاکتور")
+            direct_cost = parse_form_amount(form_values["direct_cost"], unit, label="هزینهٔ مستقیم خرید")
+            line_inputs = _invoice_line_inputs(rows, unit)
 
             if action == "draft":
                 inv = create_draft_invoice(
@@ -262,8 +295,8 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                 )
                 messages.success(request, f"فاکتور شماره {inv.number} قطعی شد.")
             return redirect("commerce:invoice_detail", invoice_id=inv.pk)
-        except (ValueError, ValidationError) as exc:
-            error_message = exc.message if hasattr(exc, "message") else str(exc)
+        except (ValueError, TypeError, ValidationError) as exc:
+            error_message = form_error_message(exc)
 
     parties = Party.objects.filter(business=business, is_active=True).order_by("-is_system", "name")
     items = Item.objects.filter(business=business, is_active=True).order_by("code")
@@ -285,6 +318,9 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             "parties": parties,
             "items": items,
             "expense_accounts": expense_accounts,
+            "rows": rows,
+            "unit": unit,
+            "unit_label": "تومان" if unit == "toman" else "ریال",
         },
     )
 

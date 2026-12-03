@@ -2,11 +2,12 @@
 {% block title %}ثبت فاکتور — حساب{% endblock %}
 
 {% block content %}
+{{ rows|json_script:"invoice-rows" }}
 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
      x-data="{
        invType: '{{ form_values.invoice_type }}',
-       rows: [{ item: '', expense: '', qty: '1', price: '0', discount: '0', description: '' }],
-       addRow() { this.rows.push({ item: '', expense: '', qty: '1', price: '0', discount: '0', description: '' }); },
+       rows: JSON.parse(document.getElementById('invoice-rows').textContent),
+       addRow() { this.rows.push({ item: '', expense: '', qty: '1', price: '', discount: '', description: '' }); },
        removeRow(i) { if (this.rows.length > 1) this.rows.splice(i, 1); }
      }">
   <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت فاکتور فروش / خرید</h1>
@@ -30,6 +31,7 @@
       <div>
         <label class="mb-1 block text-xs font-medium">شخص</label>
         <select name="party_id" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          <option value="">انتخاب کنید...</option>
           {% for p in parties %}
           <option value="{{ p.id }}" {% if form_values.party_id|stringformat:"s" == p.id|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
           {% endfor %}
@@ -37,17 +39,17 @@
       </div>
       <div>
         <label class="mb-1 block text-xs font-medium">تاریخ مؤثر (شمسی)</label>
-        <input type="text" name="effective_date_jalali" value="{{ form_values.effective_date_jalali }}" dir="ltr" required
+        <input type="text" inputmode="numeric" name="effective_date_jalali" value="{{ form_values.effective_date_jalali }}" dir="ltr" required
                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
       </div>
       <div>
-        <label class="mb-1 block text-xs font-medium">تخفیف کلی فاکتور (ریال)</label>
-        <input type="text" name="invoice_discount_rial" value="{{ form_values.invoice_discount_rial }}" dir="ltr"
+        <label class="mb-1 block text-xs font-medium">تخفیف کل فاکتور ({{ unit_label }})</label>
+        <input type="text" inputmode="decimal" name="invoice_discount" value="{{ form_values.invoice_discount }}" dir="ltr"
                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
       </div>
       <div x-show="invType === 'purchase'">
-        <label class="mb-1 block text-xs font-medium">هزینهٔ مستقیم تأمین‌کننده (ریال)</label>
-        <input type="text" name="direct_cost_rial" value="{{ form_values.direct_cost_rial }}" dir="ltr"
+        <label class="mb-1 block text-xs font-medium">هزینهٔ مستقیم تأمین‌کننده ({{ unit_label }})</label>
+        <input type="text" inputmode="decimal" name="direct_cost" value="{{ form_values.direct_cost }}" dir="ltr"
                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
       </div>
       <div class="sm:col-span-2 lg:col-span-3">
@@ -63,8 +65,8 @@
             <th class="px-2 py-2">کالا / خدمت</th>
             <th class="px-2 py-2" x-show="invType === 'purchase'">حساب هزینه (۶۱xx)</th>
             <th class="px-2 py-2">تعداد</th>
-            <th class="px-2 py-2">قیمت واحد (ریال)</th>
-            <th class="px-2 py-2">تخفیف ردیف (ریال)</th>
+            <th class="px-2 py-2">قیمت واحد ({{ unit_label }})</th>
+            <th class="px-2 py-2">تخفیف ردیف ({{ unit_label }})</th>
             <th class="px-2 py-2">شرح</th>
             <th class="px-2 py-2">حذف</th>
           </tr>
@@ -88,9 +90,9 @@
                   {% endfor %}
                 </select>
               </td>
-              <td class="px-2 py-2"><input type="text" name="line_qty" x-model="row.qty" dir="ltr" class="w-20 rounded border px-2 py-1.5"></td>
-              <td class="px-2 py-2"><input type="text" name="line_price" x-model="row.price" dir="ltr" class="w-28 rounded border px-2 py-1.5"></td>
-              <td class="px-2 py-2"><input type="text" name="line_discount" x-model="row.discount" dir="ltr" class="w-24 rounded border px-2 py-1.5"></td>
+              <td class="px-2 py-2"><input type="text" inputmode="decimal" name="line_qty" x-model="row.qty" dir="ltr" class="w-20 rounded border px-2 py-1.5"></td>
+              <td class="px-2 py-2"><input type="text" inputmode="decimal" name="line_price" x-model="row.price" dir="ltr" class="w-28 rounded border px-2 py-1.5"></td>
+              <td class="px-2 py-2"><input type="text" inputmode="decimal" name="line_discount" x-model="row.discount" dir="ltr" class="w-24 rounded border px-2 py-1.5"></td>
               <td class="px-2 py-2"><input type="text" name="line_description" x-model="row.description" class="w-28 rounded border px-2 py-1.5"></td>
               <td class="px-2 py-2"><button type="button" @click="removeRow(idx)" class="text-rose-600 hover:underline">حذف</button></td>
             </tr>
