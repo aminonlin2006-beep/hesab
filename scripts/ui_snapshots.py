@@ -366,6 +366,11 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
         "[...document.querySelectorAll('select[name=line_item]')].every(s => s.value)",
         "items selected",
     )
+    b.wait_true("document.body.innerText.includes('۶٬۸۱۰٬۰۰۰')", "live server total ۶٬۸۱۰٬۰۰۰ on the form", timeout=10)
+    b.wait_true("document.body.innerText.includes('۲٬۸۵۰٬۰۰۰')", "live row amount ۲٬۸۵۰٬۰۰۰ on the form", timeout=10)
+    if not b.js("document.body.innerText.includes('مانده:')"):
+        raise CheckFailed("party balance not shown next to the customer")
+    print("OK  live preview: row amount, total ۶٬۸۱۰٬۰۰۰ and party balance shown")
     time.sleep(0.3)
     shot("invoice_form_filled_390.png", full_page=True)
 

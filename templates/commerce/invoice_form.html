@@ -1,21 +1,35 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
 {% block title %}{% if form_values.invoice_type == "purchase" %}فاکتور خرید جدید{% else %}فاکتور فروش جدید{% endif %} — حساب{% endblock %}
-{% block desktop_page_title %}{% if form_values.invoice_type == "purchase" %}فاکتور خرید جدید{% else %}فاکتور فروش جدید{% endif %}{% endblock %}
-{% block mobile_page_title %}{% if form_values.invoice_type == "purchase" %}فاکتور خرید جدید{% else %}فاکتور فروش جدید{% endif %}{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 
 {% block content %}
 {{ rows|json_script:"invoice-rows" }}
 {{ item_meta|json_script:"invoice-item-meta" }}
-<form method="post" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4"
+<form method="post" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4" x-ref="form"
+      @input.debounce.300ms="refresh()" @change.debounce.300ms="refresh()"
+      x-init="$nextTick(() => refresh())"
       x-data="{
+        preview: { lines: [], totals: null, party_balance: '', errors: [] },
+        seq: 0,
+        async refresh() {
+          const mine = ++this.seq;
+          const data = new FormData(this.$refs.form);
+          try {
+            const resp = await fetch('{% url "commerce:invoice_form_preview" %}', { method: 'POST', body: data, headers: { 'X-Requested-With': 'fetch' } });
+            if (!resp.ok) return;
+            const json = await resp.json();
+            if (mine === this.seq) this.preview = json;
+          } catch (e) { /* offline: totals appear on the review page */ }
+        },
         isPurchase: {% if form_values.invoice_type == 'purchase' %}true{% else %}false{% endif %},
         rows: JSON.parse(document.getElementById('invoice-rows').textContent).map(r => ({...r, more: !!(r.discount || r.description)})),
         meta: JSON.parse(document.getElementById('invoice-item-meta').textContent),
-        addRow() { this.rows.push({ item: '', expense: '', qty: '1', price: '', discount: '', description: '', more: false }); },
-        removeRow(i) { if (this.rows.length > 1) { this.rows.splice(i, 1); } else { this.rows[0] = { item: '', expense: '', qty: '1', price: '', discount: '', description: '', more: false }; } },
+        addRow() { this.rows.push({ item: '', expense: '', qty: '1', price: '', discount: '', description: '', more: false }); this.$nextTick(() => this.refresh()); },
+        removeRow(i) { if (this.rows.length > 1) { this.rows.splice(i, 1); } else { this.rows[0] = { item: '', expense: '', qty: '1', price: '', discount: '', description: '', more: false }; } this.$nextTick(() => this.refresh()); },
         ascii(v) { return String(v || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫', '.'); },
-        step(row, d) { const n = this.ascii(row.qty); const v = /^\d+(\.\d{1,3})?$/.test(n) ? Number(n) : 0; row.qty = String(Math.max(0, Math.round((v + d) * 1000) / 1000)); }
+        step(row, d) { const n = this.ascii(row.qty); const v = /^\d+(\.\d{1,3})?$/.test(n) ? Number(n) : 0; row.qty = String(Math.max(0, Math.round((v + d) * 1000) / 1000)); this.$nextTick(() => this.refresh()); }
       }">
   {% csrf_token %}
   <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
@@ -41,6 +55,7 @@
           <option value="{{ p.id }}" {% if form_values.party_id|stringformat:"s" == p.id|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
         {% endfor %}
       </select>
+      <span class="text-[12px] font-medium text-[#BE185D]" x-show="preview.party_balance" x-text="preview.party_balance"></span>
     </label>
     <div class="grid grid-cols-2 gap-2.5">
       <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
@@ -68,7 +83,7 @@
               <option value="">انتخاب کالا یا خدمت...</option>
               {% for it in items %}<option value="{{ it.id }}">{{ it.name }}</option>{% endfor %}
             </select>
-            <span class="text-[12px] text-ink-muted" x-show="row.item && meta[row.item]" x-text="meta[row.item] ? ('کد ' + meta[row.item].code + ' · موجودی: ' + meta[row.item].stock) : ''"></span>
+            <span class="text-[12px] text-ink-muted" x-show="row.item && meta[row.item]">کد <bdi dir="ltr" x-text="meta[row.item]?.code"></bdi> · موجودی: <span x-text="meta[row.item]?.stock"></span></span>
             <select name="line_expense_account" x-model="row.expense" x-show="isPurchase" :disabled="!isPurchase" aria-label="یا حساب هزینه" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
               <option value="">یا حساب هزینه / دارایی (بدون کالا)</option>
               {% for acc in expense_accounts %}<option value="{{ acc.code }}">{{ acc.code|fa_digits }} — {{ acc.name }}</option>{% endfor %}
@@ -94,7 +109,11 @@
           </label>
         </div>
         <div class="bg-[#F8FAFC] rounded-[10px] px-2.5 py-1.5 flex flex-col gap-2">
-          <button type="button" @click="row.more = !row.more" class="self-start min-h-[36px] text-[13px] font-bold text-brand-600" x-text="row.more ? '− بستن تخفیف و شرح' : '+ تخفیف و شرح این قلم'"></button>
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" @click="row.more = !row.more" class="min-h-[36px] text-[13px] font-bold text-brand-600" x-text="row.more ? '− بستن تخفیف و شرح' : '+ تخفیف و شرح این قلم'"></button>
+            <span class="text-[14px] font-extrabold text-ink" x-show="preview.lines[idx] && preview.lines[idx].net" x-text="preview.lines[idx] ? preview.lines[idx].net : ''"></span>
+          </div>
+          <span class="text-[12px] font-medium text-[#B91C1C]" x-show="preview.lines[idx] && preview.lines[idx].error" x-text="preview.lines[idx] ? preview.lines[idx].error : ''"></span>
           <div x-show="row.more" class="grid grid-cols-2 gap-2.5 pb-1">
             <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
               <span>تخفیف این قلم ({{ unit_label }})</span>
@@ -128,7 +147,19 @@
         </label>
       {% endif %}
     </div>
-    <p class="text-[12px] text-ink-muted">جمع اقلام و مبلغ قابل پرداخت در صفحهٔ بعد (بازبینی پیش از ثبت) از سرور محاسبه و نمایش داده می‌شود.</p>
+    <div class="flex flex-col gap-2" x-show="preview.totals">
+      <div class="flex justify-between text-[13.5px] text-ink-soft"><span>جمع اقلام</span><span x-text="preview.totals?.subtotal"></span></div>
+      <div class="flex justify-between text-[13.5px] text-ink-soft" x-show="preview.totals?.invoice_discount"><span>تخفیف کل فاکتور</span><span class="text-[#BE185D]" x-text="'−' + (preview.totals?.invoice_discount || '')"></span></div>
+      <div class="flex justify-between text-[13.5px] text-ink-soft" x-show="preview.totals?.direct_cost"><span>هزینهٔ حمل و مستقیم خرید</span><span x-text="preview.totals?.direct_cost"></span></div>
+      <div class="h-px bg-line my-1"></div>
+      <div class="flex justify-between items-baseline" x-show="preview.totals?.net_total">
+        <span class="text-[15px] font-extrabold text-ink">مبلغ قابل پرداخت</span>
+        <span class="text-[20px] font-extrabold" style="color: {{ section.dark }}" x-text="preview.totals?.net_total"></span>
+      </div>
+      <div class="text-[12px] text-ink-muted" x-show="preview.totals?.words" x-text="'به حروف: ' + (preview.totals?.words || '')"></div>
+      <div class="text-[12px] text-ink-muted" x-show="preview.totals?.hint" x-text="preview.totals?.hint"></div>
+    </div>
+    <template x-for="err in preview.errors"><div class="text-[12px] font-medium text-[#B91C1C]" x-text="err"></div></template>
     <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
       <span>توضیحات (اختیاری)</span>
       <textarea name="description" rows="2" class="rounded-field border-[1.5px] border-[#CBD5E1] p-2.5 text-[14px] text-ink bg-surface resize-none">{{ form_values.description }}</textarea>

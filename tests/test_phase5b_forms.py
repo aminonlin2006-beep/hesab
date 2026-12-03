@@ -231,3 +231,77 @@ def test_invoice_form_has_no_direct_post_button(client, manager_user):
     assert "ثبت قطعی مستقیم" not in html
     assert 'value="review"' in html and "ادامه و بازبینی" in html
     assert 'value="post"' not in html
+
+
+def _preview(client, party, items, *, prices, qtys, invoice_type="sales", discount=""):
+    return client.post(
+        reverse("commerce:invoice_form_preview"),
+        {
+            "invoice_type": invoice_type,
+            "effective_date_jalali": "1405/09/12",
+            "party_id": str(party.id) if party else "",
+            "invoice_discount": discount,
+            "direct_cost": "",
+            "line_item": [str(it.id) for it in items],
+            "line_expense_account": [""] * len(items),
+            "line_qty": qtys,
+            "line_price": prices,
+            "line_discount": [""] * len(items),
+            "line_description": [""] * len(items),
+        },
+    )
+
+
+@pytest.mark.django_db
+def test_invoice_preview_returns_server_amounts(client, manager_user):
+    from apps.commerce.models import Invoice
+
+    biz, customer, items = _invoice_env(manager_user)
+    client.force_login(manager_user)
+    data = _preview(client, customer, items[:2], prices=["۲۸۵٬۰۰۰", "۱٬۹۸۰٬۰۰۰"], qtys=["10", "2"], discount="۱۰۰٬۰۰۰").json()
+    assert [line["net"] for line in data["lines"]] == ["۲٬۸۵۰٬۰۰۰ تومان", "۳٬۹۶۰٬۰۰۰ تومان"]
+    assert data["totals"]["subtotal"] == "۶٬۸۱۰٬۰۰۰ تومان"
+    assert data["totals"]["invoice_discount"] == "۱۰۰٬۰۰۰ تومان"
+    assert data["totals"]["net_total"] == "۶٬۷۱۰٬۰۰۰ تومان"
+    assert data["totals"]["words"] == "شش میلیون و هفتصد و ده هزار تومان"
+    assert data["party_balance"] == "مانده: تسویه"
+    assert not Invoice.objects.filter(business=biz).exists()
+
+
+@pytest.mark.django_db
+def test_invoice_preview_row_error_does_not_hide_other_rows(client, manager_user):
+    biz, customer, items = _invoice_env(manager_user)
+    client.force_login(manager_user)
+    data = _preview(client, None, items[:2], prices=["1000", "2000"], qtys=["1,5", "3"]).json()
+    assert data["lines"][0]["net"] == ""
+    assert "برای اعشار از ممیز «٫» یا نقطه استفاده کنید" in data["lines"][0]["error"]
+    assert data["lines"][1]["net"] == "۶٬۰۰۰ تومان"
+    assert data["totals"]["net_total"] == ""
+    assert "شخص را انتخاب کنید" in data["totals"]["hint"]
+
+
+@pytest.mark.django_db
+def test_invoice_preview_shows_party_balance(client, manager_user):
+    from apps.commerce.services import InvoiceLineInput, post_invoice, create_party
+    from apps.core.types import jalali_to_gregorian
+
+    biz, customer, items = _invoice_env(manager_user)
+    vendor = create_party(business=biz, name="تأمین‌کنندهٔ مانده", is_customer=False, is_vendor=True, actor=manager_user)
+    post_invoice(
+        business=biz,
+        invoice_type="purchase",
+        effective_date=jalali_to_gregorian("1405/09/01"),
+        party=vendor,
+        lines=[InvoiceLineInput(item=items[0], qty_milli=2_000, unit_price_rial=1_200_000)],
+        actor=manager_user,
+    )
+    client.force_login(manager_user)
+    data = _preview(client, vendor, items[:1], prices=["1"], qtys=["1"], invoice_type="purchase").json()
+    assert data["party_balance"] == "مانده: ۲۴۰٬۰۰۰ تومان بستانکار"
+
+
+@pytest.mark.django_db
+def test_invoice_preview_requires_post_permission(client, viewer_user):
+    client.force_login(viewer_user)
+    resp = client.post(reverse("commerce:invoice_form_preview"), {"invoice_type": "sales"})
+    assert resp.status_code == 403

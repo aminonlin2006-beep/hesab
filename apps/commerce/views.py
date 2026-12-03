@@ -482,6 +482,24 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
+@require_POST
+def invoice_form_preview_view(request: HttpRequest) -> HttpResponse:
+    """Live preview for the invoice form: per-row amounts, totals and party balance (read-only)."""
+    from apps.commerce.previews import invoice_form_preview
+
+    business, _ = get_request_business(request)
+    if business is None:
+        return JsonResponse({"error": "no active business"}, status=400)
+    require_business_permission(
+        request.user, business, PERM_POST_DOCUMENT, resource_type="Invoice", ip_address=extract_client_ip(request)
+    )
+    rows = _invoice_rows_from_post(request.POST)
+    return JsonResponse(
+        invoice_form_preview(business=business, post=request.POST, rows=rows, unit=business.display_currency)
+    )
+
+
+@login_required
 @require_GET
 def invoice_detail_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
     business, _ = get_request_business(request)
