@@ -17,7 +17,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
         "icon": "receipt",
         "items": [
             {"label": "فاکتور فروش", "url_name": "commerce:invoice_create", "query": "type=sales", "perm": "post_document", "icon": "doc"},
-            {"label": "فروش نقدی", "url_name": "treasury:cash_sale", "query": "", "perm": "post_document", "icon": "cash"},
+            {"label": "فروش نقدی", "url_name": "commerce:invoice_create", "query": "type=sales&mode=cash", "perm": "post_document", "icon": "cash"},
             {"label": "برگشت از فروش", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret"},
             {"label": "فهرست فاکتورهای فروش", "url_name": "commerce:invoice_list", "query": "type=sales", "perm": "view_reports", "icon": "list"},
             {"label": "مشتریان", "url_name": "commerce:party_list", "query": "role=customer", "perm": "view_reports", "icon": "users"},
@@ -152,7 +152,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
 
 QUICK_ACTIONS: list[dict[str, str]] = [
     {"label": "فاکتور فروش", "url_name": "commerce:invoice_create", "query": "type=sales", "perm": "post_document", "icon": "receipt", "color": "#16A34A", "tint": "#DCFCE7"},
-    {"label": "فروش نقدی", "url_name": "treasury:cash_sale", "query": "", "perm": "post_document", "icon": "cash", "color": "#0891B2", "tint": "#CFFAFE"},
+    {"label": "فروش نقدی", "url_name": "commerce:invoice_create", "query": "type=sales&mode=cash", "perm": "post_document", "icon": "cash", "color": "#0891B2", "tint": "#CFFAFE"},
     {"label": "دریافت", "url_name": "treasury:tx_list", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow", "color": "#2563EB", "tint": "#DBEAFE"},
     {"label": "پرداخت", "url_name": "treasury:tx_list", "query": "tx_type=payment", "perm": "post_document", "icon": "outArrow", "color": "#EA580C", "tint": "#FFEDD5"},
     {"label": "ثبت هزینه", "url_name": "treasury:tx_list", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc", "color": "#DB2777", "tint": "#FCE7F3"},

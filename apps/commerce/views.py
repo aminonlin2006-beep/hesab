@@ -61,6 +61,8 @@ from apps.core.types import (
     today_tehran,
 )
 from apps.inventory.models import Item
+from apps.treasury.models import CashMovement, CashTransaction, FinancialAccount
+from apps.treasury.services import post_cash_sale_invoice
 from apps.ledger.models import Account
 
 
@@ -225,6 +227,23 @@ def _invoice_line_inputs(rows: list[dict[str, str]], unit: str) -> list[InvoiceL
     return lines
 
 
+SALE_CREDIT, SALE_CASH, SALE_POS = "credit", "cash", "pos"
+SALE_MODES = (SALE_CREDIT, SALE_CASH, SALE_POS)
+
+
+def _sale_financial_account(business, sale_mode: str, raw_id: str):
+    """Cash box for «نقدی», bank account for «کارت‌خوان»; None for «نسیه»."""
+    if sale_mode == SALE_CREDIT:
+        return None
+    wanted = FinancialAccount.TYPE_CASH if sale_mode == SALE_CASH else FinancialAccount.TYPE_BANK
+    missing = "صندوق را انتخاب کنید." if sale_mode == SALE_CASH else "حساب بانکی کارت‌خوان را انتخاب کنید."
+    fa_id = parse_form_id(raw_id, missing_message=missing)
+    account = FinancialAccount.objects.filter(business=business, pk=fa_id, is_active=True).first()
+    if account is None or account.account_type != wanted:
+        raise FormInputError(missing)
+    return account
+
+
 def _invoice_section(invoice_type: str) -> dict[str, str]:
     """Colours of the menu section the invoice belongs to (sales / purchase)."""
     from apps.core.navigation import NAV_SECTIONS
@@ -272,6 +291,7 @@ def _render_invoice_review(
     line_inputs,
     inv_disc,
     direct_cost,
+    fin_account=None,
 ) -> HttpResponse:
     """«بازبینی پیش از ثبت»: server preflight + per-line amounts; the form values travel as hidden fields."""
     from apps.inventory.models import StockBalance
@@ -326,6 +346,22 @@ def _render_invoice_review(
     ]
     summary = preflight.get("summary") or {}
     net_total = summary.get("net_total_rial")
+    cash_effect = None
+    if fin_account is not None:
+        from apps.treasury.services import get_financial_account_balance
+
+        in_transit = (
+            form_values["sale_mode"] == SALE_POS
+            and business.pos_settlement_account_code == business.POS_IN_TRANSIT
+        )
+        bucket = CashMovement.BUCKET_IN_TRANSIT if in_transit else CashMovement.BUCKET_SETTLED
+        before = get_financial_account_balance(fin_account, bucket=bucket)
+        cash_effect = {
+            "account": fin_account,
+            "in_transit": in_transit,
+            "before": before,
+            "after": before + (net_total or 0),
+        }
     return render(
         request,
         "commerce/invoice_review.html",
@@ -345,6 +381,11 @@ def _render_invoice_review(
             "subtotal_rial": sum(rl["net_rial"] for rl in review_lines),
             "net_total_rial": net_total,
             "net_total_words": amount_in_words(net_total, unit) if net_total is not None else "",
+            "sale_mode": form_values["sale_mode"],
+            "cash_effect": cash_effect,
+            "review_title": {SALE_CASH: "بازبینی فروش نقدی", SALE_POS: "بازبینی فروش با کارت‌خوان"}.get(
+                form_values["sale_mode"], "بازبینی فاکتور فروش"
+            ),
         },
     )
 
@@ -377,6 +418,8 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
         "direct_cost": request.POST.get("direct_cost", ""),
         "description": request.POST.get("description", ""),
         "idempotency_key": request.POST.get("idempotency_key", str(uuid.uuid4())),
+        "sale_mode": request.POST.get("sale_mode", request.GET.get("mode", SALE_CREDIT)),
+        "financial_account_id": request.POST.get("financial_account_id", ""),
     }
     rows = _invoice_rows_from_post(request.POST) if request.method == "POST" else []
     if not rows:
@@ -384,6 +427,9 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
 
     if form_values["invoice_type"] not in (Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE):
         form_values["invoice_type"] = default_type
+    if form_values["invoice_type"] != Invoice.TYPE_SALES or form_values["sale_mode"] not in SALE_MODES:
+        form_values["sale_mode"] = SALE_CREDIT
+    sale_mode = form_values["sale_mode"]
 
     if request.method == "POST":
         action = request.POST.get("action", "draft")
@@ -394,10 +440,15 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             inv_disc = parse_form_amount(form_values["invoice_discount"], unit, label="تخفیف کل فاکتور")
             direct_cost = parse_form_amount(form_values["direct_cost"], unit, label="هزینهٔ مستقیم خرید")
             line_inputs = _invoice_line_inputs(rows, unit)
+            fin_account = _sale_financial_account(business, sale_mode, form_values["financial_account_id"])
 
             if action == "edit":
                 pass  # back from the review page: show the form again with the same values
             elif action == "draft":
+                if sale_mode != SALE_CREDIT:
+                    raise FormInputError(
+                        "پیش‌نویس فقط برای فروش نسیه ذخیره می‌شود؛ فروش نقدی و کارت‌خوان پس از بازبینی مستقیم ثبت می‌شوند."
+                    )
                 inv = create_draft_invoice(
                     business=business,
                     invoice_type=inv_type,
@@ -411,6 +462,23 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     ip_address=ip_addr,
                 )
                 messages.success(request, "پیش‌نویس فاکتور ذخیره شد.")
+                return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+            elif action == "post" and fin_account is not None:
+                inv, receipt, _ = post_cash_sale_invoice(
+                    business=business,
+                    effective_date=eff_date,
+                    party=party_id,
+                    lines=line_inputs,
+                    financial_account=fin_account,
+                    method=CashTransaction.METHOD_POS if sale_mode == SALE_POS else CashTransaction.METHOD_CASH,
+                    invoice_discount_rial=inv_disc,
+                    description=form_values["description"],
+                    idempotency_key=form_values["idempotency_key"],
+                    confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
+                    actor=request.user,
+                    ip_address=ip_addr,
+                )
+                messages.success(request, f"فاکتور شماره {inv.number} و دریافت شماره {receipt.number} ثبت قطعی شد.")
                 return redirect("commerce:invoice_detail", invoice_id=inv.pk)
             elif action == "post":
                 inv = post_invoice(
@@ -444,6 +512,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     line_inputs=line_inputs,
                     inv_disc=inv_disc,
                     direct_cost=direct_cost,
+                    fin_account=fin_account,
                 )
         except (ValueError, TypeError, ValidationError) as exc:
             error_message = form_error_message(exc)
@@ -482,6 +551,14 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             "selected_party": parties.filter(pk=int(form_values["party_id"])).first()
             if str(form_values["party_id"]).isdigit()
             else None,
+            "walkin_party": ensure_walkin_party(business),
+            "sale_modes": ((SALE_CREDIT, "نسیه"), (SALE_CASH, "نقدی"), (SALE_POS, "کارت‌خوان")),
+            "cash_accounts": FinancialAccount.objects.filter(
+                business=business, is_active=True, account_type=FinancialAccount.TYPE_CASH
+            ).order_by("name"),
+            "bank_accounts": FinancialAccount.objects.filter(
+                business=business, is_active=True, account_type=FinancialAccount.TYPE_BANK
+            ).order_by("name"),
         },
     )
 

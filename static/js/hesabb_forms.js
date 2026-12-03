@@ -126,6 +126,12 @@
         return row;
       }),
       party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1 },
+      saleMode: cfg.saleMode || 'credit',
+      finAccount: cfg.finAccount ? String(cfg.finAccount) : '',
+      modeChanged() {
+        this.finAccount = '';
+        if (this.saleMode !== 'credit' && !this.party.id && cfg.walkin) { this.pickParty(cfg.walkin); }
+      },
       preview: { lines: [], totals: null, party_balance: '', errors: [] },
       seq: 0,
       searchSeq: 0,

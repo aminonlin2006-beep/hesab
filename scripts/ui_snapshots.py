@@ -348,6 +348,16 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
         print("OK  action bar: ذخیرهٔ پیش‌نویس / ادامه و بازبینی")
         shot(f"invoice_form_empty_{suffix}.png", full_page=suffix == "390")
 
+    print("== 390 cash sale mode")
+    b.viewport(390, 844, remember=True)
+    b.goto(form_url + "&mode=cash")
+    b.wait_true("window.Alpine && document.querySelectorAll('input[name=line_item]').length === 1", "form ready")
+    b.wait_true(visible("select[aria-label=صندوق]"), "cash box select visible in cash mode")
+    if b.js(visible("button[value=draft]")):
+        raise CheckFailed("draft button must be hidden for cash sale")
+    print("OK  cash mode: cash box select shown, draft hidden")
+    shot("invoice_form_cash_390.png", full_page=False)
+
     print("== 390 date picker and item search open")
     b.viewport(390, 844, remember=True)
     b.goto(form_url)

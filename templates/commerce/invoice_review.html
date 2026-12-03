@@ -20,7 +20,7 @@
   {% endfor %}
 
   {% if is_sales %}
-    {% include "components/page_header.html" with title="بازبینی فاکتور فروش" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+    {% include "components/page_header.html" with title=review_title subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
   {% else %}
     {% include "components/page_header.html" with title="بازبینی فاکتور خرید" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
   {% endif %}
@@ -82,10 +82,21 @@
     {% empty %}
       <div class="text-ink-soft">روی موجودی کالا اثری ندارد.</div>
     {% endfor %}
+    {% if cash_effect %}
+      <div class="flex justify-between gap-3">
+        <span class="text-ink-soft">{% if cash_effect.in_transit %}وجوه در راه {{ cash_effect.account.name }}{% else %}موجودی {{ cash_effect.account.name }}{% endif %}</span>
+        <span class="font-bold text-ink">{{ cash_effect.before|fa_money:unit }} ← {{ cash_effect.after|fa_money:unit }}</span>
+      </div>
+      <div class="text-ink-soft">
+        {% if sale_mode == "pos" %}فروش با کارت‌خوان است: فاکتور و دریافت با هم ثبت و فاکتور کامل تسویه می‌شود؛ ماندهٔ {{ party.name|default:"مشتری" }} تغییر نمی‌کند.
+        {% else %}فروش نقدی است: فاکتور و دریافت با هم ثبت و فاکتور کامل تسویه می‌شود؛ ماندهٔ {{ party.name|default:"مشتری" }} تغییر نمی‌کند.{% endif %}
+      </div>
+    {% else %}
     <div class="text-ink-soft">
       {% if is_sales %}فروش نسیه است: روی صندوق و بانک اثری ندارد و مبلغ به بدهی {{ party.name|default:"مشتری" }} اضافه می‌شود.
       {% else %}خرید نسیه است: روی صندوق و بانک اثری ندارد و مبلغ به طلب {{ party.name|default:"تأمین‌کننده" }} اضافه می‌شود.{% endif %}
     </div>
+    {% endif %}
   </section>
 
   {% if preflight.blocking_errors %}

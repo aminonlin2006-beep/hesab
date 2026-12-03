@@ -16,6 +16,9 @@
         meta: JSON.parse(document.getElementById('invoice-item-meta').textContent),
         isPurchase: {% if form_values.invoice_type == 'purchase' %}true{% else %}false{% endif %},
         party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
+        walkin: { id: {{ walkin_party.id }}, name: '{{ walkin_party.name|escapejs }}' },
+        saleMode: '{{ form_values.sale_mode }}',
+        finAccount: '{{ form_values.financial_account_id|escapejs }}',
         previewUrl: '{% url "commerce:invoice_form_preview" %}',
         partyUrl: '{% url "commerce:party_search" %}',
         itemUrl: '{% url "commerce:item_search" %}'
@@ -92,6 +95,31 @@
         <span class="h-12 rounded-field border-[1.5px] border-dashed border-[#CBD5E1] px-3 flex items-center text-[13px] font-medium text-ink-muted">پس از ثبت قطعی</span>
       </div>
     </div>
+    {% if form_values.invoice_type == "sales" %}
+      <div role="radiogroup" aria-label="نوع فروش" class="grid grid-cols-3 gap-1 bg-[#F1F5F9] rounded-field p-1">
+        {% for value, label in sale_modes %}
+          <label class="h-10 rounded-[9px] flex items-center justify-center text-[14px] cursor-pointer"
+                 :class="saleMode === '{{ value }}' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft font-medium'"
+                 :style="saleMode === '{{ value }}' ? 'color: {{ section.dark }}' : ''">
+            <input type="radio" name="sale_mode" value="{{ value }}" x-model="saleMode" @change="modeChanged()" class="sr-only">
+            <span>{{ label }}</span>
+          </label>
+        {% endfor %}
+      </div>
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]" x-show="saleMode !== 'credit'" x-cloak>
+        <span x-text="saleMode === 'pos' ? 'حساب بانکی کارت‌خوان' : 'صندوق دریافت'"></span>
+        <select name="financial_account_id" x-model="finAccount" x-show="saleMode === 'cash'" :disabled="saleMode !== 'cash'" aria-label="صندوق" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] font-medium text-ink bg-surface">
+          <option value="">انتخاب کنید...</option>
+          {% for fa in cash_accounts %}<option value="{{ fa.id }}">{{ fa.name }}</option>{% endfor %}
+        </select>
+        <select name="financial_account_id" x-model="finAccount" x-show="saleMode === 'pos'" :disabled="saleMode !== 'pos'" aria-label="حساب بانکی" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] font-medium text-ink bg-surface">
+          <option value="">انتخاب کنید...</option>
+          {% for fa in bank_accounts %}<option value="{{ fa.id }}">{{ fa.name }}</option>{% endfor %}
+        </select>
+        <span class="text-[12px] font-medium text-ink-muted" x-show="saleMode === 'cash'">مبلغ فاکتور هم‌زمان به‌عنوان دریافت به همین صندوق ثبت و با فاکتور تسویه می‌شود.</span>
+        <span class="text-[12px] font-medium text-ink-muted" x-show="saleMode === 'pos'">مبلغ به حساب بانکی (یا وجوه در راه کارت‌خوان، طبق تنظیمات) ثبت و با فاکتور تسویه می‌شود.</span>
+      </label>
+    {% endif %}
   </section>
 
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
@@ -206,6 +234,12 @@
     </label>
   </section>
 
-  {% include "components/action_bar.html" with secondary_label="ذخیرهٔ پیش‌نویس" secondary_value="draft" primary_label="ادامه و بازبینی" primary_value="review" primary_bg=section.dark %}
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
+    <button type="submit" name="action" value="draft" x-show="saleMode === 'credit'" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">ذخیرهٔ پیش‌نویس</button>
+    <button type="submit" name="action" value="review" :class="saleMode === 'credit' ? '' : 'col-span-2'" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+      <span>ادامه و بازبینی</span>
+      {% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
+    </button>
+  </div>
 </form>
 {% endblock %}

@@ -362,3 +362,84 @@ def test_invoice_form_uses_pickers_and_keeps_selection_after_error(client, manag
     rows, _ = _rows_in(resp)
     meta = json.loads(re.search(r'<script id="invoice-item-meta" type="application/json">(.*?)</script>', html, re.S).group(1))
     assert meta[rows[0]["item"]]["name"] == items[0].name
+
+
+def _cash_env(manager_user):
+    from apps.inventory.models import Item
+    from apps.inventory.services import create_item
+    from apps.treasury.models import FinancialAccount
+    from apps.treasury.services import create_financial_account
+
+    biz, customer, items = _invoice_env(manager_user)
+    service = create_item(business=biz, item_type=Item.TYPE_SERVICE, code="SRV-1", name="خدمت نصب", actor=manager_user)
+    cash = create_financial_account(business=biz, account_type=FinancialAccount.TYPE_CASH, name="صندوق فرم", actor=manager_user)
+    bank = create_financial_account(business=biz, account_type=FinancialAccount.TYPE_BANK, name="بانک فرم", actor=manager_user)
+    return biz, customer, service, cash, bank
+
+
+def _post_cash(client, customer, service, *, mode, account, action):
+    return client.post(
+        reverse("commerce:invoice_create"),
+        {
+            "invoice_type": "sales",
+            "sale_mode": mode,
+            "financial_account_id": str(account.id) if account else "",
+            "effective_date_jalali": "1405/09/12",
+            "party_id": str(customer.id),
+            "line_item": [str(service.id)],
+            "line_expense_account": [""],
+            "line_qty": ["2"],
+            "line_price": ["۵۰٬۰۰۰"],
+            "line_discount": [""],
+            "line_description": [""],
+            "action": action,
+        },
+    )
+
+
+@pytest.mark.django_db
+def test_cash_sale_from_invoice_form_posts_invoice_and_receipt(client, manager_user):
+    from apps.commerce.models import Invoice
+    from apps.treasury.allocations import get_invoice_open_balance
+    from apps.treasury.models import CashTransaction
+
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    client.force_login(manager_user)
+    review = _post_cash(client, customer, service, mode="cash", account=cash, action="review")
+    html = review.content.decode()
+    assert "بازبینی فروش نقدی" in html and "موجودی صندوق فرم" in html
+    assert not Invoice.objects.filter(business=biz).exists()
+    resp = _post_cash(client, customer, service, mode="cash", account=cash, action="post")
+    assert resp.status_code == 302, resp.content.decode()[:1500]
+    inv = Invoice.objects.get(business=biz)
+    assert inv.status == Invoice.STATUS_POSTED and inv.net_total_rial == 1_000_000
+    rcpt = CashTransaction.objects.get(business=biz)
+    assert rcpt.amount_rial == 1_000_000 and rcpt.financial_account_id == cash.id
+    assert get_invoice_open_balance(inv)["open_balance"] == 0
+
+
+@pytest.mark.django_db
+def test_sale_mode_rejects_wrong_account_type_and_draft(client, manager_user):
+    from apps.commerce.models import Invoice
+
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    client.force_login(manager_user)
+    html = _post_cash(client, customer, service, mode="pos", account=cash, action="post").content.decode()
+    assert "حساب بانکی کارت‌خوان را انتخاب کنید" in html
+    html = _post_cash(client, customer, service, mode="cash", account=cash, action="draft").content.decode()
+    assert "پیش‌نویس فقط برای فروش نسیه ذخیره می‌شود" in html
+    assert not Invoice.objects.filter(business=biz).exists()
+
+
+@pytest.mark.django_db
+def test_cash_mode_menu_item_opens_form_in_cash_mode(client, manager_user):
+    from apps.core.navigation import build_navigation_context
+    from apps.core.permissions import ALL_PERMISSIONS
+    from django.http import QueryDict
+
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    ctx = build_navigation_context(set(ALL_PERMISSIONS), "commerce:invoice_create", QueryDict("type=sales&mode=cash"))
+    assert ctx["active_nav_item_label"] == "فروش نقدی"
+    client.force_login(manager_user)
+    html = client.get(reverse("commerce:invoice_create"), {"type": "sales", "mode": "cash"}).content.decode()
+    assert "saleMode: 'cash'" in html and "صندوق فرم" in html
