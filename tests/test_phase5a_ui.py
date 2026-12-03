@@ -132,7 +132,7 @@ def test_static_assets_exist():
     readme = (BASE_DIR / "README.md").read_text(encoding="utf-8")
     mismatches = []
     for name, version in (("htmx", "2.0.10"), ("alpine", "3.14.9")):
-        relative = f"static/vendor/{name}.min.js"
+        relative = f"static/lib/{name}.min.js"
         path = BASE_DIR / relative
         assert path.is_file(), f"Missing {relative}"
         javascript = path.read_text(encoding="utf-8")

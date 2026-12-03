@@ -141,7 +141,7 @@ static/
 │   sw.js                                 service worker: method≠GET guard,
 │       STATIC_PREFIX check
 │   app.css                               compiled output
-│   vendor/
+│   lib/        (htmx, alpine; not "vendor/" because some git tools ignore that name)
 │       alpine.min.js
 │       htmx.min.js
 ```
