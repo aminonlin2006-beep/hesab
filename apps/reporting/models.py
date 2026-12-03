@@ -16,9 +16,9 @@ class ImportBatch(models.Model):
     TYPE_ITEMS = "items"
     TYPE_OPENING_BALANCE = "opening_balance"
     IMPORT_TYPE_CHOICES = [
-        (TYPE_PARTIES, "طرف‌حساب‌ها"),
+        (TYPE_PARTIES, "اشخاص"),
         (TYPE_ITEMS, "کالاها و خدمات"),
-        (TYPE_OPENING_BALANCE, "مانده افتتاحیه"),
+        (TYPE_OPENING_BALANCE, "ماندهٔ اول دوره"),
     ]
 
     STATUS_STAGED = "staged"

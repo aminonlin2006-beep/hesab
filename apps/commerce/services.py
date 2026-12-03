@@ -207,9 +207,9 @@ def create_party(
 
     clean_name = (name or "").strip()
     if not clean_name:
-        raise ValidationError("نام طرف‌حساب الزامی است.")
+        raise ValidationError("نام شخص الزامی است.")
     if not is_customer and not is_vendor:
-        raise ValidationError("طرف‌حساب باید مشتری، فروشنده یا هر دو باشد.")
+        raise ValidationError("شخص باید مشتری، تأمین‌کننده یا هر دو باشد.")
 
     with transaction.atomic():
         party = Party.objects.create(
@@ -262,11 +262,11 @@ def update_party(
         action_label="update_party",
     )
     if party.is_system:
-        raise ValidationError("ویرایش طرف‌حساب سیستمی مجاز نیست.")
+        raise ValidationError("ویرایش شخص سیستمی مجاز نیست.")
 
     clean_name = (name or "").strip()
     if not clean_name:
-        raise ValidationError("نام طرف‌حساب الزامی است.")
+        raise ValidationError("نام شخص الزامی است.")
 
     party.name = clean_name
     party.is_customer = is_customer
@@ -360,11 +360,11 @@ def _compute_invoice_plan(
         raise ValidationError("نوع فاکتور نامعتبر است.")
 
     if not party.is_active:
-        raise ValidationError("طرف‌حساب غیرفعال است.")
+        raise ValidationError("شخص غیرفعال است.")
     if invoice_type in (Invoice.TYPE_SALES, Invoice.TYPE_SALES_RETURN) and not party.is_customer:
-        raise ValidationError("طرف‌حساب انتخاب‌شده نقش مشتری ندارد.")
+        raise ValidationError("شخص انتخاب‌شده نقش مشتری ندارد.")
     if invoice_type in (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN) and not party.is_vendor:
-        raise ValidationError("طرف‌حساب انتخاب‌شده نقش فروشنده ندارد.")
+        raise ValidationError("شخص انتخاب‌شده نقش تأمین‌کننده ندارد.")
 
     for val_name, val in (
         ("invoice_discount_rial", invoice_discount_rial),
@@ -392,7 +392,7 @@ def _compute_invoice_plan(
         if reference_invoice.invoice_type != expected_ref_type:
             raise ValidationError("نوع فاکتور مرجع با نوع برگشت همخوان نیست.")
         if reference_invoice.party_id != party.id:
-            raise ValidationError("طرف‌حساب فاکتور برگشت باید همان طرف‌حساب فاکتور مرجع باشد.")
+            raise ValidationError("شخص فاکتور برگشت باید همان شخص فاکتور مرجع باشد.")
         if effective_date < reference_invoice.effective_date:
             raise ValidationError("تاریخ فاکتور برگشت نمی‌تواند پیش از تاریخ فاکتور مرجع باشد.")
 
@@ -407,7 +407,7 @@ def _compute_invoice_plan(
     if refunded_direct_cost_rial != 0:
         raise ValidationError("کرایه مسترد فقط برای برگشت خرید کاربرد دارد.")
     if invoice_type == Invoice.TYPE_SALES and direct_cost_rial != 0:
-        raise ValidationError("هزینه مستقیم فروشنده فقط روی فاکتور خرید مجاز است.")
+        raise ValidationError("هزینهٔ مستقیم تأمین‌کننده فقط روی فاکتور خرید مجاز است.")
 
     computed_lines: list[dict[str, Any]] = []
     has_goods = False
@@ -516,7 +516,7 @@ def _compute_invoice_plan(
 
     if invoice_type == Invoice.TYPE_PURCHASE and direct_cost_rial > 0 and not has_goods:
         raise ValidationError(
-            "درج هزینه مستقیم فروشنده (D-02) فقط زمانی مجاز است که فاکتور خرید دست‌کم یک ردیف کالایی داشته باشد."
+            "درج هزینهٔ مستقیم تأمین‌کننده فقط زمانی مجاز است که فاکتور خرید دست‌کم یک ردیف کالایی داشته باشد."
         )
 
     # Allocate invoice_discount_rial across all lines
@@ -745,7 +745,7 @@ def create_draft_invoice(
 
     party_obj = _resolve_party(business, party)
     if party_obj is None:
-        raise ValidationError("طرف‌حساب یافت نشد.")
+        raise ValidationError("شخص یافت نشد.")
 
     wh = warehouse or ensure_default_warehouse(business)
     fy = FiscalYear.objects.filter(
@@ -1031,7 +1031,7 @@ def post_invoice(
         if draft_invoice.business_id != business.id:
             raise ValidationError("فاکتور متعلق به این کسب‌وکار نیست.")
         if draft_invoice.status != Invoice.STATUS_DRAFT:
-            raise ValidationError("فقط فاکتور پیش‌نویس قابل قطعی‌سازی است.")
+            raise ValidationError("فقط فاکتور پیش‌نویس را می‌توان قطعی ثبت کرد.")
         invoice_type = draft_invoice.invoice_type
         effective_date = draft_invoice.effective_date
         party_obj = draft_invoice.party
@@ -1055,10 +1055,10 @@ def post_invoice(
         ]
     else:
         if not invoice_type or effective_date is None or party is None:
-            raise ValidationError("نوع فاکتور، تاریخ مؤثر و طرف‌حساب الزامی هستند.")
+            raise ValidationError("نوع فاکتور، تاریخ مؤثر و انتخاب شخص الزامی هستند.")
         party_obj = _resolve_party(business, party)
         if party_obj is None:
-            raise ValidationError("طرف‌حساب یافت نشد.")
+            raise ValidationError("شخص یافت نشد.")
         wh = warehouse or ensure_default_warehouse(business)
         line_inputs = [_coerce_line(l) for l in (lines or [])]
 
@@ -1194,7 +1194,7 @@ def post_invoice(
             if draft_invoice is not None:
                 inv = Invoice.objects.select_for_update().get(pk=draft_invoice.pk)
                 if inv.status != Invoice.STATUS_DRAFT:
-                    raise ValidationError("فقط فاکتور پیش‌نویس قابل قطعی‌سازی است.")
+                    raise ValidationError("فقط فاکتور پیش‌نویس را می‌توان قطعی ثبت کرد.")
                 inv.fiscal_year = fy
                 inv.warehouse = wh
                 inv.party = party_obj

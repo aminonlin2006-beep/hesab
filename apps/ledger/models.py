@@ -110,7 +110,7 @@ class Account(models.Model):
     DIM_ITEM = "item"
     CONTROL_DIMENSION_CHOICES = [
         (DIM_NONE, "بدون تفصیلی اجباری"),
-        (DIM_PARTY, "طرف‌حساب"),
+        (DIM_PARTY, "شخص"),
         (DIM_CASH_ACCOUNT, "صندوق"),
         (DIM_BANK_ACCOUNT, "حساب بانکی"),
         (DIM_ITEM, "کالا"),
@@ -146,7 +146,7 @@ class Account(models.Model):
 
     class Meta:
         verbose_name = "حساب"
-        verbose_name_plural = "کدینگ حساب‌ها"
+        verbose_name_plural = "جدول حساب‌ها"
         ordering = ["code"]
         constraints = [
             models.UniqueConstraint(
@@ -222,8 +222,8 @@ class JournalEntry(models.Model):
     ENTRY_ROLE_CHOICES = [
         (ROLE_PRIMARY, "اصلی"),
         (ROLE_REVERSAL, "معکوس"),
-        (ROLE_CLOSING, "بستن سال"),
-        (ROLE_OPENING, "افتتاحیه"),
+        (ROLE_CLOSING, "سند اختتامیه"),
+        (ROLE_OPENING, "سند افتتاحیه"),
     ]
 
     business = models.ForeignKey(
@@ -235,7 +235,7 @@ class JournalEntry(models.Model):
     number = models.PositiveBigIntegerField("شماره سند", null=True, blank=True)
     effective_date = models.DateField("تاریخ مؤثر", db_index=True)
     created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
-    posted_at = models.DateTimeField("زمان قطعی‌سازی", null=True, blank=True)
+    posted_at = models.DateTimeField("زمان ثبت قطعی", null=True, blank=True)
     description = models.TextField("شرح سند", blank=True, default="")
     status = models.CharField(
         "وضعیت",

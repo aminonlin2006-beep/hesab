@@ -27,7 +27,7 @@ def ensure_no_active_allocations_on_invoice(invoice: Invoice) -> None:
     ).exists()
     if has_active:
         raise ValidationError(
-            "این فاکتور دارای تخصیص فعال است؛ ابتدا تخصیص‌های آن را آزاد کنید."
+            "این فاکتور دارای تسویهٔ فعال است؛ ابتدا تسویه‌های آن را لغو کنید."
         )
     if invoice.invoice_type in (Invoice.TYPE_SALES_RETURN, Invoice.TYPE_PURCHASE_RETURN):
         has_other_alloc = (
@@ -44,7 +44,7 @@ def ensure_no_active_allocations_on_invoice(invoice: Invoice) -> None:
             .exists()
         )
         if has_other_alloc:
-            raise ValidationError("ابتدا تخصیص اعتبار این برگشت را آزاد کنید.")
+            raise ValidationError("ابتدا تسویه با اعتبار این برگشت را لغو کنید.")
 
 
 def auto_allocate_return(
@@ -478,9 +478,9 @@ def get_source_remaining_capacity(
             business=business, pk=source_id, status=CashTransaction.STATUS_POSTED
         ).first()
         if tx is None or tx.party is None:
-            raise ValidationError("تراکنش مبدأ قطعی با طرف‌حساب یافت نشد.")
+            raise ValidationError("سند قطعی مبدأ با شخص مرتبط یافت نشد.")
         if tx.tx_type not in (CashTransaction.TX_RECEIPT, CashTransaction.TX_PAYMENT):
-            raise ValidationError("فقط دریافت یا پرداخت قابل تخصیص است.")
+            raise ValidationError("فقط دریافت یا پرداخت قابل تسویه است.")
         used = int(
             Allocation.objects.filter(
                 business=business,
@@ -519,13 +519,13 @@ def get_source_remaining_capacity(
             business=business, pk=source_id, status=OpeningPartyBalance.STATUS_POSTED
         ).first()
         if opb is None:
-            raise ValidationError("مانده افتتاحیه مبدأ یافت نشد.")
+            raise ValidationError("ماندهٔ اول دورهٔ مبدأ یافت نشد.")
         if opb.account_code == OpeningPartyBalance.ACC_AR and opb.direction == OpeningPartyBalance.DIR_CREDIT:
             side = "customer"
         elif opb.account_code == OpeningPartyBalance.ACC_AP and opb.direction == OpeningPartyBalance.DIR_DEBIT:
             side = "vendor"
         else:
-            raise ValidationError("این مانده افتتاحیه به‌عنوان مبدأ اعتبار قابل تخصیص نیست.")
+            raise ValidationError("این ماندهٔ اول دوره را نمی‌توان به‌عنوان مبدأ اعتبار تسویه کرد.")
         used = int(
             Allocation.objects.filter(
                 business=business,
@@ -555,7 +555,7 @@ def get_source_remaining_capacity(
         side = "customer" if adj.account_code == PartyAdjustment.ACCOUNT_AR else "vendor"
         return max(0, adj.amount_rial - used), adj.party, side
 
-    raise ValidationError("نوع مبدأ تخصیص نامعتبر است.")
+    raise ValidationError("نوع مبدأ تسویه نامعتبر است.")
 
 
 def allocate_amount(
@@ -582,7 +582,7 @@ def allocate_amount(
     if isinstance(amount_rial, (float, bool)) or not isinstance(amount_rial, int):
         raise TypeError("amount_rial must be integer Rials")
     if amount_rial <= 0:
-        raise ValidationError("مبلغ تخصیص باید بزرگ‌تر از صفر باشد.")
+        raise ValidationError("مبلغ تسویه باید بزرگ‌تر از صفر باشد.")
 
     with transaction.atomic():
         # Fix-10/11: Resolve party_id and lock Party + source + target in canonical order
@@ -666,7 +666,7 @@ def allocate_amount(
         )
         if amount_rial > cap:
             raise ValidationError(
-                f"مبلغ تخصیص ({amount_rial}) از مانده قابل تخصیص مبدأ ({cap}) بیشتر است."
+                f"مبلغ تسویه ({amount_rial}) از ماندهٔ قابل تسویهٔ مبدأ ({cap}) بیشتر است."
             )
 
         if target_type == Allocation.TARGET_INVOICE:
@@ -677,13 +677,13 @@ def allocate_amount(
                 raise ValidationError("فاکتور مقصد قطعی یافت نشد.")
             expected_type = Invoice.TYPE_SALES if side == "customer" else Invoice.TYPE_PURCHASE
             if target_inv.invoice_type != expected_type:
-                raise ValidationError("نوع فاکتور مقصد با جهت تخصیص همخوان نیست.")
+                raise ValidationError("نوع فاکتور مقصد با جهت تسویه همخوان نیست.")
             if target_inv.party_id != source_party.id:
-                raise ValidationError("طرف‌حساب مبدأ و مقصد تخصیص باید یکسان باشد.")
+                raise ValidationError("شخص مبدأ و مقصد تسویه باید یکسان باشد.")
             open_bal = get_invoice_open_balance(target_inv)["open_balance"]
             if amount_rial > open_bal:
                 raise ValidationError(
-                    f"مبلغ تخصیص ({amount_rial}) از مانده باز فاکتور ({open_bal}) بیشتر است."
+                    f"مبلغ تسویه ({amount_rial}) از مانده باز فاکتور ({open_bal}) بیشتر است."
                 )
 
         elif target_type == Allocation.TARGET_OPENING_BALANCE:
@@ -691,23 +691,23 @@ def allocate_amount(
                 business=business, pk=target_id, status=OpeningPartyBalance.STATUS_POSTED
             ).first()
             if opb is None:
-                raise ValidationError("مانده افتتاحیه طرف‌حساب یافت نشد.")
+                raise ValidationError("ماندهٔ اول دورهٔ شخص یافت نشد.")
             if opb.party_id != source_party.id:
-                raise ValidationError("طرف‌حساب مبدأ و مقصد تخصیص باید یکسان باشد.")
+                raise ValidationError("شخص مبدأ و مقصد تسویه باید یکسان باشد.")
             if side == "customer" and not (
                 opb.account_code == OpeningPartyBalance.ACC_AR
                 and opb.direction == OpeningPartyBalance.DIR_DEBIT
             ):
-                raise ValidationError("برای دریافت از مشتری فقط مانده افتتاحیه بدهکار ۱۱٠۴ قابل تسویه است.")
+                raise ValidationError("برای دریافت از مشتری فقط ماندهٔ بدهکار اول دورهٔ ۱۱۰۴ قابل تسویه است.")
             if side == "vendor" and not (
                 opb.account_code == OpeningPartyBalance.ACC_AP
                 and opb.direction == OpeningPartyBalance.DIR_CREDIT
             ):
-                raise ValidationError("برای پرداخت به فروشنده فقط مانده افتتاحیه بستانکار ۲۱٠۱ قابل تسویه است.")
+                raise ValidationError("برای پرداخت به تأمین‌کننده فقط ماندهٔ بستانکار اول دورهٔ ۲۱۰۱ قابل تسویه است.")
             open_bal = get_opening_balance_open_amount(opb)
             if amount_rial > open_bal:
                 raise ValidationError(
-                    f"مبلغ تخصیص ({amount_rial}) از مانده باز افتتاحیه ({open_bal}) بیشتر است."
+                    f"مبلغ تسویه ({amount_rial}) از ماندهٔ باز اول دوره ({open_bal}) بیشتر است."
                 )
 
         elif target_type == Allocation.TARGET_REFUND:
@@ -733,7 +733,7 @@ def allocate_amount(
                 or 0
             )
             if amount_rial > refund_tx.amount_rial - already_refund_alloc:
-                raise ValidationError("مبلغ تخصیص از مانده سند استرداد بیشتر است.")
+                raise ValidationError("مبلغ تسویه از مانده سند استرداد بیشتر است.")
         elif target_type == Allocation.TARGET_ACCRUED_EXPENSE:
             accrued_tx = CashTransaction.objects.select_for_update().filter(
                 business=business,
@@ -744,11 +744,11 @@ def allocate_amount(
             if accrued_tx is None or accrued_tx.party_id != source_party.id:
                 raise ValidationError("سند هزینه معوق مقصد یافت نشد.")
             if side != "vendor":
-                raise ValidationError("تسویه هزینه معوق فقط برای سمت فروشنده مجاز است.")
+                raise ValidationError("تسویهٔ هزینهٔ معوق فقط برای تأمین‌کننده مجاز است.")
             open_bal = get_accrued_expense_open_amount(accrued_tx)
             if amount_rial > open_bal:
                 raise ValidationError(
-                    f"مبلغ تخصیص ({amount_rial}) از مانده باز هزینه معوق ({open_bal}) بیشتر است."
+                    f"مبلغ تسویه ({amount_rial}) از مانده باز هزینه معوق ({open_bal}) بیشتر است."
                 )
         elif target_type == Allocation.TARGET_PARTY_ADJUSTMENT:
             adj = PartyAdjustment.objects.select_for_update().filter(
@@ -763,14 +763,14 @@ def allocate_amount(
                 PartyAdjustment.ACCOUNT_AR if side == "customer" else PartyAdjustment.ACCOUNT_AP
             )
             if adj.account_code != expected_acc:
-                raise ValidationError("حساب سند تعدیل با جهت تخصیص همخوان نیست.")
+                raise ValidationError("حساب سند تعدیل با جهت تسویه همخوان نیست.")
             open_bal = get_party_adjustment_open_amount(adj)
             if amount_rial > open_bal:
                 raise ValidationError(
-                    f"مبلغ تخصیص ({amount_rial}) از مانده باز سند تعدیل ({open_bal}) بیشتر است."
+                    f"مبلغ تسویه ({amount_rial}) از مانده باز سند تعدیل ({open_bal}) بیشتر است."
                 )
         else:
-            raise ValidationError("نوع مقصد تخصیص نامعتبر است.")
+            raise ValidationError("نوع مقصد تسویه نامعتبر است.")
 
         alloc = Allocation.objects.create(
             business=business,
@@ -820,12 +820,12 @@ def release_allocation(
     )
     clean_reason = (reason or "").strip()
     if not clean_reason:
-        raise ValidationError("ذکر دلیل آزادسازی تخصیص الزامی است.")
+        raise ValidationError("ذکر دلیل لغو تسویه الزامی است.")
 
     # Unlocked pre-read to discover party, source, and target before calling canonical lock planner (Fix-10b)
     alloc_ref = Allocation.objects.filter(pk=allocation.pk).first()
     if alloc_ref is None:
-        raise ValidationError("تخصیص یافت نشد.")
+        raise ValidationError("تسویه یافت نشد.")
     rel_party_id = None
     if alloc_ref.source_type == Allocation.SOURCE_CASH_TX:
         rel_party_id = (
@@ -908,7 +908,7 @@ def release_allocation(
         )
         locked = Allocation.objects.get(pk=alloc_ref.pk)
         if locked.status != Allocation.STATUS_ACTIVE:
-            raise ValidationError("این تخصیص پیش‌تر آزاد شده است.")
+            raise ValidationError("این تسویه پیش‌تر لغو شده است.")
         locked.status = Allocation.STATUS_RELEASED
         locked.released_at = timezone.now()
         locked.release_reason = clean_reason

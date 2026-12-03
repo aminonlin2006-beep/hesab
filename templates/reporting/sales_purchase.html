@@ -3,14 +3,15 @@
 {% block title %}گزارش‌های فروش و خرید | حساب{% endblock %}
 {% block content %}
 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-  <h1 class="text-xl font-bold text-slate-900">گزارش‌های فروش و خرید</h1>
+  <h1 class="text-xl font-bold text-slate-900">{% if report_kind == 'sales' %}گزارش فروش{% elif report_kind == 'purchase' %}گزارش خرید{% else %}گزارش‌های فروش و خرید{% endif %}</h1>
   <div class="flex gap-2 text-xs">
-    <a href="?fiscal_year={{ fy.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&export=csv" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی CSV</a>
-    <a href="?fiscal_year={{ fy.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&export=xlsx" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی XLSX</a>
+    <a href="?fiscal_year={{ fy.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}{% if report_kind %}&kind={{ report_kind }}{% endif %}&export=csv" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی CSV</a>
+    <a href="?fiscal_year={{ fy.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}{% if report_kind %}&kind={{ report_kind }}{% endif %}&export=xlsx" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی XLSX</a>
   </div>
 </div>
 
 <form method="get" class="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-4">
+  {% if report_kind %}<input type="hidden" name="kind" value="{{ report_kind }}">{% endif %}
   <div>
     <label class="mb-1 block text-xs text-slate-600">سال مالی</label>
     <select name="fiscal_year" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
@@ -97,7 +98,7 @@
           <th class="px-3 py-2 text-right">تاریخ</th>
           <th class="px-3 py-2 text-right">نوع</th>
           <th class="px-3 py-2 text-right">شماره</th>
-          <th class="px-3 py-2 text-right">طرف‌حساب</th>
+          <th class="px-3 py-2 text-right">شخص</th>
           <th class="px-3 py-2 text-right">ناخالص</th>
           <th class="px-3 py-2 text-right">تخفیف کل</th>
           <th class="px-3 py-2 text-right">خالص</th>

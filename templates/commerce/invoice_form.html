@@ -10,7 +10,7 @@
        removeRow(i) { if (this.rows.length > 1) this.rows.splice(i, 1); }
      }">
   <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت فاکتور فروش / خرید</h1>
-  <p class="mb-4 text-xs text-slate-500">همه جمع‌ها، تخفیف کلی و هزینه مستقیم فروشنده در سرور محاسبه می‌شوند.</p>
+  <p class="mb-4 text-xs text-slate-500">همهٔ جمع‌ها، تخفیف کلی و هزینهٔ مستقیم تأمین‌کننده در سرور محاسبه می‌شوند.</p>
 
   {% if error_message %}
   <div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{{ error_message }}</div>
@@ -28,7 +28,7 @@
         </select>
       </div>
       <div>
-        <label class="mb-1 block text-xs font-medium">طرف‌حساب</label>
+        <label class="mb-1 block text-xs font-medium">شخص</label>
         <select name="party_id" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
           {% for p in parties %}
           <option value="{{ p.id }}" {% if form_values.party_id|stringformat:"s" == p.id|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
@@ -46,7 +46,7 @@
                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
       </div>
       <div x-show="invType === 'purchase'">
-        <label class="mb-1 block text-xs font-medium">هزینه مستقیم فروشنده (ریال - D-02)</label>
+        <label class="mb-1 block text-xs font-medium">هزینهٔ مستقیم تأمین‌کننده (ریال)</label>
         <input type="text" name="direct_cost_rial" value="{{ form_values.direct_cost_rial }}" dir="ltr"
                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
       </div>

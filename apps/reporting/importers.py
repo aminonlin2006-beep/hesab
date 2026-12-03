@@ -695,7 +695,7 @@ def commit_import_batch(
     errors = summary.get("errors") or []
     norm_rows = summary.get("normalized_rows") or []
     if errors or not norm_rows:
-        raise ValidationError("به دلیل وجود خطا در پیش‌نمایش یا نبود ردیف معتبر، امکان قطعی‌سازی وجود ندارد.")
+        raise ValidationError("به دلیل وجود خطا در پیش‌نمایش یا نبود ردیف معتبر، ثبت قطعی ممکن نیست.")
 
     created_ids: list[int] = []
     try:
@@ -799,7 +799,7 @@ def commit_import_batch(
             details={"error": "هش فایل تکراری یا خطای یکتایی در قطعی‌سازی"},
             ip_address=ip_address,
         )
-        raise ValidationError("ورود تکراری یا خطای یکتایی در قطعی‌سازی داده‌ها رخ داد.") from exc
+        raise ValidationError("ورود تکراری یا خطای یکتایی هنگام ثبت قطعی داده‌ها رخ داد.") from exc
     except ValidationError as exc:
         record_audit_event(
             event_type="import_batch_rejected",

@@ -106,7 +106,7 @@ class CashMovement(models.Model):
         (METHOD_POS, "کارت‌خوان"),
         (METHOD_BANK_TRANSFER, "انتقال بانکی"),
         (METHOD_OTHER, "سایر"),
-        (METHOD_OPENING, "افتتاحیه"),
+        (METHOD_OPENING, "اول دوره"),
     ]
 
     business = models.ForeignKey(
@@ -180,7 +180,7 @@ class OpeningBatch(models.Model):
     fiscal_year = models.ForeignKey(
         FiscalYear, on_delete=models.PROTECT, related_name="opening_batches"
     )
-    effective_date = models.DateField("تاریخ افتتاحیه")
+    effective_date = models.DateField("تاریخ اول دوره")
     description = models.TextField("شرح", blank=True, default="سند افتتاحیه شروع کار")
     status = models.CharField(
         "وضعیت", max_length=16, choices=STATUS_CHOICES, default=STATUS_DRAFT
@@ -194,7 +194,7 @@ class OpeningBatch(models.Model):
         verbose_name="سند حسابداری",
     )
     equity_account_code = models.CharField(
-        "حساب مقابل سرمایه/افتتاحیه", max_length=16, default="3101"
+        "حساب مقابل سرمایه/اول دوره", max_length=16, default="3101"
     )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
@@ -211,8 +211,8 @@ class OpeningBatch(models.Model):
     reversal_date = models.DateField("تاریخ معکوس", null=True, blank=True, db_index=True)
 
     class Meta:
-        verbose_name = "دسته افتتاحیه (P-18)"
-        verbose_name_plural = "دسته‌های افتتاحیه (P-18)"
+        verbose_name = "دستهٔ اطلاعات اول دوره"
+        verbose_name_plural = "دسته‌های اطلاعات اول دوره"
         ordering = ["-id"]
         constraints = [
             models.UniqueConstraint(
@@ -223,7 +223,7 @@ class OpeningBatch(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"افتتاحیه {self.business.name} ({self.get_status_display()})"
+        return f"اطلاعات اول دورهٔ {self.business.name} ({self.get_status_display()})"
 
 
 class OpeningBatchLine(models.Model):
@@ -235,7 +235,7 @@ class OpeningBatchLine(models.Model):
     KIND_OTHER_ACCOUNT = "other_account"
     LINE_KIND_CHOICES = [
         (KIND_CASH_BANK, "صندوق / بانک"),
-        (KIND_PARTY, "طرف‌حساب (۱۱۰۴/۲۱۰۱)"),
+        (KIND_PARTY, "شخص (۱۱۰۴/۲۱۰۱)"),
         (KIND_INVENTORY, "موجودی کالا (۱۱۰۶)"),
         (KIND_OTHER_ACCOUNT, "سایر حساب‌های غیرکنترلی"),
     ]
@@ -259,7 +259,7 @@ class OpeningBatchLine(models.Model):
         Party, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     party_account_code = models.CharField(
-        "حساب طرف‌حساب", max_length=16, blank=True, default=""
+        "حساب شخص", max_length=16, blank=True, default=""
     )
     item = models.ForeignKey(
         Item, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
@@ -276,8 +276,8 @@ class OpeningBatchLine(models.Model):
     description = models.CharField("شرح", max_length=255, blank=True, default="")
 
     class Meta:
-        verbose_name = "ردیف افتتاحیه"
-        verbose_name_plural = "ردیف‌های افتتاحیه"
+        verbose_name = "ردیف اطلاعات اول دوره"
+        verbose_name_plural = "ردیف‌های اطلاعات اول دوره"
         ordering = ["line_no", "id"]
         constraints = [
             models.CheckConstraint(
@@ -353,7 +353,7 @@ class CashTransaction(models.Model):
     status = models.CharField(
         "وضعیت", max_length=16, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_index=True
     )
-    number = models.PositiveBigIntegerField("شماره سند خزانه", null=True, blank=True)
+    number = models.PositiveBigIntegerField("شمارهٔ سند دریافت و پرداخت", null=True, blank=True)
     effective_date = models.DateField("تاریخ مؤثر", db_index=True)
     amount_rial = models.BigIntegerField("مبلغ (ریال)")
     fee_rial = models.BigIntegerField("کارمزد (ریال)", default=0)
@@ -389,7 +389,7 @@ class CashTransaction(models.Model):
         blank=True,
         on_delete=models.PROTECT,
         related_name="cash_transactions",
-        verbose_name="طرف‌حساب",
+        verbose_name="شخص",
     )
     contra_account = models.ForeignKey(
         Account,
@@ -432,8 +432,8 @@ class CashTransaction(models.Model):
     reversal_date = models.DateField("تاریخ معکوس", null=True, blank=True, db_index=True)
 
     class Meta:
-        verbose_name = "تراکنش خزانه"
-        verbose_name_plural = "تراکنش‌های خزانه"
+        verbose_name = "سند دریافت و پرداخت"
+        verbose_name_plural = "اسناد دریافت و پرداخت"
         ordering = ["-effective_date", "-id"]
         constraints = [
             models.UniqueConstraint(
@@ -506,7 +506,7 @@ class Allocation(models.Model):
     source_id = models.BigIntegerField("شناسه مبدأ", db_index=True)
     target_type = models.CharField("نوع مقصد", max_length=32, choices=TARGET_TYPE_CHOICES)
     target_id = models.BigIntegerField("شناسه مقصد", db_index=True)
-    amount_rial = models.BigIntegerField("مبلغ تخصیص (ریال)")
+    amount_rial = models.BigIntegerField("مبلغ تسویه (ریال)")
     status = models.CharField(
         "وضعیت", max_length=16, choices=STATUS_CHOICES, default=STATUS_ACTIVE, db_index=True
     )
@@ -520,8 +520,8 @@ class Allocation(models.Model):
     objects = AllocationManager()
 
     class Meta:
-        verbose_name = "تخصیص تسویه"
-        verbose_name_plural = "تخصیص‌های تسویه"
+        verbose_name = "تسویه"
+        verbose_name_plural = "تسویه‌ها"
         ordering = ["id"]
         indexes = [
             models.Index(fields=["business", "source_type", "source_id", "status"], name="idx_alloc_source"),
@@ -547,8 +547,8 @@ class PartyAdjustment(models.Model):
     DIR_INCREASE = "increase"
     DIR_DECREASE = "decrease"
     DIR_CHOICES = [
-        (DIR_INCREASE, "افزاینده مانده طرف‌حساب"),
-        (DIR_DECREASE, "کاهنده مانده طرف‌حساب"),
+        (DIR_INCREASE, "افزایندهٔ ماندهٔ شخص"),
+        (DIR_DECREASE, "کاهندهٔ ماندهٔ شخص"),
     ]
 
     ACCOUNT_AR = "1104"
@@ -574,10 +574,10 @@ class PartyAdjustment(models.Model):
         FiscalYear, on_delete=models.PROTECT, related_name="party_adjustments"
     )
     party = models.ForeignKey(
-        Party, on_delete=models.PROTECT, related_name="adjustments", verbose_name="طرف‌حساب"
+        Party, on_delete=models.PROTECT, related_name="adjustments", verbose_name="شخص"
     )
     account_code = models.CharField(
-        "حساب کنترلی طرف‌حساب", max_length=16, choices=ACCOUNT_CHOICES, default=ACCOUNT_AR
+        "حساب کنترلی شخص", max_length=16, choices=ACCOUNT_CHOICES, default=ACCOUNT_AR
     )
     direction = models.CharField("جهت تعدیل", max_length=16, choices=DIR_CHOICES)
     contra_account = models.ForeignKey(
@@ -619,8 +619,8 @@ class PartyAdjustment(models.Model):
     reversal_date = models.DateField("تاریخ معکوس", null=True, blank=True, db_index=True)
 
     class Meta:
-        verbose_name = "سند تعدیل طرف‌حساب (P-25)"
-        verbose_name_plural = "اسناد تعدیل طرف‌حساب (P-25)"
+        verbose_name = "اصلاح حساب اشخاص"
+        verbose_name_plural = "اسناد اصلاح حساب اشخاص"
         ordering = ["-effective_date", "-id"]
         constraints = [
             models.UniqueConstraint(

@@ -119,6 +119,9 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
         .prefetch_related("unit_conversions", "stock_balances")
         .order_by("code")
     )
+    pick_kardex = request.GET.get("pick") == "kardex"
+    if pick_kardex:
+        items = items.filter(item_type=Item.TYPE_GOODS)
     revenue_accounts = Account.objects.filter(
         business=business,
         is_postable=True,
@@ -131,6 +134,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
         {
             "business": business,
             "items": items,
+            "pick_kardex": pick_kardex,
             "revenue_accounts": revenue_accounts,
         },
     )

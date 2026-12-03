@@ -11,7 +11,7 @@
           {{ invoice.get_invoice_type_display }} {% if invoice.number %}شماره {{ invoice.number|fa_digits }}{% else %}(پیش‌نویس){% endif %}
         </h1>
         <p class="mt-1 text-xs text-slate-600">
-          طرف‌حساب: <strong>{{ invoice.party.name }}</strong> | تاریخ: {{ invoice.effective_date|fa_jalali }} | وضعیت: {{ invoice.get_status_display }}
+          شخص: <strong>{{ invoice.party.name }}</strong> | تاریخ: {{ invoice.effective_date|fa_jalali }} | وضعیت: {{ invoice.get_status_display }}
           {% if invoice.reference_invoice %}| مرجع: فاکتور {{ invoice.reference_invoice.number|fa_digits }}{% endif %}
           {% if invoice.journal_entry %}| سند حسابداری: <a href="{% url 'ledger:entry_detail' invoice.journal_entry_id %}" class="text-teal-700 hover:underline">{{ invoice.journal_entry.number|fa_digits }}</a>{% endif %}
         </p>
@@ -96,7 +96,7 @@
 
   {% if invoice.status == 'posted' and invoice.invoice_type in 'sales_return,purchase_return' %}
   <section class="rounded-2xl border border-teal-200 bg-teal-50/40 p-5 shadow-sm">
-    <h2 class="mb-2 text-sm font-bold text-teal-900">تخصیص اعتبار برگشت (مانده قابل تخصیص: {{ return_credit_remaining|default:0|fa_money:business.display_currency }})</h2>
+    <h2 class="mb-2 text-sm font-bold text-teal-900">تسویه با اعتبار برگشت (ماندهٔ قابل تسویه: {{ return_credit_remaining|default:0|fa_money:business.display_currency }})</h2>
     {% if open_return_targets and return_credit_remaining > 0 and "post_document" in user_permissions %}
     <form method="post" action="{% url 'treasury:return_allocate' invoice.id %}" class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
       {% csrf_token %}
@@ -106,7 +106,7 @@
         {% endfor %}
       </select>
       <input type="text" name="amount_rial" value="{{ return_credit_remaining }}" dir="ltr" required class="rounded-lg border bg-white px-2.5 py-1.5 text-sm">
-      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-1.5 text-sm text-white hover:bg-teal-800">تخصیص اعتبار برگشت</button>
+      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-1.5 text-sm text-white hover:bg-teal-800">تسویه با اعتبار برگشت</button>
     </form>
     {% endif %}
     <div class="overflow-x-auto">
@@ -138,7 +138,7 @@
             </td>
           </tr>
           {% empty %}
-          <tr><td colspan="4" class="px-2 py-3 text-center text-slate-500">تخصیصی از این برگشت ثبت نشده است.</td></tr>
+          <tr><td colspan="4" class="px-2 py-3 text-center text-slate-500">تسویه‌ای با این برگشت ثبت نشده است.</td></tr>
           {% endfor %}
         </tbody>
       </table>

@@ -819,7 +819,7 @@ def post_journal_entry(
             if entry.business_id != business.id:
                 raise ValidationError("سند متعلق به این کسب‌وکار نیست.")
             if entry.status != JournalEntry.STATUS_DRAFT:
-                raise ValidationError("فقط سند پیش‌نویس قابل قطعی‌سازی است.")
+                raise ValidationError("فقط سند پیش‌نویس را می‌توان قطعی ثبت کرد.")
             entry.fiscal_year = fy
             entry.effective_date = effective_date
             entry.description = (description or "").strip()

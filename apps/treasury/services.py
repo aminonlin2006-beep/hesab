@@ -359,7 +359,7 @@ def _resolve_opening_lines(
                 raise ValidationError(f"ردیف {idx}: صندوق/بانک فعال یافت نشد.")
             if line.direction != OpeningBatchLine.DIR_DEBIT:
                 raise ValidationError(
-                    f"ردیف {idx}: مانده افتتاحیه صندوق/بانک باید بدهکار باشد."
+                    f"ردیف {idx}: ماندهٔ اول دورهٔ صندوق یا بانک باید بدهکار باشد."
                 )
             resolved.append(
                 {
@@ -378,13 +378,13 @@ def _resolve_opening_lines(
                 else Party.objects.filter(business=business, pk=line.party).first()
             )
             if party is None or party.business_id != business.id or not party.is_active:
-                raise ValidationError(f"ردیف {idx}: طرف‌حساب فعال یافت نشد.")
+                raise ValidationError(f"ردیف {idx}: شخص فعال یافت نشد.")
             if line.party_account_code not in (
                 OpeningPartyBalance.ACC_AR,
                 OpeningPartyBalance.ACC_AP,
             ):
                 raise ValidationError(
-                    f"ردیف {idx}: کد حساب طرف‌حساب باید ۱۱٠۴ یا ۲۱٠۱ باشد."
+                    f"ردیف {idx}: کد حساب شخص باید ۱۱۰۴ یا ۲۱۰۱ باشد."
                 )
             resolved.append(
                 {
@@ -422,7 +422,7 @@ def _resolve_opening_lines(
                 )
             if line.direction != OpeningBatchLine.DIR_DEBIT:
                 raise ValidationError(
-                    f"ردیف {idx}: مانده افتتاحیه موجودی کالا باید بدهکار باشد."
+                    f"ردیف {idx}: ماندهٔ اول دورهٔ موجودی کالا باید بدهکار باشد."
                 )
             if line.warehouse is None:
                 if default_wh is None:
@@ -478,7 +478,7 @@ def _resolve_opening_lines(
                 }
             )
         else:
-            raise ValidationError(f"ردیف {idx}: نوع ردیف افتتاحیه نامعتبر است.")
+            raise ValidationError(f"ردیف {idx}: نوع ردیف اطلاعات اول دوره نامعتبر است.")
 
     return resolved
 
@@ -549,10 +549,10 @@ def post_opening_balance(
             details={"error": "سند افتتاحیه شروع کار پیش‌تر برای این کسب‌وکار ثبت شده است."},
             ip_address=ip_address,
         )
-        raise ValidationError("سند افتتاحیه شروع کار پیش‌تر ثبت شده است.")
+        raise ValidationError("اطلاعات اول دوره پیش‌تر ثبت شده است.")
 
     if business.lock_date is not None and effective_date <= business.lock_date:
-        raise ValidationError("تاریخ افتتاحیه در بازه قفل‌شده قرار دارد.")
+        raise ValidationError("تاریخ اول دوره در بازهٔ قفل‌شده قرار دارد.")
 
     fy = FiscalYear.objects.filter(
         business=business,
@@ -560,14 +560,14 @@ def post_opening_balance(
         end_date__gte=effective_date,
     ).first()
     if fy is None or fy.status != FiscalYear.STATUS_OPEN:
-        raise ValidationError("سال مالی باز متناظر با تاریخ افتتاحیه یافت نشد.")
+        raise ValidationError("سال مالی باز برای تاریخ اول دوره یافت نشد.")
 
     equity_code = business.default_opening_account_code
     equity_acc = Account.objects.filter(
         business=business, code=equity_code, is_active=True, is_postable=True
     ).first()
     if equity_acc is None:
-        raise ValidationError(f"حساب مقابل افتتاحیه ({equity_code}) یافت نشد یا غیرفعال است.")
+        raise ValidationError(f"حساب مقابل اطلاعات اول دوره ({equity_code}) یافت نشد یا غیرفعال است.")
 
     preview = preview_opening_balance(business=business, lines=lines)
     resolved = preview["lines"]
@@ -594,14 +594,14 @@ def post_opening_balance(
             )
             locked_biz = Business.objects.get(pk=business.id)
             if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
-                raise ValidationError("تاریخ افتتاحیه در بازه قفل‌شده قرار دارد.")
+                raise ValidationError("تاریخ اول دوره در بازهٔ قفل‌شده قرار دارد.")
             locked_fy = FiscalYear.objects.get(pk=fy.id)
             if locked_fy.status != FiscalYear.STATUS_OPEN:
-                raise ValidationError("سال مالی باز متناظر با تاریخ افتتاحیه یافت نشد.")
+                raise ValidationError("سال مالی باز برای تاریخ اول دوره یافت نشد.")
             if OpeningBatch.objects.filter(
                 business=locked_biz, status=OpeningBatch.STATUS_POSTED
             ).exists():
-                raise ValidationError("سند افتتاحیه شروع کار پیش‌تر ثبت شده است.")
+                raise ValidationError("اطلاعات اول دوره پیش‌تر ثبت شده است.")
 
             batch = OpeningBatch.objects.create(
                 business=business,
@@ -774,7 +774,7 @@ def post_opening_balance(
                 ip_address=ip_address,
             )
     except IntegrityError as exc:
-        raise ValidationError("سند افتتاحیه شروع کار پیش‌تر ثبت شده است.") from exc
+        raise ValidationError("اطلاعات اول دوره پیش‌تر ثبت شده است.") from exc
 
     return batch
 
@@ -803,9 +803,9 @@ def reverse_opening_balance(
     if not clean_reason:
         raise ValidationError("ذکر دلیل معکوس‌کردن الزامی است.")
     if batch.status != OpeningBatch.STATUS_POSTED:
-        raise ValidationError("فقط سند افتتاحیه قطعی قابل معکوس‌کردن است.")
+        raise ValidationError("فقط اطلاعات اول دورهٔ ثبت قطعی‌شده را می‌توان معکوس کرد.")
     if effective_date < batch.effective_date:
-        raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ افتتاحیه باشد.")
+        raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ اول دوره باشد.")
     if business.lock_date is not None and effective_date <= business.lock_date:
         raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
 
@@ -835,9 +835,9 @@ def reverse_opening_balance(
         locked_biz = Business.objects.get(pk=business.id)
         locked_batch = OpeningBatch.objects.get(pk=batch.pk)
         if locked_batch.status != OpeningBatch.STATUS_POSTED:
-            raise ValidationError("این دسته افتتاحیه پیش‌تر معکوس شده است.")
+            raise ValidationError("این دستهٔ اطلاعات اول دوره پیش‌تر معکوس شده است.")
         if effective_date < locked_batch.effective_date:
-            raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ افتتاحیه باشد.")
+            raise ValidationError("تاریخ معکوس نمی‌تواند پیش از تاریخ اول دوره باشد.")
         if locked_biz.lock_date is not None and effective_date <= locked_biz.lock_date:
             raise ValidationError("تاریخ معکوس در بازه قفل‌شده قرار دارد.")
 
@@ -995,7 +995,7 @@ def _validate_cashtx_inputs(
 ) -> None:
     valid_types = {choice[0] for choice in CashTransaction.TX_TYPE_CHOICES}
     if tx_type not in valid_types:
-        raise ValidationError("نوع تراکنش خزانه نامعتبر است.")
+        raise ValidationError("نوع سند دریافت و پرداخت نامعتبر است.")
 
     for val_name, val in (("amount_rial", amount_rial), ("fee_rial", fee_rial)):
         if isinstance(val, (float, bool)) or not isinstance(val, int):
@@ -1005,7 +1005,7 @@ def _validate_cashtx_inputs(
     if fee_rial < 0:
         raise ValidationError("کارمزد نمی‌تواند منفی باشد.")
     if tx_type != CashTransaction.TX_TRANSFER and fee_rial != 0:
-        raise ValidationError("کارمزد فقط در انتقال وجه (P-12) مجاز است.")
+        raise ValidationError("کارمزد فقط در انتقال وجه مجاز است.")
 
     if tx_type != CashTransaction.TX_EXPENSE_ACCRUED:
         if fa is None or not fa.is_active:
@@ -1013,12 +1013,12 @@ def _validate_cashtx_inputs(
 
     if tx_type == CashTransaction.TX_RECEIPT:
         if party is None or not party.is_active or not party.is_customer:
-            raise ValidationError("طرف‌حساب مشتری فعال برای دریافت (P-08) الزامی است.")
+            raise ValidationError("برای دریافت، مشتری فعال انتخاب کنید.")
         _cash_gl_routing(business, fa, tx_type=tx_type, method=method)
 
     elif tx_type == CashTransaction.TX_PAYMENT:
         if party is None or not party.is_active or not party.is_vendor:
-            raise ValidationError("طرف‌حساب فروشنده فعال برای پرداخت (P-09) الزامی است.")
+            raise ValidationError("برای پرداخت، تأمین‌کنندهٔ فعال انتخاب کنید.")
 
     elif tx_type == CashTransaction.TX_EXPENSE_CASH:
         if (
@@ -1027,7 +1027,7 @@ def _validate_cashtx_inputs(
             or not contra_account.is_postable
             or not contra_account.code.startswith("61")
         ):
-            raise ValidationError("حساب هزینه فعال از گروه ۶۱ برای هزینه نقدی (P-10) الزامی است.")
+            raise ValidationError("حساب هزینهٔ فعال از گروه ۶۱ برای هزینهٔ نقدی الزامی است.")
 
     elif tx_type == CashTransaction.TX_EXPENSE_ACCRUED:
         if (
@@ -1036,19 +1036,19 @@ def _validate_cashtx_inputs(
             or not contra_account.is_postable
             or not contra_account.code.startswith("61")
         ):
-            raise ValidationError("حساب هزینه فعال از گروه ۶۱ برای هزینه پرداخت‌نشده (P-11) الزامی است.")
+            raise ValidationError("حساب هزینهٔ فعال از گروه ۶۱ برای هزینهٔ پرداخت‌نشده الزامی است.")
         if party is not None and (not party.is_active or not party.is_vendor):
-            raise ValidationError("طرف‌حساب در هزینه پرداخت‌نشده باید فروشنده فعال باشد.")
+            raise ValidationError("شخص انتخاب‌شده برای هزینهٔ پرداخت‌نشده باید تأمین‌کنندهٔ فعال باشد.")
 
     elif tx_type == CashTransaction.TX_TRANSFER:
         if dest_fa is None or not dest_fa.is_active:
-            raise ValidationError("حساب مالی مقصد فعال برای انتقال وجه (P-12) الزامی است.")
+            raise ValidationError("برای انتقال وجه، حساب مالی مقصد باید فعال باشد.")
         if dest_fa.id == fa.id:
             raise ValidationError("حساب مبدأ و مقصد انتقال نمی‌توانند یکسان باشند.")
 
     elif tx_type == CashTransaction.TX_POS_SETTLEMENT:
         if fa.account_type != FinancialAccount.TYPE_BANK:
-            raise ValidationError("تسویه کارت‌خوان (P-13) فقط برای حساب بانکی مجاز است.")
+            raise ValidationError("تسویهٔ کارت‌خوان فقط برای حساب بانکی مجاز است.")
 
     elif tx_type in (
         CashTransaction.TX_OWNER_DRAW,
@@ -1058,15 +1058,15 @@ def _validate_cashtx_inputs(
 
     elif tx_type == CashTransaction.TX_CUSTOMER_REFUND:
         if party is None or not party.is_active or not party.is_customer:
-            raise ValidationError("طرف‌حساب مشتری فعال برای استرداد وجه (P-22) الزامی است.")
+            raise ValidationError("برای استرداد وجه، مشتری فعال انتخاب کنید.")
 
     elif tx_type == CashTransaction.TX_VENDOR_REFUND:
         if party is None or not party.is_active or not party.is_vendor:
-            raise ValidationError("طرف‌حساب فروشنده فعال برای دریافت استرداد (P-23) الزامی است.")
+            raise ValidationError("برای دریافت استرداد، تأمین‌کنندهٔ فعال انتخاب کنید.")
 
     elif tx_type == CashTransaction.TX_FREE_CASH_ENTRY:
         if free_direction not in (CashTransaction.FREE_IN, CashTransaction.FREE_OUT):
-            raise ValidationError("جهت ورود/خروج برای سند وجه آزاد (P-24) الزامی است.")
+            raise ValidationError("جهت ورود یا خروج وجه را انتخاب کنید.")
         if (
             contra_account is None
             or not contra_account.is_active
@@ -1075,7 +1075,7 @@ def _validate_cashtx_inputs(
             or contra_account.code in CLOSING_ONLY_ACCOUNT_CODES
             or contra_account.control_dimension_type != Account.DIM_NONE
         ):
-            raise ValidationError("حساب مقابل سند آزاد (P-24) باید معین فعال و غیرکنترلی باشد.")
+            raise ValidationError("حساب مقابل سند آزاد باید معین فعال و غیرکنترلی باشد.")
 
 
 def _compute_cashtx_payload_hash(
@@ -1178,7 +1178,7 @@ def preflight_cash_transaction(
         unused = get_party_unused_debit_2101(business, party_obj)
         if amount_rial > unused:
             blocking_errors.append(
-                f"مبلغ استرداد از فروشنده ({amount_rial}) از مانده بدهکار مصرف‌نشده او ({unused}) بیشتر است."
+                f"مبلغ استرداد از تأمین‌کننده ({amount_rial}) از ماندهٔ بدهکار مصرف‌نشدهٔ او ({unused}) بیشتر است."
             )
 
     # Check negative cash balance for outbound transactions
@@ -1377,7 +1377,7 @@ def post_cash_transaction(
                 unused = get_party_unused_debit_2101(business, party_obj)
                 if amount_rial > unused:
                     raise ValidationError(
-                        f"مبلغ استرداد از فروشنده ({amount_rial}) از مانده بدهکار مصرف‌نشده ({unused}) بیشتر است."
+                        f"مبلغ استرداد از تأمین‌کننده ({amount_rial}) از ماندهٔ بدهکار مصرف‌نشده ({unused}) بیشتر است."
                     )
 
             # Negative cash balance guard (after row lock)
@@ -2357,7 +2357,7 @@ def post_party_adjustment(
         else:
             party_obj = Party.objects.filter(business=business, pk=party).first()
         if party_obj is None or not party_obj.is_active:
-            raise ValidationError("طرف‌حساب فعال یافت نشد.")
+            raise ValidationError("شخص فعال یافت نشد.")
 
         if account_code is None:
             acc_code = (
@@ -2366,11 +2366,11 @@ def post_party_adjustment(
         else:
             acc_code = account_code
         if acc_code == PartyAdjustment.ACCOUNT_AR and not party_obj.is_customer:
-            raise ValidationError("برای تعدیل ۱۱٠۴ طرف‌حساب باید مشتری باشد.")
+            raise ValidationError("برای اصلاح حساب ۱۱۰۴، شخص باید مشتری باشد.")
         if acc_code == PartyAdjustment.ACCOUNT_AP and not party_obj.is_vendor:
-            raise ValidationError("برای تعدیل ۲۱٠۱ طرف‌حساب باید فروشنده باشد.")
+            raise ValidationError("برای اصلاح حساب ۲۱۰۱، شخص باید تأمین‌کننده باشد.")
         if acc_code not in (PartyAdjustment.ACCOUNT_AR, PartyAdjustment.ACCOUNT_AP):
-            raise ValidationError("حساب کنترلی طرف‌حساب باید ۱۱٠۴ یا ۲۱٠۱ باشد.")
+            raise ValidationError("حساب کنترلی شخص باید ۱۱۰۴ یا ۲۱۰۱ باشد.")
 
         if isinstance(contra_account, Account):
             contra = contra_account if contra_account.business_id == business.id else None
@@ -2618,7 +2618,7 @@ def reverse_party_adjustment(
             ).exists()
         )
         if has_active_alloc:
-            raise ValidationError("این سند تعدیل دارای تخصیص فعال است؛ ابتدا تخصیص‌های آن را آزاد کنید.")
+            raise ValidationError("این سند اصلاح حساب دارای تسویهٔ فعال است؛ ابتدا تسویه‌های آن را لغو کنید.")
 
         reverse_journal_entry(
             entry=locked.journal_entry,

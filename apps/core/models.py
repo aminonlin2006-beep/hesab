@@ -109,7 +109,7 @@ class Business(models.Model):
         default=NEG_INV_BLOCK,
     )
     default_opening_account_code = models.CharField(
-        "حساب مقابل افتتاحیه", max_length=16, default="3101"
+        "حساب مقابل اطلاعات اول دوره", max_length=16, default="3101"
     )
     default_closing_equity_account_code = models.CharField(
         "حساب مقصد سود و زیان", max_length=16, default="3103"
@@ -326,8 +326,8 @@ class AuditEvent(models.Model):
     objects = ImmutableAuditManager()
 
     class Meta:
-        verbose_name = "رویداد ممیزی (Audit)"
-        verbose_name_plural = "رویدادهای ممیزی (Audit)"
+        verbose_name = "سابقهٔ فعالیت کاربر"
+        verbose_name_plural = "سوابق فعالیت کاربران"
         ordering = ["-created_at", "-id"]
 
     def save(self, *args, **kwargs):

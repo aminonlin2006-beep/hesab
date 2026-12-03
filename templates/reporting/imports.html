@@ -2,7 +2,7 @@
 {% load hesabb_tags %}
 {% block title %}ورود اطلاعات از اکسل | حساب{% endblock %}
 {% block content %}
-<h1 class="mb-4 text-xl font-bold text-slate-900">ورود امن داده‌ها (CSV / XLSX) با پیش‌نمایش و کنترل هش</h1>
+<h1 class="mb-4 text-xl font-bold text-slate-900">ورود اطلاعات از اکسل با پیش‌نمایش</h1>
 
 {% if error_message %}
 <div class="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ error_message }}</div>
@@ -16,7 +16,7 @@
     <div>
       <label class="mb-1 block text-xs text-slate-600">نوع داده</label>
       <select name="import_type" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm">
-        <option value="parties">طرف‌حساب‌ها (Parties)</option>
+        <option value="parties">اشخاص</option>
         <option value="items">کالا و خدمات (Items)</option>
         {% if can_opening %}
         <option value="opening_balance">اطلاعات اول دوره</option>
@@ -54,7 +54,7 @@
 
   {% if selected_batch.preview_summary.errors %}
   <div class="mb-3 rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-900">
-    <div class="mb-1 font-bold">خطاهای مسدودکننده ثبت قطعی:</div>
+    <div class="mb-1 font-bold">خطاهایی که باید پیش از ثبت قطعی رفع شوند:</div>
     <ul class="list-disc pr-4">
       {% for e in selected_batch.preview_summary.errors %}<li>{{ e }}</li>{% endfor %}
     </ul>

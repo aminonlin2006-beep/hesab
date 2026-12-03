@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}عملیات خزانه (دریافت، پرداخت، هزینه، انتقال) — حساب{% endblock %}
+{% block title %}دریافت و پرداخت — حساب{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
   {% if "post_document" in user_permissions %}
   <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
            x-data="{ txType: '{{ form_values.tx_type }}' }">
-    <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت تراکنش خزانه‌داری</h1>
+    <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت سند دریافت و پرداخت</h1>
     <p class="mb-4 text-xs text-slate-500">پشتیبانی از دریافت، پرداخت، هزینه (نقدی و تعهدی)، انتقال وجه، تسویه کارت‌خوان، برداشت/آورده مالک، استرداد و سند وجه آزاد.</p>
 
     {% if error_message %}
@@ -76,7 +76,7 @@
       </div>
 
       <div x-show="['receipt', 'payment', 'expense_accrued', 'customer_refund', 'vendor_refund'].includes(txType)">
-        <label class="mb-1 block text-xs font-medium">طرف‌حساب</label>
+        <label class="mb-1 block text-xs font-medium">شخص</label>
         <select name="party_id" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
           <option value="">—</option>
           {% for p in parties %}
@@ -114,7 +114,7 @@
           تأیید هشدار مانده منفی (در صورت فعال‌بودن اجازه با هشدار)
         </label>
         <div class="flex gap-2">
-          <button type="submit" name="action" value="preflight" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700">پیش‌بررسی </button>
+          <button type="submit" name="action" value="preflight" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700">بازبینی پیش از ثبت</button>
           <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">ثبت و ثبت قطعی</button>
         </div>
       </div>
@@ -123,7 +123,7 @@
   {% endif %}
 
   <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <h2 class="mb-3 text-base font-bold text-slate-900">فهرست تراکنش‌های خزانه</h2>
+    <h2 class="mb-3 text-base font-bold text-slate-900">فهرست اسناد دریافت و پرداخت</h2>
     <div class="overflow-x-auto">
       <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
         <thead class="bg-slate-50 text-xs text-slate-600">
@@ -132,7 +132,7 @@
             <th class="px-3 py-2">شماره</th>
             <th class="px-3 py-2">تاریخ</th>
             <th class="px-3 py-2">صندوق/بانک</th>
-            <th class="px-3 py-2">طرف‌حساب / حساب</th>
+            <th class="px-3 py-2">شخص / حساب</th>
             <th class="px-3 py-2">مبلغ</th>
             <th class="px-3 py-2">وضعیت</th>
             <th class="px-3 py-2">جزئیات</th>
@@ -148,7 +148,7 @@
             <td class="px-3 py-2 text-xs">{% if t.party %}{{ t.party.name }}{% elif t.contra_account %}{{ t.contra_account.name }}{% else %}—{% endif %}</td>
             <td class="px-3 py-2 text-xs font-medium">{{ t.amount_rial|fa_money:business.display_currency }}</td>
             <td class="px-3 py-2 text-xs">{{ t.get_status_display }}</td>
-            <td class="px-3 py-2 text-xs"><a href="{% url 'treasury:tx_detail' t.id %}" class="text-teal-700 hover:underline">مشاهده / تخصیص</a></td>
+            <td class="px-3 py-2 text-xs"><a href="{% url 'treasury:tx_detail' t.id %}" class="text-teal-700 hover:underline">مشاهده / تسویه</a></td>
           </tr>
           {% empty %}
           <tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">تراکنشی ثبت نشده است.</td></tr>

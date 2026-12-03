@@ -93,11 +93,11 @@
     {% if "invoice_" in entry.source_type and entry.source_id %}
       <a href="{% url 'commerce:invoice_detail' entry.source_id %}" class="font-semibold text-teal-700 hover:underline">مشاهده فاکتور مبدأ</a>
     {% elif "cash_tx_" in entry.source_type %}
-      <a href="{% url 'treasury:tx_list' %}" class="font-semibold text-teal-700 hover:underline">مشاهده فهرست تراکنش‌های خزانه</a>
+      <a href="{% url 'treasury:tx_list' %}" class="font-semibold text-teal-700 hover:underline">مشاهدهٔ فهرست اسناد دریافت و پرداخت</a>
     {% elif entry.source_type == "opening_batch" %}
       <a href="{% url 'treasury:opening_balance' %}" class="font-semibold text-teal-700 hover:underline">مشاهده سند افتتاحیه</a>
     {% elif entry.source_type == "stock_count" %}
-      <a href="{% url 'inventory:stock_count_list' %}" class="font-semibold text-teal-700 hover:underline">مشاهده شمارش انبار</a>
+      <a href="{% url 'inventory:stock_count_list' %}" class="font-semibold text-teal-700 hover:underline">مشاهدهٔ انبارگردانی</a>
     {% endif %}
   </section>
   {% endif %}

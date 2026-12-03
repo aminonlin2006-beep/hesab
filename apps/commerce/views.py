@@ -7,7 +7,7 @@ import uuid
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -42,6 +42,7 @@ from apps.core.services import extract_client_ip, require_business_permission
 from apps.core.types import (
     format_jalali,
     jalali_to_gregorian,
+    normalize_digits,
     parse_qty_milli,
     parse_rial,
     today_tehran,
@@ -90,7 +91,7 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
                     is_active=request.POST.get("is_active", "on") == "on",
                     ip_address=ip_addr,
                 )
-                messages.success(request, f"طرف‌حساب «{party.name}» ویرایش شد.")
+                messages.success(request, f"شخص «{party.name}» ویرایش شد.")
             else:
                 party = create_party(
                     business=business,
@@ -104,16 +105,21 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
                     group_name=group_name,
                     ip_address=ip_addr,
                 )
-                messages.success(request, f"طرف‌حساب «{party.name}» ثبت شد.")
+                messages.success(request, f"شخص «{party.name}» ثبت شد.")
             return redirect("commerce:party_list")
         except ValidationError as exc:
             messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
 
     parties = Party.objects.filter(business=business).order_by("-is_system", "name")
+    role = request.GET.get("role", "")
+    if role == "customer":
+        parties = parties.filter(is_customer=True)
+    elif role == "vendor":
+        parties = parties.filter(is_vendor=True)
     return render(
         request,
         "commerce/parties.html",
-        {"business": business, "parties": parties},
+        {"business": business, "parties": parties, "party_role": role},
     )
 
 
@@ -143,12 +149,25 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
         Invoice.TYPE_PURCHASE_RETURN,
     }:
         invoices = invoices.filter(invoice_type=inv_type)
+    pick_return = request.GET.get("pick") == "return" and inv_type in {Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE}
+    if pick_return:
+        require_business_permission(request.user, business, PERM_POST_DOCUMENT, resource_type="Invoice")
+        invoices = invoices.filter(status=Invoice.STATUS_POSTED)
+    query = request.GET.get("q", "").strip()[:150]
+    if query:
+        normalized = normalize_digits(query)
+        matches = Q(party__name__icontains=query) | Q(lines__item__name__icontains=query) | Q(lines__item__code__icontains=normalized)
+        if normalized.isascii() and normalized.isdecimal() and len(normalized) <= 19:
+            number = int(normalized)
+            if number <= 2**63 - 1:
+                matches |= Q(number=number)
+        invoices = invoices.filter(matches).distinct()
     invoices = invoices.order_by("-effective_date", "-id")[:100]
 
     return render(
         request,
         "commerce/invoice_list.html",
-        {"business": business, "invoices": invoices, "inv_type": inv_type},
+        {"business": business, "invoices": invoices, "inv_type": inv_type, "pick_return": pick_return, "query": query},
     )
 
 

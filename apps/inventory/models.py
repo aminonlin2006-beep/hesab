@@ -219,7 +219,7 @@ class StockMovement(models.Model):
     TYPE_RETURN_DIFF = "return_diff"
     TYPE_REVERSAL = "reversal"
     MOVEMENT_TYPE_CHOICES = [
-        (TYPE_OPENING, "افتتاحیه"),
+        (TYPE_OPENING, "اول دوره"),
         (TYPE_PRIMARY, "عملیاتی"),
         (TYPE_NEGATIVE_REVAL, "تعدیل بهای موقت"),
         (TYPE_RETURN_DIFF, "تفاوت برگشت"),
@@ -351,8 +351,8 @@ class StockCount(models.Model):
     posted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        verbose_name = "سند شمارش انبار"
-        verbose_name_plural = "اسناد شمارش انبار"
+        verbose_name = "سند انبارگردانی"
+        verbose_name_plural = "اسناد انبارگردانی"
         ordering = ["-effective_date", "-id"]
         constraints = [
             models.UniqueConstraint(
@@ -390,8 +390,8 @@ class StockCountLine(models.Model):
     movement_value_rial = models.BigIntegerField("مبلغ تعدیل (ریال)", default=0)
 
     class Meta:
-        verbose_name = "ردیف شمارش انبار"
-        verbose_name_plural = "ردیف‌های شمارش انبار"
+        verbose_name = "ردیف انبارگردانی"
+        verbose_name_plural = "ردیف‌های انبارگردانی"
         ordering = ["line_no", "id"]
         constraints = [
             models.UniqueConstraint(

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}گزارش‌های طرف‌حساب | حساب{% endblock %}
+{% block title %}گزارش‌های اشخاص | حساب{% endblock %}
 {% block content %}
 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-  <h1 class="text-xl font-bold text-slate-900">گزارش‌های طرف‌حساب‌ها و مرور سنی</h1>
+  <h1 class="text-xl font-bold text-slate-900">{% if party_section == 'statement' %}صورت‌حساب اشخاص{% elif party_section == 'aging' %}مانده و سررسید{% else %}گزارش‌های اشخاص{% endif %}</h1>
   <div class="flex flex-wrap gap-2 text-xs">
     <a href="?fiscal_year={{ fy.id }}&party_id={{ selected_party.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&export=csv" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50">خروجی CSV مانده</a>
     <a href="?fiscal_year={{ fy.id }}&party_id={{ selected_party.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&export=xlsx" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50">خروجی XLSX مانده</a>
@@ -12,6 +12,7 @@
 </div>
 
 <form method="get" class="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-5">
+  {% if party_section %}<input type="hidden" name="section" value="{{ party_section }}">{% endif %}
   <div>
     <label class="mb-1 block text-xs text-slate-600">سال مالی</label>
     <select name="fiscal_year" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
@@ -21,7 +22,7 @@
     </select>
   </div>
   <div>
-    <label class="mb-1 block text-xs text-slate-600">طرف‌حساب (صورت‌حساب)</label>
+    <label class="mb-1 block text-xs text-slate-600">شخص (صورت‌حساب)</label>
     <select name="party_id" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
       {% for p in parties %}
       <option value="{{ p.id }}" {% if selected_party and p.id == selected_party.id %}selected{% endif %}>{{ p.name }}</option>
@@ -47,14 +48,14 @@
 
 {% with report=balances %}{% include "reporting/_report_header.html" %}{% endwith %}
 
-{% if balances %}
+{% if balances and party_section != 'statement' %}
 <div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-3 font-bold text-slate-900">مانده طرف‌حساب‌ها (دریافتنی ۱۱۰۴ / پرداختنی ۲۱۰۱)</h2>
+  <h2 class="mb-3 font-bold text-slate-900">ماندهٔ اشخاص (دریافتنی ۱۱۰۴ / پرداختنی ۲۱۰۱)</h2>
   <div class="overflow-x-auto">
     <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
       <thead class="bg-slate-50">
         <tr>
-          <th class="px-3 py-2 text-right">طرف‌حساب</th>
+          <th class="px-3 py-2 text-right">شخص</th>
           <th class="px-3 py-2 text-right">مانده دریافتنی (۱۱۰۴)</th>
           <th class="px-3 py-2 text-right">مانده پرداختنی (۲۱۰۱)</th>
           <th class="px-3 py-2 text-right">خالص (طلب منهای بدهی)</th>
@@ -85,7 +86,7 @@
 </div>
 {% endif %}
 
-{% if statement %}
+{% if statement and party_section != 'aging' %}
 <div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
   <h2 class="mb-2 font-bold text-slate-900">صورت‌حساب ترتیبی: {{ statement.party.name }}</h2>
   <p class="mb-3 text-xs text-slate-600">
@@ -126,7 +127,7 @@
 </div>
 {% endif %}
 
-{% if open_invs %}
+{% if open_invs and party_section != 'statement' %}
 <div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
   <h2 class="mb-2 font-bold text-slate-900">فاکتورها و ماندهای باز (Open Invoices)</h2>
   <p class="mb-3 text-xs text-slate-600">جمع دریافتنی باز: {{ open_invs.total_open_ar|fa_money:open_invs.display_currency }} | جمع پرداختنی باز: {{ open_invs.total_open_ap|fa_money:open_invs.display_currency }}</p>
@@ -134,7 +135,7 @@
     <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
       <thead class="bg-slate-50">
         <tr>
-          <th class="px-3 py-2 text-right">طرف‌حساب</th>
+          <th class="px-3 py-2 text-right">شخص</th>
           <th class="px-3 py-2 text-right">نوع</th>
           <th class="px-3 py-2 text-right">شماره</th>
           <th class="px-3 py-2 text-right">تاریخ</th>
@@ -163,19 +164,19 @@
 </div>
 {% endif %}
 
-{% if advances %}
+{% if advances and party_section != 'statement' %}
 <div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-2 font-bold text-slate-900">پیش‌دریافت‌ها و اعتبارهای تخصیص‌نیافته (Unallocated Advances)</h2>
+  <h2 class="mb-2 font-bold text-slate-900">پیش‌دریافت‌ها و بستانکاری‌های تسویه‌نشده</h2>
   <div class="overflow-x-auto">
     <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
       <thead class="bg-slate-50">
         <tr>
-          <th class="px-3 py-2 text-right">طرف‌حساب</th>
+          <th class="px-3 py-2 text-right">شخص</th>
           <th class="px-3 py-2 text-right">بخش</th>
           <th class="px-3 py-2 text-right">مستند</th>
           <th class="px-3 py-2 text-right">تاریخ</th>
           <th class="px-3 py-2 text-right">مبلغ کل</th>
-          <th class="px-3 py-2 text-right">باقیمانده تخصیص‌نیافته</th>
+          <th class="px-3 py-2 text-right">ماندهٔ تسویه‌نشده</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
@@ -189,7 +190,7 @@
           <td class="px-3 py-2 font-semibold text-teal-700">{{ row.unallocated_amount|fa_money:advances.display_currency }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">پیش‌دریافت یا اعتبار تخصیص‌نیافته‌ای وجود ندارد.</td></tr>
+        <tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">پیش‌دریافت یا بستانکاری تسویه‌نشده‌ای وجود ندارد.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -197,7 +198,7 @@
 </div>
 {% endif %}
 
-{% if aging %}
+{% if aging and party_section != 'statement' %}
 <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
   <h2 class="mb-2 font-bold text-slate-900">مرور سنی مطالبات و بدهی‌ها (تا تاریخ {{ aging.as_of_date|fa_jalali }})</h2>
   <h3 class="mt-3 mb-2 text-sm font-semibold text-emerald-800">مرور سنی دریافتنی‌ها (AR)</h3>
@@ -235,7 +236,7 @@
     <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
       <thead class="bg-slate-50">
         <tr>
-          <th class="px-3 py-2 text-right">فروشنده</th>
+          <th class="px-3 py-2 text-right">تأمین‌کننده</th>
           <th class="px-3 py-2 text-right">۰ تا ۳۰ روز</th>
           <th class="px-3 py-2 text-right">۳۱ تا ۶۰ روز</th>
           <th class="px-3 py-2 text-right">۶۱ تا ۹۰ روز</th>

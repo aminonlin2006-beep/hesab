@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}سند افتتاحیه شروع کار — حساب{% endblock %}
+{% block title %}اطلاعات اول دوره — حساب{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
@@ -8,7 +8,7 @@
   <section class="rounded-2xl border border-teal-200 bg-white p-5 shadow-sm">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-lg font-bold text-slate-900">سند افتتاحیه قطعی‌شده</h1>
+        <h1 class="text-lg font-bold text-slate-900">اطلاعات اول دورهٔ ثبت‌شده</h1>
         <p class="text-xs text-slate-600">
           تاریخ: {{ posted_batch.effective_date|fa_jalali }} | شماره سند: {{ posted_batch.journal_entry.number|fa_digits }} | حساب مقابل: {{ posted_batch.equity_account_code|fa_digits }}
         </p>
@@ -30,12 +30,12 @@
       </div>
       <div>
         <label class="mb-1 block text-xs font-medium">دلیل معکوس‌کردن</label>
-        <input type="text" name="reason" required placeholder="دلیل اصلاح افتتاحیه..."
+        <input type="text" name="reason" required placeholder="دلیل اصلاح اطلاعات اول دوره..."
                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
       </div>
       <div class="flex items-end">
         <button type="submit" class="w-full rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700">
-          معکوس‌کردن افتتاحیه
+          معکوس‌کردن اطلاعات اول دوره
         </button>
       </div>
     </form>
@@ -52,7 +52,7 @@
              },
              removeRow(i) { if (this.rows.length > 1) this.rows.splice(i, 1); }
            }">
-    <h1 class="mb-1 text-lg font-bold text-slate-900">ویزارد سند افتتاحیه شروع کار</h1>
+    <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت اطلاعات اول دوره</h1>
     <p class="mb-4 text-xs text-slate-500">اختلاف تراز به‌طور خودکار در حساب {{ business.default_opening_account_code|fa_digits }} ثبت می‌شود.</p>
 
     {% if error_message %}
@@ -61,7 +61,7 @@
 
     {% if preview %}
     <div class="mb-4 rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm">
-      <div class="font-bold text-teal-900">پیش‌نمایش تراز افتتاحیه:</div>
+      <div class="font-bold text-teal-900">پیش‌نمایش تراز اول دوره:</div>
       <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div>جمع بدهکار: <strong>{{ preview.total_debit|fa_money:business.display_currency }}</strong></div>
         <div>جمع بستانکار: <strong>{{ preview.total_credit|fa_money:business.display_currency }}</strong></div>
@@ -78,7 +78,7 @@
       {% csrf_token %}
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
-          <label class="mb-1 block text-xs font-medium">تاریخ افتتاحیه (شمسی)</label>
+          <label class="mb-1 block text-xs font-medium">تاریخ اول دوره (شمسی)</label>
           <input type="text" name="effective_date_jalali" value="{{ effective_date_jalali }}" dir="ltr" required
                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
         </div>
@@ -94,7 +94,7 @@
             <tr>
               <th class="px-2 py-2">نوع ردیف</th>
               <th class="px-2 py-2">مرجع</th>
-              <th class="px-2 py-2">حساب طرف‌حساب</th>
+              <th class="px-2 py-2">حساب شخص</th>
               <th class="px-2 py-2">تعداد (کالا)</th>
               <th class="px-2 py-2">ماهیت</th>
               <th class="px-2 py-2">مبلغ (ریال)</th>
@@ -108,7 +108,7 @@
                 <td class="px-2 py-2">
                   <select name="line_kind" x-model="row.kind" class="rounded border bg-white px-2 py-1.5">
                     <option value="cash_bank">صندوق / بانک</option>
-                    <option value="party">طرف‌حساب</option>
+                    <option value="party">شخص</option>
                     <option value="inventory">موجودی کالا</option>
                     <option value="other_account">سایر حساب‌ها</option>
                   </select>
@@ -180,7 +180,7 @@
         <button type="button" @click="addRow()" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">+ افزودن ردیف</button>
         <div class="flex gap-2">
           <button type="submit" name="action" value="preview" class="rounded-lg border border-teal-700 px-4 py-2 text-sm font-medium text-teal-700">پیش‌نمایش تراز</button>
-          <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">ثبت قطعی افتتاحیه</button>
+          <button type="submit" name="action" value="post" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">ثبت قطعی اطلاعات اول دوره</button>
         </div>
       </div>
     </form>
@@ -189,7 +189,7 @@
 
   {% if reconciliation %}
   <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <h2 class="mb-3 text-base font-bold text-slate-900">تطبیق حساب‌های کنترلی (بخش ۱۴.۳) — {{ reconciliation.fiscal_year.name }}</h2>
+    <h2 class="mb-3 text-base font-bold text-slate-900">کنترل و تطبیق حساب‌ها — {{ reconciliation.fiscal_year.name }}</h2>
     <div class="overflow-x-auto">
       <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
         <thead class="bg-slate-50 text-xs text-slate-600">

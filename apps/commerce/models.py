@@ -18,9 +18,9 @@ class Party(models.Model):
     business = models.ForeignKey(
         Business, on_delete=models.PROTECT, related_name="parties"
     )
-    name = models.CharField("نام طرف‌حساب", max_length=150)
+    name = models.CharField("نام شخص", max_length=150)
     is_customer = models.BooleanField("مشتری", default=True)
-    is_vendor = models.BooleanField("فروشنده", default=False)
+    is_vendor = models.BooleanField("تأمین‌کننده", default=False)
     is_system = models.BooleanField("سیستمی (مشتری متفرقه)", default=False)
     phone = models.CharField("تلفن", max_length=32, blank=True, default="")
     addresses = models.JSONField("نشانی‌ها", default=list, blank=True)
@@ -39,8 +39,8 @@ class Party(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "طرف‌حساب"
-        verbose_name_plural = "طرف‌حساب‌ها"
+        verbose_name = "شخص"
+        verbose_name_plural = "اشخاص"
         ordering = ["-is_system", "name"]
         constraints = [
             models.CheckConstraint(
@@ -59,24 +59,24 @@ class Party(models.Model):
 
     def clean(self) -> None:
         if not self.is_customer and not self.is_vendor:
-            raise ValidationError("طرف‌حساب باید دست‌کم یکی از نقش‌های مشتری یا فروشنده را داشته باشد.")
+            raise ValidationError("شخص باید دست‌کم یکی از نقش‌های مشتری یا تأمین‌کننده را داشته باشد.")
         if self.merged_into_id is not None:
             if self.merged_into_id == self.pk:
-                raise ValidationError("طرف‌حساب نمی‌تواند در خودش ادغام شود.")
+                raise ValidationError("شخص نمی‌تواند در خودش ادغام شود.")
             if self.merged_into.business_id != self.business_id:
-                raise ValidationError("طرف‌حساب مقصد ادغام باید متعلق به همان کسب‌وکار باشد.")
+                raise ValidationError("شخص مقصد ادغام باید متعلق به همان کسب‌وکار باشد.")
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
             orig = Party.objects.get(pk=self.pk)
             if orig.is_system and (not self.is_active or orig.name != self.name):
-                raise ValidationError("تغییر نام یا غیرفعال‌سازی طرف‌حساب سیستمی مجاز نیست.")
+                raise ValidationError("تغییر نام یا غیرفعال‌سازی شخص سیستمی مجاز نیست.")
         self.full_clean()
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
         if self.is_system:
-            raise ValidationError("حذف طرف‌حساب سیستمی مجاز نیست.")
+            raise ValidationError("حذف شخص سیستمی مجاز نیست.")
         return super().delete(*args, **kwargs)
 
 
@@ -119,12 +119,12 @@ class OpeningPartyBalance(models.Model):
     status = models.CharField(
         "وضعیت", max_length=16, choices=STATUS_CHOICES, default=STATUS_POSTED
     )
-    opening_batch_id = models.BigIntegerField("شناسه دسته افتتاحیه", db_index=True)
+    opening_batch_id = models.BigIntegerField("شناسهٔ دستهٔ اطلاعات اول دوره", db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "مانده افتتاحیه طرف‌حساب"
-        verbose_name_plural = "مانده‌های افتتاحیه طرف‌حساب‌ها"
+        verbose_name = "ماندهٔ اول دورهٔ شخص"
+        verbose_name_plural = "مانده‌های اول دورهٔ اشخاص"
         ordering = ["id"]
         constraints = [
             models.CheckConstraint(
@@ -188,7 +188,7 @@ class Invoice(models.Model):
     party = models.ForeignKey(
         Party, on_delete=models.PROTECT, related_name="invoices"
     )
-    party_snapshot = models.JSONField("تصویر طرف‌حساب", default=dict, blank=True)
+    party_snapshot = models.JSONField("اطلاعات شخص هنگام ثبت", default=dict, blank=True)
     reference_invoice = models.ForeignKey(
         "self",
         null=True,
@@ -198,7 +198,7 @@ class Invoice(models.Model):
         verbose_name="فاکتور مرجع",
     )
     invoice_discount_rial = models.BigIntegerField("تخفیف کلی (ریال)", default=0)
-    direct_cost_rial = models.BigIntegerField("هزینه مستقیم فروشنده (ریال)", default=0)
+    direct_cost_rial = models.BigIntegerField("هزینهٔ مستقیم تأمین‌کننده (ریال)", default=0)
     refunded_direct_cost_rial = models.BigIntegerField("کرایه مسترد (ریال)", default=0)
     gross_total_rial = models.BigIntegerField("جمع ناخالص (ریال)", default=0)
     net_total_rial = models.BigIntegerField("جمع خالص فاکتور (ریال)", default=0)
@@ -284,7 +284,7 @@ class InvoiceLine(models.Model):
         blank=True,
         on_delete=models.PROTECT,
         related_name="purchase_expense_lines",
-        verbose_name="حساب هزینه (P-06)",
+        verbose_name="حساب هزینه",
     )
     qty_milli = models.BigIntegerField("تعداد (هزارم واحد پایه)")
     unit_price_rial = models.BigIntegerField("قیمت واحد (ریال)")
@@ -389,8 +389,8 @@ class ProvisionalCostSettlement(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "تسویه بهای موقت (P-17)"
-        verbose_name_plural = "تسویه‌های بهای موقت (P-17)"
+        verbose_name = "تسویهٔ بهای موقت"
+        verbose_name_plural = "تسویه‌های بهای موقت"
         ordering = ["id"]
         constraints = [
             models.CheckConstraint(

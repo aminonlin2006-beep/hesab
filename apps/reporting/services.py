@@ -374,7 +374,7 @@ def party_statement_report(
 ) -> dict[str, Any]:
     """Reproducible chronological Party Statement across AR (1104) and AP (2101)."""
     if party.business_id != fiscal_year.business_id:
-        raise ValidationError("طرف‌حساب متعلق به این کسب‌وکار نیست.")
+        raise ValidationError("شخص متعلق به این کسب‌وکار نیست.")
 
     start, end = _clamp_period_dates(fiscal_year, date_from, date_to)
     all_events = _party_chronological_events(
@@ -737,11 +737,17 @@ def sales_purchase_report(
     fiscal_year: FiscalYear,
     date_from: datetime.date | None = None,
     date_to: datetime.date | None = None,
+    kind: str = "",
 ) -> dict[str, Any]:
     """Posted invoice list, item & party breakdown, returns, and discounts."""
     start, end = _clamp_period_dates(fiscal_year, date_from, date_to)
     business = fiscal_year.business
 
+    invoice_types = {
+        "sales": (Invoice.TYPE_SALES, Invoice.TYPE_SALES_RETURN),
+        "purchase": (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN),
+    }
+    filters = {"invoice_type__in": invoice_types[kind]} if kind in invoice_types else {}
     invoices = list(
         Invoice.objects.filter(
             business=business,
@@ -749,6 +755,7 @@ def sales_purchase_report(
             status=Invoice.STATUS_POSTED,
             effective_date__gte=start,
             effective_date__lte=end,
+            **filters,
         )
         .select_related("party")
         .prefetch_related("lines__item", "lines__expense_account")

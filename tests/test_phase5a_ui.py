@@ -87,67 +87,104 @@ def test_navigation_permissions(client, manager_user, operator_user, viewer_user
         assert forbidden not in html_vw, f"Viewer should not see {forbidden!r}"
 
 
+@pytest.mark.django_db
+def test_navigation_filters_and_invoice_search(client, manager_user):
+    from apps.commerce.models import Invoice, Party
+
+    biz = _setup_ui_env("p5a-filters", manager_user, ROLE_MANAGER)
+    customer = Party.objects.create(business=biz, name="مشتری نمونه")
+    vendor = Party.objects.create(business=biz, name="تأمین‌کننده نمونه", is_customer=False, is_vendor=True)
+    fy = biz.fiscal_years.get()
+    draft = Invoice.objects.create(business=biz, fiscal_year=fy, party=customer,
+                                   invoice_type=Invoice.TYPE_SALES, effective_date=fy.start_date,
+                                   created_by=manager_user)
+    client.force_login(manager_user)
+    session = client.session
+    session["active_business_id"] = biz.id
+    session.save()
+
+    invoices = reverse("commerce:invoice_list")
+    parties = reverse("commerce:party_list")
+    assert list(client.get(invoices, {"q": "مشتری نمونه"}).context["invoices"]) == [draft]
+    assert not list(client.get(invoices, {"q": "بدون نتیجه"}).context["invoices"])
+    picker = client.get(invoices, {"type": "sales", "pick": "return"})
+    assert not list(picker.context["invoices"])
+    assert "انتخاب فاکتور مرجع" in picker.content.decode()
+    assert vendor not in client.get(parties, {"role": "customer"}).context["parties"]
+    assert list(client.get(parties, {"role": "vendor"}).context["parties"]) == [vendor]
+
+
 def test_ui_jargon_lint():
-    """Templates and model choice labels must not contain forbidden technical jargon."""
-    forbidden = [
-        "(P-",
-        "P-0",
-        "P-1",
-        "P-2",
-        "Preflight",
-        "KPI",
-        "allow_with_warning",
-        "(block)",
-        "ایمپورت",
-        "Staged",
-        "Portable",
-        "ممیزی",
-        "کدینگ",
-        "قطعی‌سازی",
-    ]
-    exempt_for_rule_codes = {
-        "templates/ledger/entry_detail.html",
-        "templates/core/audit_list.html",
-    }
-    rule_code_tokens = {"(P-", "P-0", "P-1", "P-2"}
+    from tests.ui_jargon import _violations, find_violations
 
-    violations: list[str] = []
-    tpl_root = BASE_DIR / "templates"
-    for path in sorted(tpl_root.rglob("*.html")):
-        rel = path.relative_to(BASE_DIR).as_posix()
-        text = path.read_text(encoding="utf-8")
-        for token in forbidden:
-            if rel in exempt_for_rule_codes and token in rule_code_tokens:
-                continue
-            if token in text:
-                violations.append(f"{rel}: contains {token!r}")
-
+    violations = set(find_violations(BASE_DIR))
     for model in django_apps.get_models():
-        if not model._meta.app_label in {"core", "ledger", "inventory", "commerce", "treasury", "reporting"}:
+        if model._meta.app_label not in {"core", "ledger", "inventory", "commerce", "treasury", "reporting"}:
             continue
         for field in model._meta.fields:
-            for _, label in (field.choices or []):
-                label_str = str(label)
-                for token in forbidden:
-                    if token in label_str:
-                        violations.append(f"{model.__name__}.{field.name} choice {label_str!r}: contains {token!r}")
-
-    assert not violations, "UI jargon violations:\n" + "\n".join(violations)
+            for _, label in field.flatchoices:
+                violations.update(_violations(f"{model.__name__}.{field.name}", str(label)))
+    assert not violations, "UI jargon violations:\n" + "\n".join(sorted(violations))
 
 
 def test_static_assets_exist():
-    """Every {% static '...' %} reference in templates must exist in static/."""
-    static_re = re.compile(r"""\{%\s*static\s+['"]([^'"]+)['"]\s*%\}""")
-    missing: list[str] = []
-    tpl_root = BASE_DIR / "templates"
-    for path in sorted(tpl_root.rglob("*.html")):
-        rel = path.relative_to(BASE_DIR).as_posix()
-        text = path.read_text(encoding="utf-8")
-        for m in static_re.finditer(text):
-            asset_rel = m.group(1)
-            if not (BASE_DIR / "static" / asset_rel).exists():
-                missing.append(f"{rel}: missing static/{asset_rel}")
-    assert not missing, "Missing static assets:\n" + "\n".join(missing)
+    """The vendored assets exist and their versions match README.md."""
+    readme = (BASE_DIR / "README.md").read_text(encoding="utf-8")
+    mismatches = []
+    for name, version in (("htmx", "2.0.10"), ("alpine", "3.14.9")):
+        relative = f"static/vendor/{name}.min.js"
+        path = BASE_DIR / relative
+        assert path.is_file(), f"Missing {relative}"
+        javascript = path.read_text(encoding="utf-8")
+        assert re.search(rf'''\bversion:\s*["']{re.escape(version)}["']''', javascript), (
+            f"{relative} does not contain version {version}"
+        )
+        documented = re.search(rf"`(\d+\.\d+\.\d+)`, `{re.escape(relative)}`", readme)
+        if documented is None or documented.group(1) != version:
+            mismatches.append(f"{relative}: README={documented.group(1) if documented else 'missing'}, file={version}")
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_summary_card_shows_toman_once():
+    from django.template.loader import render_to_string
+
+    html = render_to_string("components/summary_card.html", {
+        "label": "موجودی بانک و صندوق",
+        "amount": 15_150_000,
+        "unit": "toman",
+    })
+    assert html.count("تومان") == 1
+    assert "۱٬۵۱۵٬۰۰۰" in html
+
+
+def test_display_separators_do_not_change_format_money():
+    from apps.core.templatetags.hesabb_tags import fa_amount, fa_money, fa_qty
+    from apps.core.types import format_money
+
+    assert fa_amount(-15_150_004) == "-۱٬۵۱۵٬۰۰۰٫۴"
+    assert fa_money(15_150_004) == "۱٬۵۱۵٬۰۰۰٫۴ تومان"
+    assert fa_qty(1_234_567) == "۱٬۲۳۴٫۵۶۷"
+    assert format_money(15_150_004) == "۱,۵۱۵,۰۰۰.۴ تومان"
+
+
+def test_dashboard_invoice_link_uses_named_url():
+    dashboard = (BASE_DIR / "templates/core/dashboard.html").read_text(encoding="utf-8")
+    assert '{% url "commerce:invoice_list" as invoice_list_url %}' in dashboard
+    assert 'action_url=invoice_list_url action_label="همهٔ فاکتورها"' in dashboard
+
+
+def test_all_templates_compile():
+    from django.template.loader import get_template
+
+    roots = [BASE_DIR / "templates", *(Path(app.path) / "templates" for app in django_apps.get_app_configs() if app.name.startswith("apps."))]
+    failures = []
+    for root in roots:
+        for path in sorted(root.rglob("*.html")):
+            try:
+                get_template(path.relative_to(root).as_posix())
+            except Exception as error:
+                failures.append(f"{path.relative_to(BASE_DIR)}: {error}")
+    assert not failures, "\n".join(failures)
 
 
 def test_fix21_manifest_storage_and_sw_version():

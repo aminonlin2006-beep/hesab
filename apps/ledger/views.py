@@ -70,7 +70,7 @@ def coa_list_view(request: HttpRequest) -> HttpResponse:
         action = request.POST.get("action", "add")
         if action == "seed":
             seed_default_coa(business, request.user, ip_address=ip_addr)
-            messages.success(request, "کدینگ پیش‌فرض با موفقیت ایجاد/به‌روزرسانی شد.")
+            messages.success(request, "جدول پیش‌فرض حساب‌ها ایجاد یا به‌روزرسانی شد.")
             return redirect("ledger:coa_list")
         if action == "deactivate":
             acc = get_object_or_404(Account, pk=request.POST.get("account_id"), business=business)

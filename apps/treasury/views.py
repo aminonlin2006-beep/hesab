@@ -129,6 +129,10 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
 
     can_view_full = has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST)
     accounts = FinancialAccount.objects.filter(business=business).order_by("account_type", "name")
+    account_type = request.GET.get("type", "")
+    pick_turnover = request.GET.get("pick") == "turnover"
+    if account_type in {FinancialAccount.TYPE_BANK, FinancialAccount.TYPE_CASH}:
+        accounts = accounts.filter(account_type=account_type)
     account_rows = [
         {
             "obj": acc,
@@ -141,7 +145,7 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "treasury/accounts.html",
-        {"business": business, "account_rows": account_rows},
+        {"business": business, "account_rows": account_rows, "account_type": account_type, "pick_turnover": pick_turnover},
     )
 
 
@@ -283,7 +287,7 @@ def opening_balance_view(request: HttpRequest) -> HttpResponse:
                 )
                 messages.success(
                     request,
-                    f"سند افتتاحیه (P-18) با شماره سند {batch.journal_entry.number} قطعی شد.",
+                    f"اطلاعات اول دوره با شماره سند {batch.journal_entry.number} ثبت قطعی شد.",
                 )
                 return redirect("treasury:opening_balance")
 
@@ -388,7 +392,7 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
                     actor=request.user,
                     ip_address=ip_addr,
                 )
-                messages.success(request, f"تراکنش خزانه شماره {tx.number} قطعی شد.")
+                messages.success(request, f"سند دریافت و پرداخت شماره {tx.number} قطعی شد.")
                 return redirect("treasury:tx_detail", tx_id=tx.pk)
         except (ValueError, ValidationError) as exc:
             error_message = exc.message if hasattr(exc, "message") else str(exc)
@@ -586,7 +590,7 @@ def cash_tx_allocate_view(request: HttpRequest, tx_id: int) -> HttpResponse:
     try:
         target_spec = request.POST.get("target_spec", "")
         if ":" not in target_spec:
-            raise ValidationError("مقصد تخصیص نامعتبر است.")
+            raise ValidationError("مقصد تسویه نامعتبر است.")
         target_type, target_id_raw = target_spec.split(":", 1)
         amount_rial = parse_rial(request.POST.get("amount_rial") or "0")
         allocate_amount(
@@ -599,7 +603,7 @@ def cash_tx_allocate_view(request: HttpRequest, tx_id: int) -> HttpResponse:
             actor=request.user,
             ip_address=extract_client_ip(request),
         )
-        messages.success(request, "تخصیص با موفقیت ثبت شد.")
+        messages.success(request, "تسویه ثبت شد.")
     except (ValueError, ValidationError) as exc:
         messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
     return redirect("treasury:tx_detail", tx_id=tx.pk)
@@ -620,7 +624,7 @@ def allocation_release_view(request: HttpRequest, alloc_id: int) -> HttpResponse
             actor=request.user,
             ip_address=extract_client_ip(request),
         )
-        messages.success(request, "تخصیص با موفقیت آزاد شد.")
+        messages.success(request, "تسویه لغو شد.")
     except ValidationError as exc:
         messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
 
@@ -675,7 +679,7 @@ def return_allocate_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
     try:
         target_spec = request.POST.get("target_spec", "")
         if ":" not in target_spec:
-            raise ValidationError("مقصد تخصیص نامعتبر است.")
+            raise ValidationError("مقصد تسویه نامعتبر است.")
         target_type, target_id_raw = target_spec.split(":", 1)
         amount_rial = parse_rial(request.POST.get("amount_rial") or "0")
         allocate_amount(
@@ -688,7 +692,7 @@ def return_allocate_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
             actor=request.user,
             ip_address=extract_client_ip(request),
         )
-        messages.success(request, "تخصیص اعتبار برگشت با موفقیت ثبت شد.")
+        messages.success(request, "تسویه با اعتبار برگشت ثبت شد.")
     except (ValueError, ValidationError) as exc:
         messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
     return redirect("commerce:invoice_detail", invoice_id=inv.pk)
@@ -781,7 +785,7 @@ def cash_sale_create_view(request: HttpRequest) -> HttpResponse:
             )
             messages.success(
                 request,
-                f"فروش نقدی/کارتی (P-03): فاکتور {inv.number} و دریافت {rcpt.number} با تسویه کامل ثبت شد.",
+                f"فروش نقدی/کارتی: فاکتور {inv.number} و دریافت {rcpt.number} با تسویه کامل ثبت شد.",
             )
             return redirect("commerce:invoice_detail", invoice_id=inv.pk)
         except (ValueError, ValidationError) as exc:

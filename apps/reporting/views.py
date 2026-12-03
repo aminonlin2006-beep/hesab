@@ -205,6 +205,7 @@ def party_reports_view(request: HttpRequest) -> HttpResponse:
             "raw_from": raw_from,
             "raw_to": raw_to,
             "error": error,
+            "party_section": request.GET.get("section", ""),
             "balances": balances,
             "statement": statement,
             "open_invs": open_invs,
@@ -227,10 +228,13 @@ def sales_purchase_report_view(request: HttpRequest) -> HttpResponse:
     )
     can_view_profit = has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST)
     fiscal_years, fy, date_from, date_to, error, raw_from, raw_to = _resolve_fy_and_dates(request, business)
+    kind = request.GET.get("kind", "")
+    if kind not in {"sales", "purchase"}:
+        kind = ""
     report = None
     if fy and not error:
         try:
-            report = sales_purchase_report(fiscal_year=fy, date_from=date_from, date_to=date_to)
+            report = sales_purchase_report(fiscal_year=fy, date_from=date_from, date_to=date_to, kind=kind)
         except ValidationError as exc:
             error = exc.message if hasattr(exc, "message") else str(exc)
 
@@ -266,6 +270,7 @@ def sales_purchase_report_view(request: HttpRequest) -> HttpResponse:
         request,
         "reporting/sales_purchase.html",
         {
+            "report_kind": kind,
             "business": business,
             "fiscal_years": fiscal_years,
             "fy": fy,
@@ -495,6 +500,7 @@ def management_reports_view(request: HttpRequest) -> HttpResponse:
             "gp_rep": gp_rep,
             "inc_rep": inc_rep,
             "bs_rep": bs_rep,
+            "management_section": request.GET.get("section", ""),
         },
     )
 
@@ -726,7 +732,7 @@ def fiscal_year_close_view(request: HttpRequest, fy_id: int) -> HttpResponse:
                 )
                 messages.success(
                     request,
-                    f"سال مالی «{fy.name}» با موفقیت بسته شد و اسناد P-19 و P-20 ثبت شدند (نسل {res['generation']}).",
+                    f"سال مالی «{fy.name}» بسته شد و سند اختتامیه و سند افتتاحیه ثبت شدند (نسل {res['generation']}).",
                 )
                 return redirect("reporting:fiscal_year_close", fy_id=fy.id)
             elif action == "reopen":
@@ -738,7 +744,7 @@ def fiscal_year_close_view(request: HttpRequest, fy_id: int) -> HttpResponse:
                     actor=request.user,
                     ip_address=ip_addr,
                 )
-                messages.success(request, f"سال مالی «{fy.name}» مجدداً باز شد و اسناد P-19/P-20 معکوس شدند.")
+                messages.success(request, f"سال مالی «{fy.name}» بازگشایی شد و سند اختتامیه و سند افتتاحیه معکوس شدند.")
                 return redirect("reporting:fiscal_year_close", fy_id=fy.id)
         except (ValidationError, ValueError) as exc:
             error_message = exc.message if hasattr(exc, "message") else str(exc)
