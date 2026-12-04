@@ -36,13 +36,13 @@
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
     <span class="text-[15px] font-extrabold text-ink">اقلام قابل برگشت</span>
     {% for row in ref_lines %}
-      <div class="border border-line rounded-cta p-3 flex flex-col gap-2" x-data="{ q: '{{ row.qty|escapejs }}', max: {{ row.remaining_qty_milli }} / 1000 }">
+      <div class="border border-line rounded-cta p-3 flex flex-col gap-2" x-data="{ q: '{{ row.qty|escapejs }}', max: {{ row.remaining_in_unit_milli }} / 1000 }">
         <input type="hidden" name="reference_line_id" value="{{ row.line.id }}">
         <div class="flex justify-between gap-2">
           <span class="text-[14.5px] font-bold text-ink">{{ row.name }}</span>
           <span class="text-[12px] text-ink-muted whitespace-nowrap">قابل برگشت: {{ row.remaining_text }} {{ row.unit }}</span>
         </div>
-        <div class="text-[12px] text-ink-muted">در فاکتور: {{ row.line.qty_milli|fa_qty }} {{ row.unit }} × {{ row.line.unit_price_rial|fa_money:business.display_currency }}</div>
+        <div class="text-[12px] text-ink-muted">در فاکتور: {{ row.orig_qty_in_unit|fa_qty }} {{ row.unit }} × {{ row.price_in_unit_rial|fa_money:business.display_currency }}</div>
         <div class="grid grid-cols-[1fr_auto] gap-2 items-center">
           <span class="flex items-center justify-between gap-1 rounded-field border-[1.5px] border-[#CBD5E1] h-11 px-1">
             <button type="button" @click="q = hesabbQtyStep(q, -1, max)" aria-label="کم کردن" class="w-9 h-9 rounded-[9px] bg-[#F1F5F9] text-[18px] text-ink">−</button>

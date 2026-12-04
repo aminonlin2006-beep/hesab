@@ -288,6 +288,11 @@ class InvoiceLine(models.Model):
     )
     qty_milli = models.BigIntegerField("تعداد (هزارم واحد پایه)")
     unit_price_rial = models.BigIntegerField("قیمت واحد (ریال)")
+    # Fix-25: quantity and price exactly as entered, in the unit chosen on the line
+    # (item_snapshot["unit_name"]); qty_milli above stays in the base unit for stock.
+    # 0 on rows saved before Fix-25 (posted rows are immutable, so never backfilled).
+    qty_in_unit_milli = models.BigIntegerField("تعداد به واحد ردیف (هزارم)", default=0)
+    unit_price_in_unit_rial = models.BigIntegerField("قیمت هر واحد ردیف (ریال)", default=0)
     gross_amount_rial = models.BigIntegerField("مبلغ ناخالص (ریال)", default=0)
     line_discount_rial = models.BigIntegerField("تخفیف ردیف (ریال)", default=0)
     allocated_invoice_discount_rial = models.BigIntegerField(
@@ -325,6 +330,26 @@ class InvoiceLine(models.Model):
                 name="ck_invoice_line_positive_qty_nonneg_price",
             ),
         ]
+
+    @property
+    def uses_alt_unit(self) -> bool:
+        factor = (self.item_snapshot or {}).get("factor_milli") or 1000
+        return factor != 1000 and self.qty_in_unit_milli > 0
+
+    @property
+    def display_unit(self) -> str:
+        snap = self.item_snapshot or {}
+        if self.uses_alt_unit:
+            return snap.get("unit_name", "")
+        return snap.get("base_unit", "") or (self.item.base_unit if self.item_id else "")
+
+    @property
+    def display_qty_milli(self) -> int:
+        return self.qty_in_unit_milli if self.uses_alt_unit else self.qty_milli
+
+    @property
+    def display_unit_price_rial(self) -> int:
+        return self.unit_price_in_unit_rial if self.uses_alt_unit else self.unit_price_rial
 
     @property
     def final_total_cost_rial(self) -> int:

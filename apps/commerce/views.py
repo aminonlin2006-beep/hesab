@@ -21,6 +21,7 @@ from apps.commerce.services import (
     is_allowed_purchase_expense_account,
     post_invoice,
     preflight_invoice,
+    resolve_line_unit,
     reverse_invoice,
     update_party,
 )
@@ -184,10 +185,11 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
     )
 
 
-_EMPTY_INVOICE_ROW = {"item": "", "expense": "", "qty": "1", "price": "", "discount": "", "description": ""}
+_EMPTY_INVOICE_ROW = {"item": "", "expense": "", "unit": "", "qty": "1", "price": "", "discount": "", "description": ""}
 _INVOICE_ROW_FIELDS = (
     ("item", "line_item"),
     ("expense", "line_expense_account"),
+    ("unit", "line_unit"),
     ("qty", "line_qty"),
     ("price", "line_price"),
     ("discount", "line_discount"),
@@ -221,6 +223,7 @@ def _invoice_line_inputs(rows: list[dict[str, str]], unit: str) -> list[InvoiceL
                 qty_milli=parse_form_qty(row["qty"], row=idx),
                 unit_price_rial=parse_form_amount(row["price"], unit, label="قیمت واحد", row=idx),
                 line_discount_rial=parse_form_amount(row["discount"], unit, label="تخفیف ردیف", row=idx),
+                unit_name=row.get("unit", "").strip() if row["item"] else "",
                 description=row["description"].strip(),
             )
         )
@@ -256,7 +259,8 @@ _FA_SEPARATORS = str.maketrans({",": "٬", ".": "٫"})
 
 
 def _item_meta(business, items) -> dict[str, dict[str, str]]:
-    """Per item: code, base unit and current stock text for the line cards (display only)."""
+    """Per item: code, base unit, units and current stock text for the line cards (display only)."""
+    from apps.commerce.previews import item_units
     from apps.inventory.models import StockBalance
 
     stock: dict[int, int] = {}
@@ -274,6 +278,7 @@ def _item_meta(business, items) -> dict[str, dict[str, str]]:
             )
             if is_goods
             else "خدمت",
+            "units": item_units(it),
         }
     return meta
 
@@ -322,12 +327,16 @@ def _render_invoice_review(
     for ln in line_inputs:
         gross = multiply_qty_price_rial(ln.qty_milli, ln.unit_price_rial)
         item = items.get(ln.item) if ln.item else None
+        try:
+            unit_name, _factor, base_qty = resolve_line_unit(item, ln.unit_name, ln.qty_milli)
+        except ValidationError:
+            unit_name, base_qty = ln.unit_name, ln.qty_milli  # preflight lists the error
         if item is not None and item.item_type == Item.TYPE_GOODS:
-            moved[item.id] = moved.get(item.id, 0) + ln.qty_milli
+            moved[item.id] = moved.get(item.id, 0) + base_qty
         review_lines.append(
             {
                 "name": item.name if item else (accounts[ln.expense_account].name if ln.expense_account in accounts else ln.expense_account),
-                "unit": item.base_unit if item else "",
+                "unit": unit_name if item else "",
                 "qty_milli": ln.qty_milli,
                 "unit_price_rial": ln.unit_price_rial,
                 "line_discount_rial": ln.line_discount_rial,
@@ -795,12 +804,21 @@ def invoice_return_create_view(request: HttpRequest, invoice_id: int) -> HttpRes
     }
     typed = dict(zip(request.POST.getlist("reference_line_id"), request.POST.getlist("return_qty"))) if request.method == "POST" else {}
     for row in ref_lines:
-        row["qty"] = typed.get(str(row["line"].id), "")[:40]
-        row["remaining_text"] = to_persian_digits(format_qty_milli(row["remaining_qty_milli"])).translate(_FA_SEPARATORS)
-        row["name"] = row["line"].item.name if row["line"].item_id else (
-            row["line"].expense_account.name if row["line"].expense_account_id else "—"
+        ln = row["line"]
+        row["qty"] = typed.get(str(ln.id), "")[:40]
+        # Fix-25: returns are typed in the original line's unit when the remainder converts exactly
+        factor = (ln.item_snapshot or {}).get("factor_milli") or 1000
+        if not ln.uses_alt_unit or (row["remaining_qty_milli"] * 1000) % factor:
+            factor = 1000
+        row["factor_milli"] = factor
+        row["remaining_in_unit_milli"] = row["remaining_qty_milli"] * 1000 // factor
+        row["remaining_text"] = to_persian_digits(format_qty_milli(row["remaining_in_unit_milli"])).translate(_FA_SEPARATORS)
+        row["name"] = ln.item.name if ln.item_id else (
+            ln.expense_account.name if ln.expense_account_id else "—"
         )
-        row["unit"] = row["line"].item.base_unit if row["line"].item_id else ""
+        row["unit"] = (ln.display_unit if factor != 1000 else ln.item.base_unit) if ln.item_id else ""
+        row["price_in_unit_rial"] = ln.display_unit_price_rial if factor != 1000 else ln.unit_price_rial
+        row["orig_qty_in_unit"] = ln.qty_in_unit_milli if factor != 1000 else ln.qty_milli
     section = _invoice_section(ref_inv.invoice_type)
     error_message = ""
 
@@ -818,11 +836,14 @@ def invoice_return_create_view(request: HttpRequest, invoice_id: int) -> HttpRes
             for idx, row in enumerate(ref_lines, start=1):
                 if not normalize_digits(row["qty"]).strip(" 0.٫"):
                     continue
-                q_milli = parse_form_qty(row["qty"], label="تعداد برگشتی", row=idx)
-                if q_milli > row["remaining_qty_milli"]:
+                q_in_unit = parse_form_qty(row["qty"], label="تعداد برگشتی", row=idx)
+                if q_in_unit > row["remaining_in_unit_milli"]:
                     raise FormInputError(f"{row_prefix(idx)}تعداد برگشتی از ماندهٔ قابل برگشت ({row['remaining_text']}) بیشتر است.")
+                if (q_in_unit * row["factor_milli"]) % 1000:
+                    raise FormInputError(f"{row_prefix(idx)}تبدیل این تعداد به واحد پایه دقیق نیست.")
+                q_milli = q_in_unit * row["factor_milli"] // 1000
                 line_inputs.append(InvoiceLineInput(reference_line=row["line"].id, qty_milli=q_milli))
-                chosen.append((row, q_milli))
+                chosen.append((row, q_milli, q_in_unit))
             if not line_inputs:
                 raise FormInputError("دست‌کم برای یک قلم تعداد برگشتی وارد کنید.")
 
@@ -857,7 +878,7 @@ def invoice_return_create_view(request: HttpRequest, invoice_id: int) -> HttpRes
 
                 sign = 1 if return_type == Invoice.TYPE_SALES_RETURN else -1
                 stock_effects = []
-                for row, q_milli in chosen:
+                for row, q_milli, _q_in_unit in chosen:
                     item = row["line"].item
                     if item is None or item.item_type != Item.TYPE_GOODS:
                         continue
@@ -878,7 +899,7 @@ def invoice_return_create_view(request: HttpRequest, invoice_id: int) -> HttpRes
                         "return_type": return_type,
                         "section": section,
                         "form_values": form_values,
-                        "chosen": [{"row": row, "qty_milli": q} for row, q in chosen],
+                        "chosen": [{"row": row, "qty_milli": q_unit} for row, _q, q_unit in chosen],
                         "all_rows": ref_lines,
                         "stock_effects": stock_effects,
                         "preflight": preflight,

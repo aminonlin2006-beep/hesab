@@ -112,6 +112,48 @@ class InvoiceLineInput:
     description: str = ""
 
 
+def resolve_line_unit(item, unit_name: str, qty_milli: int, *, row: int | None = None) -> tuple[str, int, int]:
+    """Fix-25: (unit name, factor_milli, base qty_milli) for a quantity typed in the line's unit.
+
+    An unknown unit or a quantity that does not convert exactly to the base unit is rejected.
+    """
+    prefix = f"ردیف {row}: " if row else ""
+    if item is None:
+        return "واحد", 1000, qty_milli
+    if not unit_name or unit_name == item.base_unit:
+        return item.base_unit, 1000, qty_milli
+    uc = UnitConversion.objects.filter(item=item, unit_name=unit_name).first()
+    if uc is None:
+        raise ValidationError(f"{prefix}واحد «{unit_name}» برای این کالا تعریف نشده است.")
+    if (qty_milli * uc.factor_milli) % 1000 != 0:
+        raise ValidationError(
+            f"{prefix}تبدیل این تعداد {uc.unit_name} به {item.base_unit} دقیق نیست؛ تعداد را به {item.base_unit} وارد کنید."
+        )
+    return uc.unit_name, uc.factor_milli, qty_milli * uc.factor_milli // 1000
+
+
+def _unit_fields(cl: dict[str, Any]) -> dict[str, int]:
+    return {
+        "qty_in_unit_milli": cl.get("qty_in_unit_milli", cl["qty_milli"]),
+        "unit_price_in_unit_rial": cl.get("unit_price_in_unit_rial", cl["unit_price_rial"]),
+    }
+
+
+def _stored_line_input(ln: InvoiceLine) -> InvoiceLineInput:
+    """Rebuild the input of a saved (draft) line, in the unit it was entered in."""
+    alt = ln.uses_alt_unit and ln.reference_line_id is None
+    return InvoiceLineInput(
+        item=ln.item,
+        expense_account=ln.expense_account,
+        qty_milli=ln.qty_in_unit_milli if alt else ln.qty_milli,
+        unit_price_rial=ln.unit_price_in_unit_rial if alt else ln.unit_price_rial,
+        unit_name=(ln.item_snapshot or {}).get("unit_name", "") if alt else "",
+        line_discount_rial=ln.line_discount_rial,
+        reference_line=ln.reference_line,
+        description=ln.description,
+    )
+
+
 def allocate_proportional(total_amount: int, weights: Sequence[int]) -> list[int]:
     """Largest Remainder (Hamilton) proportional allocation with tie-break by smallest index."""
     if isinstance(total_amount, (float, bool)) or not isinstance(total_amount, int):
@@ -453,24 +495,19 @@ def _compute_invoice_plan(
                 if not is_allowed_purchase_expense_account(exp_acc):
                     raise ValidationError(f"ردیف {idx}: انتخاب کالا یا حساب مجاز (گروه ۶، ۱۱۰۷، ۱۲۰۱ یا معین غیرسیستمی ۱۱/۱۲) الزامی است.")
 
-        factor_milli = 1000
-        unit_name = item_obj.base_unit if item_obj else "واحد"
-        if item_obj is not None and line.unit_name and line.unit_name != item_obj.base_unit:
-            uc = UnitConversion.objects.filter(
-                item=item_obj, unit_name=line.unit_name
-            ).first()
-            if uc is None:
-                raise ValidationError(f"ردیف {idx}: واحد «{line.unit_name}» برای این کالا تعریف نشده است.")
-            factor_milli = uc.factor_milli
-            unit_name = uc.unit_name
-            base_qty_milli = (line.qty_milli * factor_milli) // 1000
+        # Fix-25: qty and price are in the line's unit; only the stock quantity is converted.
+        unit_name, factor_milli, base_qty_milli = resolve_line_unit(
+            item_obj, line.unit_name, line.qty_milli, row=idx
+        )
+        if factor_milli == 1000:
+            base_unit_price = line.unit_price_rial
         else:
-            base_qty_milli = line.qty_milli
+            base_unit_price = round_half_up_abs(Fraction(line.unit_price_rial * 1000, factor_milli))
 
         if item_obj is not None and item_obj.is_integer_only and base_qty_milli % 1000 != 0:
             raise ValidationError(f"ردیف {idx}: کالای «{item_obj.name}» فقط تعداد صحیح می‌پذیرد.")
 
-        gross = multiply_qty_price_rial(base_qty_milli, line.unit_price_rial)
+        gross = multiply_qty_price_rial(line.qty_milli, line.unit_price_rial)
         if item_obj is not None and item_obj.item_type == Item.TYPE_GOODS:
             has_goods = True
             if gross == 0:
@@ -502,7 +539,11 @@ def _compute_invoice_plan(
                 "item_snapshot": snap,
                 "expense_account": exp_acc,
                 "qty_milli": base_qty_milli,
-                "unit_price_rial": line.unit_price_rial,
+                "unit_price_rial": base_unit_price,
+                "qty_in_unit_milli": line.qty_milli,
+                "unit_price_in_unit_rial": line.unit_price_rial,
+                "unit_name": unit_name,
+                "factor_milli": factor_milli,
                 "gross_amount_rial": gross,
                 "line_discount_rial": line.line_discount_rial,
                 "net_after_line_discount": net_after_line_disc,
@@ -638,10 +679,21 @@ def _compute_return_plan(
             ret_cost = ret_net + ret_dc_share
             total_direct_cost_share += ret_dc_share
 
+        orig_factor = (orig_line.item_snapshot or {}).get("factor_milli") or 1000
+        if orig_line.uses_alt_unit and (line.qty_milli * 1000) % orig_factor == 0:
+            ret_qty_in_unit = line.qty_milli * 1000 // orig_factor
+            ret_price_in_unit = orig_line.unit_price_in_unit_rial
+        elif orig_line.uses_alt_unit:
+            ret_qty_in_unit, ret_price_in_unit = 0, 0
+        else:
+            ret_qty_in_unit, ret_price_in_unit = line.qty_milli, orig_line.unit_price_rial
+
         computed_lines.append(
             {
                 "line_no": idx,
                 "reference_line": orig_line,
+                "qty_in_unit_milli": ret_qty_in_unit,
+                "unit_price_in_unit_rial": ret_price_in_unit,
                 "item": orig_line.item,
                 "item_snapshot": dict(orig_line.item_snapshot),
                 "expense_account": orig_line.expense_account,
@@ -708,6 +760,11 @@ def _compute_invoice_payload_hash(
                 "unit_price_rial": cl["unit_price_rial"],
                 "line_discount_rial": cl["line_discount_rial"],
                 "net_amount_rial": cl["net_amount_rial"],
+                **(
+                    {"unit_name": cl["unit_name"], "qty_in_unit_milli": cl["qty_in_unit_milli"]}
+                    if cl.get("factor_milli", 1000) != 1000
+                    else {}
+                ),
             }
             for cl in computed_lines
         ],
@@ -801,6 +858,7 @@ def create_draft_invoice(
                     expense_account=cl["expense_account"],
                     qty_milli=cl["qty_milli"],
                     unit_price_rial=cl["unit_price_rial"],
+                    **_unit_fields(cl),
                     gross_amount_rial=cl["gross_amount_rial"],
                     line_discount_rial=cl["line_discount_rial"],
                     allocated_invoice_discount_rial=cl["allocated_invoice_discount_rial"],
@@ -839,15 +897,7 @@ def preflight_invoice(
         reference_invoice = invoice.reference_invoice
         wh = invoice.warehouse or ensure_default_warehouse(business)
         line_inputs = [
-            InvoiceLineInput(
-                item=ln.item,
-                expense_account=ln.expense_account,
-                qty_milli=ln.qty_milli,
-                unit_price_rial=ln.unit_price_rial,
-                line_discount_rial=ln.line_discount_rial,
-                reference_line=ln.reference_line,
-                description=ln.description,
-            )
+            _stored_line_input(ln)
             for ln in invoice.lines.select_related("item", "expense_account", "reference_line").order_by("line_no", "id")
         ]
     else:
@@ -1042,15 +1092,7 @@ def post_invoice(
         refunded_direct_cost_rial = draft_invoice.refunded_direct_cost_rial
         description = draft_invoice.description
         line_inputs = [
-            InvoiceLineInput(
-                item=ln.item,
-                expense_account=ln.expense_account,
-                qty_milli=ln.qty_milli,
-                unit_price_rial=ln.unit_price_rial,
-                line_discount_rial=ln.line_discount_rial,
-                reference_line=ln.reference_line,
-                description=ln.description,
-            )
+            _stored_line_input(ln)
             for ln in draft_invoice.lines.select_related("item", "expense_account", "reference_line").order_by("line_no", "id")
         ]
     else:
@@ -1286,6 +1328,7 @@ def post_invoice(
                         item_snapshot=cl["item_snapshot"],
                         qty_milli=cl["qty_milli"],
                         unit_price_rial=cl["unit_price_rial"],
+                        **_unit_fields(cl),
                         gross_amount_rial=cl["gross_amount_rial"],
                         line_discount_rial=cl["line_discount_rial"],
                         allocated_invoice_discount_rial=cl["allocated_invoice_discount_rial"],
@@ -1351,6 +1394,7 @@ def post_invoice(
                         expense_account=exp_acc,
                         qty_milli=cl["qty_milli"],
                         unit_price_rial=cl["unit_price_rial"],
+                        **_unit_fields(cl),
                         gross_amount_rial=cl["gross_amount_rial"],
                         line_discount_rial=cl["line_discount_rial"],
                         allocated_invoice_discount_rial=cl["allocated_invoice_discount_rial"],
@@ -1453,6 +1497,7 @@ def post_invoice(
                         expense_account=cl["expense_account"],
                         qty_milli=cl["qty_milli"],
                         unit_price_rial=cl["unit_price_rial"],
+                        **_unit_fields(cl),
                         gross_amount_rial=cl["net_amount_rial"],
                         net_amount_rial=cl["net_amount_rial"],
                         total_cost_rial=ret_cost,
@@ -1551,6 +1596,7 @@ def post_invoice(
                         expense_account=cl["expense_account"],
                         qty_milli=cl["qty_milli"],
                         unit_price_rial=cl["unit_price_rial"],
+                        **_unit_fields(cl),
                         gross_amount_rial=cl["net_amount_rial"],
                         allocated_direct_cost_rial=cl["allocated_direct_cost_rial"],
                         net_amount_rial=cl["net_amount_rial"],

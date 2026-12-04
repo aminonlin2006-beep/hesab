@@ -131,6 +131,12 @@
               {% for acc in expense_accounts %}<option value="{{ acc.code }}">{{ acc.code|fa_digits }} — {{ acc.name }}</option>{% endfor %}
             </select>
             <input type="hidden" name="line_expense_account" value="" :disabled="isPurchase">
+            <input type="hidden" name="line_unit" :value="row.item ? row.unit : ''">
+            <select x-show="units(row).length > 1" x-cloak @change="row.unit = $event.target.value; $nextTick(() => refresh())" aria-label="واحد" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
+              <template x-for="u in units(row)" :key="u.name">
+                <option :value="u.name" :selected="u.name === row.unit" x-text="'واحد: ' + u.label"></option>
+              </template>
+            </select>
           </div>
           <button type="button" @click="removeRow(idx)" aria-label="حذف قلم" class="w-11 h-11 rounded-[10px] bg-[#FEF2F2] text-[#B91C1C] flex items-center justify-center shrink-0">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
@@ -138,7 +144,7 @@
         </div>
         <div class="grid grid-cols-2 gap-2.5 items-end">
           <div class="flex flex-col gap-1 text-[12px] text-ink-soft">
-            <span x-text="'تعداد' + (row.item && meta[row.item] ? ' (' + meta[row.item].unit + ')' : '')">تعداد</span>
+            <span x-text="'تعداد' + (unitLabel(row) ? ' (' + unitLabel(row) + ')' : '')">تعداد</span>
             <span class="flex items-center justify-between gap-1 rounded-field border-[1.5px] border-[#CBD5E1] h-11 px-1">
               <button type="button" @click="step(row, -1)" aria-label="کم کردن" class="w-9 h-9 rounded-[9px] bg-[#F1F5F9] text-[18px] text-ink">−</button>
               <input type="text" inputmode="decimal" name="line_qty" x-model="row.qty" aria-label="تعداد" class="w-full min-w-0 text-center text-[15px] font-bold text-ink bg-transparent border-0 focus:outline-none">
@@ -146,7 +152,7 @@
             </span>
           </div>
           <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
-            <span>قیمت واحد ({{ unit_label }})</span>
+            <span x-text="'قیمت هر ' + (unitLabel(row) || 'واحد') + ' ({{ unit_label }})'">قیمت واحد ({{ unit_label }})</span>
             <input type="text" inputmode="decimal" name="line_price" x-model="row.price" placeholder="۰" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] font-medium text-ink bg-surface">
           </label>
         </div>

@@ -113,7 +113,7 @@
   };
 
   // ------------------------------------------------------------------ invoice form
-  function blankRow() { return { item: '', expense: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1 }; }
+  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1 }; }
 
   window.hesabbInvoiceForm = function (cfg) {
     return {
@@ -179,8 +179,8 @@
       },
       pickItem(row, it) {
         if (!it) return;
-        this.meta[String(it.id)] = { name: it.name, code: it.code, unit: it.unit, stock: it.stock };
-        row.item = String(it.id); row.q = it.name; row.open = false;
+        this.meta[String(it.id)] = { name: it.name, code: it.code, unit: it.unit, stock: it.stock, units: it.units || [] };
+        row.item = String(it.id); row.q = it.name; row.open = false; row.unit = '';
         if (!row.price && it.price) row.price = it.price;
         var self = this; this.$nextTick(function () { self.refresh(); });
       },
@@ -194,6 +194,8 @@
         row.qty = fa(Math.max(0, Math.round((v + d) * 1000) / 1000));
         var self = this; this.$nextTick(function () { self.refresh(); });
       },
+      units(row) { var m = row.item && this.meta[row.item]; return (m && m.units) || []; },
+      unitLabel(row) { var m = row.item && this.meta[row.item]; return m ? (row.unit || m.unit) : ''; },
       count() { return fa(this.rows.length); },
       fa: fa
     };

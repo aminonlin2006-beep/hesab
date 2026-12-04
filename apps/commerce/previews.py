@@ -82,6 +82,7 @@ def invoice_form_preview(*, business, post, rows: list[dict[str, str]], unit: st
                         qty_milli=qty,
                         unit_price_rial=price,
                         line_discount_rial=discount,
+                        unit_name=row.get("unit", "").strip() if row["item"] else "",
                     )
                 )
             except (FormInputError, ValueError, TypeError) as exc:
@@ -190,6 +191,17 @@ def search_parties(business, query: str, role: str) -> list[dict[str, Any]]:
     return rows
 
 
+def item_units(item) -> list[dict[str, str]]:
+    """Units offered on an invoice line: the base unit (value "") first, then its conversions (Fix-25)."""
+    from apps.core.types import format_qty_milli, to_persian_digits
+
+    units = [{"name": "", "label": item.base_unit}]
+    for uc in sorted(item.unit_conversions.all(), key=lambda u: u.unit_name):
+        factor = to_persian_digits(format_qty_milli(uc.factor_milli)).translate(_FA_SEPARATORS)
+        units.append({"name": uc.unit_name, "label": f"{uc.unit_name} ({factor} {item.base_unit})"})
+    return units
+
+
 def search_items(business, query: str, unit: str, *, for_sale: bool) -> list[dict[str, Any]]:
     """Active items matching name, code or barcode; exact code/barcode first."""
     from django.db.models import Case, IntegerField, Q, Value, When
@@ -212,7 +224,7 @@ def search_items(business, query: str, unit: str, *, for_sale: bool) -> list[dic
         ).order_by("exact", "code")
     else:
         qs = qs.order_by("code")
-    items = list(qs[:PICKER_LIMIT])
+    items = list(qs.prefetch_related("unit_conversions")[:PICKER_LIMIT])
     stock: dict[int, int] = {}
     for bal in StockBalance.objects.filter(business=business, item__in=items):
         stock[bal.item_id] = stock.get(bal.item_id, 0) + bal.qty_milli
@@ -229,6 +241,7 @@ def search_items(business, query: str, unit: str, *, for_sale: bool) -> list[dic
                 if goods
                 else "خدمت",
                 "price": amount_input_text(it.default_sale_price, unit) if for_sale and it.default_sale_price else "",
+                "units": item_units(it),
             }
         )
     return rows

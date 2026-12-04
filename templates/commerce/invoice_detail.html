@@ -44,8 +44,8 @@
           <tr>
             <td class="px-3 py-2">{{ ln.line_no|fa_digits }}</td>
             <td class="px-3 py-2">{% if ln.item %}{{ ln.item.code|fa_digits }} - {{ ln.item.name }}{% else %}{{ ln.expense_account.code|fa_digits }} - {{ ln.expense_account.name }}{% endif %}</td>
-            <td class="px-3 py-2">{{ ln.qty_milli|fa_qty }}</td>
-            <td class="px-3 py-2">{{ ln.unit_price_rial|fa_money:business.display_currency }}</td>
+            <td class="px-3 py-2">{{ ln.display_qty_milli|fa_qty }} {{ ln.display_unit }}</td>
+            <td class="px-3 py-2">{{ ln.display_unit_price_rial|fa_money:business.display_currency }}</td>
             <td class="px-3 py-2">{{ ln.line_discount_rial|add:ln.allocated_invoice_discount_rial|fa_money:business.display_currency }}</td>
             <td class="px-3 py-2">{{ ln.allocated_direct_cost_rial|fa_money:business.display_currency }}</td>
             <td class="px-3 py-2 font-medium">{{ ln.net_amount_rial|fa_money:business.display_currency }}</td>

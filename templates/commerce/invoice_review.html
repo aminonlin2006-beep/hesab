@@ -13,6 +13,7 @@
   {% for row in rows %}
     <input type="hidden" name="line_item" value="{{ row.item }}">
     <input type="hidden" name="line_expense_account" value="{{ row.expense }}">
+    <input type="hidden" name="line_unit" value="{{ row.unit }}">
     <input type="hidden" name="line_qty" value="{{ row.qty }}">
     <input type="hidden" name="line_price" value="{{ row.price }}">
     <input type="hidden" name="line_discount" value="{{ row.discount }}">
