@@ -553,7 +553,7 @@ def test_party_adjustment_review_post_and_reverse(client, manager_user):
     assert adj.status == PartyAdjustment.STATUS_POSTED and adj.amount_rial == 1_000_000
     assert party_ledger_balance(biz, customer.id) == 4_000_000
     detail = client.get(reverse("treasury:party_adjustment_detail", args=[adj.id])).content.decode()
-    assert "معکوس کردن این سند" in detail
+    assert "حذف این سند" in detail
     resp = client.post(
         reverse("treasury:party_adjustment_reverse", args=[adj.id]),
         {"effective_date_jalali": "1405/09/13", "reason": "اشتباه"},

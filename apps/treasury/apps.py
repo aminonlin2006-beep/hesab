@@ -25,3 +25,8 @@ class TreasuryConfig(AppConfig):
         register_post_return_reverse_hook(release_return_self_allocation)
         register_invoice_detail_context_hook(build_return_invoice_detail_context)
         register_invoice_detail_context_hook(build_invoice_settlement_context)
+
+        # Batch 3: FIFO auto-settlement listens to document events (apps.core.events).
+        from apps.treasury.autosettle import connect as connect_autosettle
+
+        connect_autosettle()

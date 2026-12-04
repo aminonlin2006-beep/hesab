@@ -216,6 +216,28 @@
         try { this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: this.party.q.trim() })); }
         catch (e) { this.quickError = e.message; }
       },
+      // batch 3: a permanent «+ شخص جدید» with a mini form (name + mobile)
+      newParty: { open: false, name: '', phone: '' },
+      openNewParty() {
+        this.newParty.name = this.party.id ? '' : (this.party.q || '').trim();
+        this.newParty.phone = ''; this.newParty.open = true; this.party.open = false;
+        var self = this; this.$nextTick(function () { if (self.$refs.newPartyName) self.$refs.newPartyName.focus(); });
+      },
+      async saveNewParty() {
+        this.quickError = '';
+        var name = (this.newParty.name || '').trim();
+        if (name.length < 2) { this.quickError = 'نام شخص را بنویسید.'; return; }
+        try {
+          this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: name, phone: (this.newParty.phone || '').trim() }));
+          this.newParty.open = false;
+        } catch (e) { this.quickError = e.message; }
+      },
+      // batch 3: «+ کالای جدید» under every row while no item is picked
+      canAddItem(row) { return !!cfg.quickItemUrl && !row.item; },
+      addItemFromRow(row) {
+        if ((row.q || '').trim().length >= 2) { this.quickItem(row); return; }
+        this.quickError = 'نام کالای جدید را در همین ردیف بنویسید و دوباره «+ کالای جدید» را بزنید.';
+      },
       canQuickItem(row) {
         var q = (row.q || '').trim();
         if (!cfg.quickItemUrl || row.item || q.length < 2) return false;

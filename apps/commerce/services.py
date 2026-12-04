@@ -1891,3 +1891,12 @@ def reverse_invoice(
 
     invoice.refresh_from_db()
     return invoice
+
+
+# ---------------------------------------------------------------- batch 3: document events
+# Wrapped at module level so every caller (views, treasury, imports, future API) announces the
+# document after commit; listeners live in their own modules (apps.core.events).
+from apps.core.events import document_posted, document_voided, emits  # noqa: E402
+
+post_invoice = emits(document_posted, "invoice")(post_invoice)
+reverse_invoice = emits(document_voided, "invoice", doc_kwarg="invoice")(reverse_invoice)

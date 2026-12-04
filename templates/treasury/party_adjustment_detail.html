@@ -13,7 +13,7 @@
     <div class="flex justify-between gap-3"><span class="text-ink-muted">نوع اصلاح</span><span class="font-bold text-ink">{{ direction_label }}</span></div>
     <div class="flex justify-between gap-3"><span class="text-ink-muted">حساب مقابل</span><span class="font-bold text-ink">{{ adj.contra_account.code|fa_digits }} — {{ adj.contra_account.name }}</span></div>
     <div class="flex justify-between gap-3"><span class="text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ adj.effective_date|fa_jalali }}</span></div>
-    {% if adj.reversal_date %}<div class="flex justify-between gap-3"><span class="text-ink-muted">تاریخ معکوس</span><span class="font-bold text-ink">{{ adj.reversal_date|fa_jalali }}</span></div>{% endif %}
+    {% if adj.reversal_date %}<div class="flex justify-between gap-3"><span class="text-ink-muted">تاریخ حذف</span><span class="font-bold text-ink">{{ adj.reversal_date|fa_jalali }}</span></div>{% endif %}
     {% if adj.description %}<div class="flex justify-between gap-3"><span class="text-ink-muted">توضیحات</span><span class="text-ink">{{ adj.description }}</span></div>{% endif %}
     <div class="h-px bg-line my-1"></div>
     <div class="flex justify-between items-baseline"><span class="text-[15px] font-extrabold text-ink">مبلغ</span><span class="text-[20px] font-extrabold text-ink">{% include "components/money.html" with amount=adj.amount_rial unit=business.display_currency status=adj.status %}</span></div>
@@ -21,7 +21,7 @@
   </section>
   {% if can_reverse %}
     {% url "treasury:party_adjustment_reverse" adj.id as reverse_url %}
-    {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="معکوس کردن این سند" warning="اثر این سند روی ماندهٔ شخص با یک سند معکوس برمی‌گردد. سند اصلی حذف نمی‌شود." %}
+    {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="حذف این سند" warning="اثر این سند روی ماندهٔ شخص برمی‌گردد و سند در «حذف‌شده‌ها» می‌ماند." %}
   {% endif %}
 </div>
 {% endblock %}

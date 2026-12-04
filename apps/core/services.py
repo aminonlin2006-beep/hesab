@@ -32,6 +32,9 @@ EDITABLE_BUSINESS_SETTINGS: tuple[str, ...] = (
     "pos_settlement_account_code",
     "doc_number_prefixes",
     "operator_discount_cap_pct",
+    "simple_mode",
+    "auto_settle",
+    "modules",
 )
 
 

@@ -126,6 +126,18 @@ class Business(models.Model):
     operator_discount_cap_pct = models.PositiveSmallIntegerField(
         "سقف تخفیف اپراتور (درصد)", default=10, null=True, blank=True
     )
+    # Batch 3: plain-looking app with the accounting machinery behind the scenes.
+    # Model defaults stay off (old tests/businesses created in code); migration 0007 and the
+    # settings page turn them on for real businesses.
+    simple_mode = models.BooleanField(
+        "حالت ساده (منوی حسابداری و گزینه‌های فنی پنهان)", default=False
+    )
+    auto_settle = models.BooleanField(
+        "تسویهٔ خودکار دریافت و پرداخت با قدیمی‌ترین فاکتور", default=False
+    )
+    modules = models.JSONField(
+        "ماژول‌ها (روشن/خاموش و محل منو)", default=dict, blank=True
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

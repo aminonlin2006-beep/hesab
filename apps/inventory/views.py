@@ -31,6 +31,7 @@ from apps.inventory.services import (
     StockCountLineInput,
     create_item,
     ensure_default_warehouse,
+    next_item_code,
     post_stock_count,
     rebuild_stock_balance,
     update_item_negative_policy,
@@ -106,7 +107,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                 item = create_item(
                     business=business,
                     item_type=request.POST.get("item_type", Item.TYPE_GOODS),
-                    code=request.POST.get("code", ""),
+                    code=(request.POST.get("code") or "").strip() or next_item_code(business),
                     barcode=request.POST.get("barcode", ""),
                     name=request.POST.get("name", ""),
                     base_unit=request.POST.get("base_unit", "عدد"),

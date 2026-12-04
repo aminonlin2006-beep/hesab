@@ -2662,3 +2662,12 @@ def reverse_party_adjustment(
         )
     adjustment.refresh_from_db()
     return adjustment
+
+
+# ---------------------------------------------------------------- batch 3: document events
+from apps.core.events import document_posted, document_voided, emits  # noqa: E402
+
+post_cash_transaction = emits(document_posted, "cash_tx")(post_cash_transaction)
+reverse_cash_transaction = emits(document_voided, "cash_tx", doc_kwarg="tx")(reverse_cash_transaction)
+post_party_adjustment = emits(document_posted, "party_adjustment")(post_party_adjustment)
+reverse_party_adjustment = emits(document_voided, "party_adjustment", doc_kwarg="adjustment")(reverse_party_adjustment)

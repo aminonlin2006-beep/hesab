@@ -1,17 +1,18 @@
-{% comment %}Rarely used actions behind a small «⋯ بیشتر» link; reversal still needs a confirmation step. action_url, default_date, button_label, warning, input_id.{% endcomment %}
+{% comment %}«حذف» behind a small «⋯ بیشتر» link (batch 3). Behind the scenes the document is reversed with its own date,
+so reports of that day net to zero and the accountant still sees both entries. action_url, default_date (the document's
+own date), button_label, warning.{% endcomment %}
 <section x-data="{ more: false, open: false }" class="flex flex-col gap-2">
   <button type="button" x-show="!more" @click="more = true" aria-label="کارهای بیشتر" class="self-start min-h-[44px] px-3 rounded-field text-[13.5px] font-bold text-ink-soft hover:bg-surface">⋯ بیشتر</button>
   <div x-show="more" x-cloak class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
-  <button type="button" x-show="!open" @click="open = true" class="min-h-[48px] rounded-cta border-2 border-[#B45309] text-[#B45309] text-[14px] font-bold">{{ button_label|default:"معکوس کردن" }}</button>
+  <button type="button" x-show="!open" @click="open = true" class="min-h-[48px] rounded-cta border-2 border-[#B45309] text-[#B45309] text-[14px] font-bold">{{ button_label|default:"حذف این سند" }}</button>
   <form x-show="open" x-cloak method="post" action="{{ action_url }}" class="flex flex-col gap-2.5">
     {% csrf_token %}
-    {% include "components/confirm_box.html" with tone="danger" title=button_label|default:"معکوس کردن" message=warning|default:"یک سند معکوس با همین مبالغ ثبت می‌شود. سند اصلی حذف نمی‌شود و این کار قابل برگشت نیست." %}
-    {% include "components/field_jdate.html" with value=default_date input_id=input_id|default:"reverse-date" label="تاریخ معکوس" %}
-    <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>دلیل</span>
-      <input type="text" name="reason" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+    <input type="hidden" name="effective_date_jalali" value="{{ default_date }}">
+    <input type="hidden" name="reason" value="حذف توسط کاربر">
+    {% include "components/confirm_box.html" with tone="danger" title=button_label|default:"حذف این سند" message=warning|default:"سند از فهرست‌ها و مانده‌ها حذف می‌شود و در «حذف‌شده‌ها» می‌ماند تا اگر لازم شد بازگردانی کنید." %}
     <div class="grid grid-cols-2 gap-2.5">
       <button type="button" @click="open = false" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155]">انصراف</button>
-      <button type="submit" class="min-h-[48px] rounded-cta bg-[#B45309] text-white text-[14px] font-extrabold">تأیید و معکوس</button>
+      <button type="submit" class="min-h-[48px] rounded-cta bg-[#B45309] text-white text-[14px] font-extrabold">بله، حذف شود</button>
     </div>
   </form>
   <button type="button" x-show="!open" @click="more = false" class="min-h-[44px] text-[13px] font-bold text-ink-soft">بستن</button>

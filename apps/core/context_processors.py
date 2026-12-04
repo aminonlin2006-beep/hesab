@@ -65,7 +65,7 @@ def active_business_context(request: HttpRequest) -> dict[str, Any]:
     if resolver is not None:
         current_view = resolver.view_name or ""
 
-    nav_ctx = build_navigation_context(perms, current_view_name=current_view, current_query=request.GET) if business is not None else {
+    nav_ctx = build_navigation_context(perms, current_view_name=current_view, current_query=request.GET, business=business) if business is not None else {
         "nav_sections": [],
         "active_nav_section_id": "",
         "active_nav_item_label": "",

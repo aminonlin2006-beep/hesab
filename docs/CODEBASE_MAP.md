@@ -174,6 +174,7 @@ static/
 
 ### commerce
 - **Models:** Invoice, InvoiceLine, Party.
+- **Batch 3 extension points:** `apps/core/modules.py` (register_module: menus/permissions/doc types/quick actions, per-business on/off and section merge), `apps/core/events.py` (document_posted / document_voided after commit), `apps/treasury/autosettle.py` (FIFO listener), `Business.simple_mode` / `auto_settle` / `modules`.
 - **Services:** InvoiceLineInput, post_invoice, create_party, post_purchase_invoice.
 - **URLs:** invoices, invoices‑pay.
 - **Views:** invoice_form, invoice_list, invoice_pay.

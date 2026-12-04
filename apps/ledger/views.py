@@ -548,7 +548,7 @@ def journal_entry_reverse_view(request: HttpRequest, entry_id: int) -> HttpRespo
             actor=request.user,
             ip_address=ip_addr,
         )
-        messages.success(request, f"سند معکوس به شماره {reversal.number} صادر شد.")
+        messages.success(request, f"سند حذف شد (سند حذف به شماره {reversal.number}).")
         return redirect("ledger:entry_detail", entry_id=reversal.pk)
     except ValidationError as exc:
         messages.error(request, exc.message if hasattr(exc, "message") else str(exc))

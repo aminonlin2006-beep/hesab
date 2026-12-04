@@ -164,7 +164,7 @@ def test_quick_add_person_and_item(client, manager_user):
     assert client.post(reverse("commerce:party_quick_create"), {"name": ""}).status_code == 400
     form = client.get(reverse("commerce:invoice_create"), {"type": "sales"}).content.decode()
     assert reverse("commerce:party_quick_create") in form and reverse("commerce:item_quick_create") in form
-    assert "توضیح این قلم" in form and "اطلاعات حمل بار" in form
+    assert "توضیح قلم" in form and "اطلاعات حمل بار" in form and "+ شخص جدید" in form
 
 
 @pytest.mark.django_db

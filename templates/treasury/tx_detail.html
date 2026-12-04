@@ -11,9 +11,10 @@
   {% with number=tx.number|fa_digits %}
     {% include "components/page_header.html" with title=tx.get_tx_type_display|add:" "|add:number subtitle=tx.party.name|default:tx.description dark_bg=section.dark back_url=back_url status=tx.status status_label=tx.get_status_display %}
   {% endwith %}
-  {% if can_edit_tx %}
+  {% if can_edit_tx or can_copy_tx %}
     <div class="flex gap-2">
-      <a href="{% url 'treasury:tx_create' %}?edit={{ tx.id }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="edit" size="18" %}<span>ویرایش</span></a>
+      {% if can_copy_tx %}<a href="{% url 'treasury:tx_create' %}?copy={{ tx.id }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>{% if tx.status == 'reversed' %}بازگردانی{% else %}کپی{% endif %}</span></a>{% endif %}
+      {% if can_edit_tx %}<a href="{% url 'treasury:tx_create' %}?edit={{ tx.id }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="edit" size="18" %}<span>ویرایش</span></a>{% endif %}
     </div>
   {% endif %}
 
@@ -60,7 +61,7 @@
 
   {% if tx.status == 'posted' and "reverse_document" in user_permissions %}
     {% url "treasury:tx_reverse" tx.id as reverse_url %}
-    {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="معکوس کردن این سند" %}
+    {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="حذف این سند" %}
   {% endif %}
 </div>
 {% endblock %}

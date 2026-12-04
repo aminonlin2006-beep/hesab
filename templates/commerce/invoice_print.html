@@ -63,6 +63,10 @@
       {% if invoice.direct_cost_rial %}<div class="flex gap-6"><span>هزینهٔ حمل و خرید</span><b>{{ invoice.direct_cost_rial|fa_money:business.display_currency }}</b></div>{% endif %}
       <div class="flex gap-6 border-t-2 border-ink pt-1.5 mt-1 text-[16px]"><span class="font-extrabold">مبلغ قابل پرداخت</span><b class="font-extrabold">{{ invoice.net_total_rial|fa_money:business.display_currency }}</b></div>
       <div class="text-[12px]">به حروف: {{ net_total_words }}</div>
+      {% if party_balances %}
+      <div class="flex gap-6 mt-1.5 text-[12.5px]"><span>ماندهٔ قبلی {{ invoice.party.name }}</span><b>{{ party_balances.before|fa_money:business.display_currency }} ({{ party_balances.before_side }})</b></div>
+      <div class="flex gap-6 text-[13px]"><span class="font-bold">ماندهٔ جدید</span><b>{{ party_balances.after|fa_money:business.display_currency }} ({{ party_balances.after_side }})</b></div>
+      {% endif %}
     </section>
     {% if invoice.description %}<section class="mt-3 text-[12.5px] whitespace-pre-line"><b>توضیحات:</b> {{ invoice.description }}</section>{% endif %}
     <footer class="mt-10 grid grid-cols-2 gap-6 text-[12.5px] text-center">

@@ -97,6 +97,20 @@ def _int_or_none(raw: str) -> int | None:
     return int(raw) if raw.isdigit() else None
 
 
+def _auto_refund_type(business, tx_type: str, party, amount: int) -> str:
+    """Batch 3: «استرداد وجه» is no longer a menu item. Paying a customer who has unused credit is
+    a customer refund (P-22); receiving from a supplier we prepaid is a vendor refund (P-23)."""
+    from apps.treasury.allocations import get_party_unused_credit_1104, get_party_unused_debit_2101
+
+    if party is None or amount <= 0 or getattr(party, "is_system", False):
+        return tx_type
+    if tx_type == T.TX_PAYMENT and get_party_unused_credit_1104(business, party) >= amount:
+        return T.TX_CUSTOMER_REFUND
+    if tx_type == T.TX_RECEIPT and get_party_unused_debit_2101(business, party) >= amount:
+        return T.TX_VENDOR_REFUND
+    return tx_type
+
+
 def _service_params(business, fv: dict[str, str], unit: str) -> dict:
     tx_type = fv["tx_type"]
     amount = parse_form_amount(fv["amount"], unit, label="مبلغ")
@@ -105,6 +119,8 @@ def _service_params(business, fv: dict[str, str], unit: str) -> dict:
     party = _int_or_none(fv["party_id"])
     if tx_type in PARTY_REQUIRED and party is None:
         raise FormInputError("شخص را انتخاب کنید.")
+    if tx_type in (T.TX_PAYMENT, T.TX_RECEIPT) and party is not None:
+        tx_type = _auto_refund_type(business, tx_type, Party.objects.filter(business=business, pk=party).first(), amount)
     fa = _int_or_none(fv["financial_account_id"])
     if tx_type != T.TX_EXPENSE_ACCRUED and fa is None:
         raise FormInputError("صندوق یا حساب بانکی را انتخاب کنید.")
@@ -198,7 +214,19 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
         if block and request.method == "GET":
             messages.error(request, block)
             return redirect("treasury:tx_detail", tx_id=original.pk)
-    tx_type = data.get("tx_type") or request.GET.get("tx_type") or (original.tx_type if original else "") or T.TX_RECEIPT
+    # Batch 3: «کپی» / «بازگردانی» open the form filled from another document; saving makes a new one.
+    copy_source = None
+    if original is None and request.method == "GET" and str(request.GET.get("copy", "")).isdigit():
+        copy_source = T.objects.filter(business=business, pk=int(request.GET["copy"])).first()
+        if copy_source is not None and copy_source.tx_type not in TYPE_TO_GROUP:
+            copy_source = None
+    tx_type = (
+        data.get("tx_type")
+        or request.GET.get("tx_type")
+        or (original.tx_type if original else "")
+        or (copy_source.tx_type if copy_source else "")
+        or T.TX_RECEIPT
+    )
     if tx_type not in TYPE_TO_GROUP:
         tx_type = T.TX_RECEIPT
     group_key = TYPE_TO_GROUP[tx_type]
@@ -213,6 +241,11 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
         if request.method == "GET":
             fv.update(cash_tx_form_prefill(original, unit))
         fv["replaces_id"] = str(original.pk)
+    elif copy_source is not None:
+        fv.update(cash_tx_form_prefill(copy_source, unit))
+        fv["replaces_id"] = ""
+        if copy_source.status == T.STATUS_POSTED:
+            fv["effective_date_jalali"] = format_jalali(today_tehran(), persian_digits=True)
     error_message = ""
 
     if request.method == "POST":

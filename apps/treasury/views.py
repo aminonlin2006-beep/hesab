@@ -313,6 +313,11 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
         transactions = transactions.filter(tx_type__in=TX_FILTER_TYPES[group])
     else:
         group = ""
+    show_deleted = request.GET.get("show") == "deleted"
+    if show_deleted:
+        transactions = transactions.filter(status=CashTransaction.STATUS_REVERSED)
+    else:
+        transactions = transactions.exclude(status=CashTransaction.STATUS_REVERSED)
     if query:
         normalized = normalize_digits(query)
         matches = Q(party__name__icontains=query) | Q(description__icontains=query)
@@ -349,12 +354,27 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
             "records": records,
             "query": query,
             "group": group,
-            "group_chips": chips(reverse("treasury:tx_list"), "group", TX_FILTERS, group, keep={"q": query}),
+            "group_chips": _with_deleted_chip(
+                chips(reverse("treasury:tx_list"), "group", TX_FILTERS, group, keep={"q": query}),
+                reverse("treasury:tx_list"), {"group": group, "q": query}, show_deleted,
+            ),
             "filter_hidden": [("group", group)],
             "list_columns": ["شماره", "نوع", "شخص یا حساب", "صندوق یا بانک", "تاریخ", "مبلغ"],
             "section": section("treasury"),
         },
     )
+
+
+def _with_deleted_chip(chip_list: list[dict], base: str, keep: dict, show_deleted: bool) -> list[dict]:
+    """Batch 3: deleted documents are hidden from lists; one chip shows them."""
+    from urllib.parse import urlencode
+
+    if show_deleted:
+        for chip in chip_list:
+            chip["active"] = False
+    query = {k: v for k, v in keep.items() if v}
+    query["show"] = "deleted"
+    return [*chip_list, {"label": "حذف‌شده‌ها", "url": base + "?" + urlencode(query), "active": show_deleted}]
 
 
 @login_required
@@ -487,6 +507,7 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
             "section": listing_section("treasury"),
             "amount_words": amount_in_words(tx.amount_rial, business.display_currency),
             "can_edit_tx": _can_edit_tx(request, business, tx),
+            "can_copy_tx": _can_copy_tx(request, business, tx),
         },
     )
 
@@ -650,7 +671,7 @@ def cash_tx_reverse_view(request: HttpRequest, tx_id: int) -> HttpResponse:
             confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
             ip_address=extract_client_ip(request),
         )
-        messages.success(request, f"تراکنش شماره {tx.number} معکوس شد.")
+        messages.success(request, f"سند شماره {tx.number} حذف شد. در «حذف‌شده‌ها» می‌ماند و بازگردانی می‌شود.")
     except (ValueError, ValidationError) as exc:
         messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
     return redirect("treasury:tx_detail", tx_id=tx.pk)
@@ -678,3 +699,15 @@ def _can_edit_tx(request, business, tx) -> bool:
         and has_business_permission(request.user, business, PERM_POST_DOCUMENT)
         and has_business_permission(request.user, business, PERM_REVERSE_DOCUMENT)
     )
+
+
+def _can_copy_tx(request, business, tx) -> bool:
+    """Batch 3: «کپی» of a posted document and «بازگردانی» of a deleted one."""
+    from apps.core.permissions import PERM_MANUAL_JOURNAL, PERM_POST_DOCUMENT
+    from apps.treasury.tx_forms import TYPE_TO_GROUP
+
+    if tx.status not in (CashTransaction.STATUS_POSTED, CashTransaction.STATUS_REVERSED):
+        return False
+    if tx.tx_type not in TYPE_TO_GROUP or tx.tx_type == CashTransaction.TX_FREE_CASH_ENTRY and not has_business_permission(request.user, business, PERM_MANUAL_JOURNAL):
+        return False
+    return has_business_permission(request.user, business, PERM_POST_DOCUMENT)

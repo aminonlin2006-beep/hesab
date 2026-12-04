@@ -22,6 +22,7 @@ from apps.commerce.models import Invoice
 from apps.core.types import format_jalali, format_qty_milli, to_persian_digits
 
 EDIT_REASON = "ویرایش سند (جایگزین با سند اصلاح‌شده)"
+DELETE_REASON = "حذف توسط کاربر"
 
 SHIP_FIELDS: tuple[tuple[str, str, str], ...] = (
     ("driver_name", "نام راننده", "text"),
@@ -57,13 +58,13 @@ def shipping_rows(shipping: dict | None) -> list[tuple[str, str]]:
 def invoice_edit_block_reason(inv: Invoice) -> str:
     """Why this invoice cannot be edited ("" = it can)."""
     if inv.status != Invoice.STATUS_POSTED:
-        return "فقط فاکتور ثبت‌شده و معکوس‌نشده ویرایش می‌شود."
+        return "فقط فاکتور ثبت‌شده و حذف‌نشده ویرایش می‌شود."
     if inv.invoice_type not in (Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE):
-        return "برگشتی‌ها ویرایش نمی‌شوند؛ آن را معکوس و دوباره ثبت کنید."
+        return "برگشتی‌ها ویرایش نمی‌شوند؛ آن را حذف و دوباره ثبت کنید."
     if Invoice.objects.filter(
         reference_invoice_id=inv.id, status=Invoice.STATUS_POSTED
     ).exists():
-        return "برای این فاکتور برگشت ثبت شده است؛ اول برگشت را معکوس کنید."
+        return "برای این فاکتور برگشت ثبت شده است؛ اول برگشت را حذف کنید."
     return ""
 
 
@@ -136,6 +137,57 @@ def replace_invoice(
         new_inv = post_new()
         _reapply(moved, "invoice", new_inv.id, new_inv.business, actor, ip_address, allocate_amount)
         return new_inv
+
+
+def invoice_delete_block_reason(inv: Invoice) -> str:
+    """Why this invoice cannot be deleted ("" = it can)."""
+    if inv.status != Invoice.STATUS_POSTED:
+        return "فقط فاکتور ثبت‌شده حذف می‌شود."
+    if Invoice.objects.filter(reference_invoice_id=inv.id, status=Invoice.STATUS_POSTED).exists():
+        return "برای این فاکتور برگشت ثبت شده است؛ اول برگشت را حذف کنید."
+    return ""
+
+
+def delete_invoice(*, invoice: Invoice, actor, reason: str = "", ip_address: str | None = None) -> Invoice:
+    """«حذف»: free its settlements, then reverse it with its own date (batch 3).
+
+    The freed receipts/payments become open again; with auto-settlement on they move to the
+    person's other open invoices right after commit (apps.treasury.autosettle).
+    """
+    from apps.commerce.services import reverse_invoice
+    from apps.treasury.models import Allocation
+    from apps.treasury.services import release_allocation
+
+    with transaction.atomic():
+        locked = Invoice.objects.select_for_update().get(pk=invoice.pk)
+        block = invoice_delete_block_reason(locked)
+        if block:
+            raise ValidationError(block)
+        for al in Allocation.objects.filter(
+            business_id=locked.business_id,
+            target_type=Allocation.TARGET_INVOICE,
+            target_id=locked.id,
+            status=Allocation.STATUS_ACTIVE,
+        ).order_by("id"):
+            release_allocation(allocation=al, reason=DELETE_REASON, actor=actor, ip_address=ip_address)
+        locked.refresh_from_db()
+        reverse_invoice(
+            invoice=locked,
+            effective_date=locked.effective_date,
+            reason=(reason or "").strip() or DELETE_REASON,
+            actor=actor,
+            confirm_warnings=True,
+            ip_address=ip_address,
+        )
+        locked.refresh_from_db()
+        return locked
+
+
+def copy_prefill(inv: Invoice, unit: str) -> tuple[dict[str, str], list[dict[str, str]]]:
+    """«کپی فاکتور» / «بازگردانی»: the form filled from `inv`, saved as a brand-new invoice."""
+    values, rows = invoice_form_prefill(inv, unit)
+    values.pop("replaces_id", None)
+    return values, rows
 
 
 def _reapply(moved, target_type, target_id, business, actor, ip_address, allocate_amount) -> None:

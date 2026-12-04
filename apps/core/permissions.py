@@ -51,7 +51,7 @@ PERMISSION_LABELS: dict[str, str] = {
     PERM_POST_DOCUMENT: "ثبت و قطعی‌سازی اسناد عملیاتی",
     PERM_APPLY_DISCOUNT: "اعمال تخفیف",
     PERM_MANUAL_JOURNAL: "ثبت سند دستی",
-    PERM_REVERSE_DOCUMENT: "صدور سند معکوس",
+    PERM_REVERSE_DOCUMENT: "حذف اسناد ثبت‌شده",
     PERM_VIEW_PROFIT_COST: "مشاهده سود و بهای تمام‌شده",
     PERM_FULL_EXPORT: "خروجی کامل داده‌ها",
     PERM_LOCK_AND_CLOSE: "قفل تاریخ و بستن/بازکردن سال مالی",
@@ -85,3 +85,20 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
         PERM_VIEW_REPORTS,
     ],
 }
+
+
+# ---------------------------------------------------------------- module permissions (batch 3)
+# Future modules (production, payroll, tax, CRM, assistant…) add their own permissions here
+# through apps.core.modules.register_module(); they then show up in role screens and checks.
+EXTRA_PERMISSIONS: list[str] = []
+
+
+def register_permission(code: str, label: str) -> None:
+    """Add a module permission once (idempotent)."""
+    if code not in ALL_PERMISSIONS and code not in EXTRA_PERMISSIONS:
+        EXTRA_PERMISSIONS.append(code)
+    PERMISSION_LABELS.setdefault(code, label)
+
+
+def all_permissions() -> tuple[str, ...]:
+    return ALL_PERMISSIONS + tuple(EXTRA_PERMISSIONS)

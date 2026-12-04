@@ -14,7 +14,7 @@ from apps.core.types import format_jalali, format_money, to_persian_digits
 
 _FA_SEPARATORS = str.maketrans({",": "٬", ".": "٫"})
 
-STATUS_LABELS = {"posted": "قطعی", "draft": "پیش‌نویس", "reversed": "معکوس‌شده"}
+STATUS_LABELS = {"posted": "قطعی", "draft": "پیش‌نویس", "reversed": "حذف‌شده"}
 
 
 def fa_date(value: datetime.date | datetime.datetime | None) -> str:
@@ -79,7 +79,7 @@ _AUDIT_SUBJECTS = {
 }
 _AUDIT_ACTIONS = {
     "posted": "ثبت قطعی",
-    "reversed": "معکوس شد",
+    "reversed": "حذف شد",
     "created": "ایجاد شد",
     "updated": "ویرایش شد",
     "changed": "تغییر کرد",

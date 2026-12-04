@@ -17,6 +17,9 @@
     {% if can_edit_invoice %}
       <a href="{% url 'commerce:invoice_create' %}?type={{ invoice.invoice_type }}&amp;edit={{ invoice.id }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="edit" size="18" %}<span>ویرایش</span></a>
     {% endif %}
+    {% if invoice.status != 'draft' and not replaced_by and invoice.invoice_type in 'sales,purchase' and "post_document" in user_permissions %}
+      <a href="{% url 'commerce:invoice_create' %}?type={{ invoice.invoice_type }}&amp;copy={{ invoice.id }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>{% if invoice.status == 'reversed' %}بازگردانی{% else %}کپی فاکتور{% endif %}</span></a>
+    {% endif %}
     {% if invoice.status == 'posted' and invoice.invoice_type in 'sales,purchase' and "post_document" in user_permissions %}
       <a href="{% url 'commerce:invoice_return' invoice.id %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="ret" size="18" %}<span>ثبت برگشت</span></a>
     {% endif %}
@@ -104,7 +107,7 @@
 
   {% if invoice.status == 'posted' and "reverse_document" in user_permissions %}
     {% url "commerce:invoice_reverse" invoice.id as reverse_url %}
-    {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="معکوس کردن کامل فاکتور" warning="فاکتور و اثرش بر انبار و حساب شخص با یک سند معکوس خنثی می‌شود. اگر بابت آن دریافت یا پرداختی تسویه شده، اول آن تسویه را لغو کنید." %}
+    {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="حذف فاکتور" warning="فاکتور از فهرست‌ها، انبار و حساب شخص حذف می‌شود و در «حذف‌شده‌ها» می‌ماند. پولی که بابت آن گرفته یا داده شده، خودکار روی فاکتورهای باز دیگر همین شخص می‌نشیند." %}
   {% endif %}
 </div>
 {% endblock %}

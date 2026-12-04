@@ -20,8 +20,8 @@
     <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ entry.effective_date|fa_jalali }}</span></div>
     <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سال مالی</span><span class="font-bold text-ink">{{ entry.fiscal_year.name }}</span></div>
     <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">نوع سند</span><span class="font-bold text-ink">{{ entry.get_entry_role_display }}{% if entry.rule_code %} <span class="text-[11.5px] font-normal text-ink-muted" dir="ltr">{{ entry.rule_code }}</span>{% endif %}</span></div>
-    {% if entry.reversed_entry %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">معکوسِ</span><a href="{% url 'ledger:entry_detail' entry.reversed_entry_id %}" class="font-bold text-brand-700 hover:underline">سند {{ entry.reversed_entry.number|fa_digits }}</a></div>{% endif %}
-    {% for r in reversed_by %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">معکوس‌شده با</span><a href="{% url 'ledger:entry_detail' r.id %}" class="font-bold text-brand-700 hover:underline">سند {{ r.number|fa_digits }}</a></div>{% endfor %}
+    {% if entry.reversed_entry %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سند حذفِ</span><a href="{% url 'ledger:entry_detail' entry.reversed_entry_id %}" class="font-bold text-brand-700 hover:underline">سند {{ entry.reversed_entry.number|fa_digits }}</a></div>{% endif %}
+    {% for r in reversed_by %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">حذف‌شده با سند</span><a href="{% url 'ledger:entry_detail' r.id %}" class="font-bold text-brand-700 hover:underline">سند {{ r.number|fa_digits }}</a></div>{% endfor %}
     {% if source_link %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">ساخته‌شده از</span><a href="{{ source_link.1 }}" class="font-bold text-brand-700 hover:underline">{{ source_link.0 }}</a></div>{% endif %}
   </section>
 
@@ -51,11 +51,11 @@
   {% if entry.status == 'posted' and "reverse_document" in user_permissions %}
     {% if entry.source_type %}
       <div class="rounded-card border border-line bg-surface p-3.5 text-[13.5px] text-ink-soft">
-        این سند خودکار ساخته شده است؛ برای معکوس کردن، از صفحهٔ {% if source_link %}<a href="{{ source_link.1 }}" class="font-bold text-brand-700 hover:underline">{{ source_link.0 }}</a>{% else %}سند مبدأ{% endif %} اقدام کنید.
+        این سند خودکار ساخته شده است؛ برای حذف، از صفحهٔ {% if source_link %}<a href="{{ source_link.1 }}" class="font-bold text-brand-700 hover:underline">{{ source_link.0 }}</a>{% else %}سند مبدأ{% endif %} اقدام کنید.
       </div>
     {% else %}
       {% url "ledger:entry_reverse" entry.id as reverse_url %}
-      {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="معکوس کردن این سند" %}
+      {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="حذف این سند" %}
     {% endif %}
   {% endif %}
 </div>

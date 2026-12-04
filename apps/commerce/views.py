@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -14,6 +15,8 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.commerce.models import Invoice, InvoiceLine, Party
+from apps.commerce.previews import invoice_party_balances
+from apps.inventory.services import next_item_code
 from apps.commerce.services import (
     InvoiceLineInput,
     create_draft_invoice,
@@ -23,7 +26,6 @@ from apps.commerce.services import (
     post_invoice,
     preflight_invoice,
     resolve_line_unit,
-    reverse_invoice,
     update_party,
 )
 
@@ -69,6 +71,8 @@ from apps.treasury.services import post_cash_sale_invoice
 from apps.ledger.models import Account
 from apps.commerce.editing import (
     SHIP_FIELDS,
+    copy_prefill,
+    delete_invoice,
     shipping_rows,
     invoice_edit_block_reason,
     invoice_form_prefill,
@@ -230,6 +234,11 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
         require_business_permission(request.user, business, PERM_POST_DOCUMENT, resource_type="Invoice")
         invoices = invoices.filter(status=Invoice.STATUS_POSTED)
     query = request.GET.get("q", "").strip()[:150]
+    show_deleted = request.GET.get("show") == "deleted" and not pick_return
+    if show_deleted:
+        invoices = invoices.filter(status=Invoice.STATUS_REVERSED)
+    else:
+        invoices = invoices.exclude(status=Invoice.STATUS_REVERSED)
     if query:
         normalized = normalize_digits(query)
         matches = Q(party__name__icontains=query) | Q(party__phone__icontains=normalized)
@@ -269,6 +278,12 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
         inv_type,
         keep={"q": query},
     )
+    if type_chips:
+        if show_deleted:
+            for chip in type_chips:
+                chip["active"] = False
+        deleted_query = {k: v for k, v in (("type", inv_type), ("q", query), ("show", "deleted")) if v}
+        type_chips.append({"label": "حذف‌شده‌ها", "url": base + "?" + urlencode(deleted_query), "active": show_deleted})
     is_purchase = inv_type in (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN)
     return render(
         request,
@@ -284,7 +299,7 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
             "section": section("purchase" if is_purchase else "sales"),
             "filter_hidden": [("type", inv_type), ("pick", "return" if pick_return else "")],
             "list_columns": ["شماره", "نوع", "شخص", "تاریخ", "مبلغ"],
-            "empty_subtitle": "عبارت جست‌وجو را تغییر دهید." if query else ("فقط فاکتورهای قطعی قابل برگشت‌اند." if pick_return else "هنوز فاکتوری ثبت نشده است."),
+            "empty_subtitle": "فاکتور حذف‌شده‌ای نیست." if show_deleted else "عبارت جست‌وجو را تغییر دهید." if query else ("فقط فاکتورهای قطعی قابل برگشت‌اند." if pick_return else "هنوز فاکتوری ثبت نشده است."),
         },
     )
 
@@ -503,6 +518,13 @@ def _render_invoice_review(
     )
 
 
+def _after_post(inv, then_print: bool) -> HttpResponse:
+    """After «ثبت»: the invoice page; after «ثبت و چاپ»: the print page."""
+    if then_print:
+        return redirect("commerce:invoice_print", invoice_id=inv.pk)
+    return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def invoice_create_view(request: HttpRequest) -> HttpResponse:
@@ -555,6 +577,17 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             form_values.update(prefill)
         form_values["replaces_id"] = str(original.pk)
         default_type = original.invoice_type
+    # Batch 3: «کپی فاکتور» and «بازگردانی» (of a deleted invoice) open the form filled; saving makes a new one.
+    copy_id = request.GET.get("copy", "") if request.method == "GET" and original is None else ""
+    if str(copy_id).isdigit():
+        source = Invoice.objects.filter(
+            business=business, pk=int(copy_id), invoice_type__in=(Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE)
+        ).first()
+        if source is not None:
+            prefill, rows = copy_prefill(source, business.display_currency)
+            form_values.update(prefill)
+            form_values["effective_date_jalali"] = default_date if source.status == Invoice.STATUS_POSTED else prefill["effective_date_jalali"]
+            default_type = source.invoice_type
     if not rows:
         rows = [_EMPTY_INVOICE_ROW.copy()]
 
@@ -573,6 +606,9 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
 
     if request.method == "POST":
         action = request.POST.get("action", "draft")
+        then_print = action == "post_print"  # «ثبت و چاپ»
+        if then_print:
+            action = "post"
         try:
             eff_date = parse_form_date(form_values["effective_date_jalali"])
             inv_type = form_values["invoice_type"]
@@ -614,7 +650,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                 messages.success(
                     request, f"فاکتور شماره {inv.number} ثبت شد و جای فاکتور شماره {original.number} را گرفت."
                 )
-                return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+                return _after_post(inv, then_print)
             elif action == "draft":
                 if original is not None:
                     raise FormInputError("برای ویرایش فاکتور، «بازبینی» و سپس ثبت قطعی را بزنید.")
@@ -654,7 +690,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     shipping=shipping,
                 )
                 messages.success(request, f"فاکتور شماره {inv.number} و دریافت شماره {receipt.number} ثبت قطعی شد.")
-                return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+                return _after_post(inv, then_print)
             elif action == "post":
                 inv = post_invoice(
                     business=business,
@@ -672,7 +708,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     shipping=shipping,
                 )
                 messages.success(request, f"فاکتور شماره {inv.number} ثبت قطعی شد.")
-                return redirect("commerce:invoice_detail", invoice_id=inv.pk)
+                return _after_post(inv, then_print)
             else:  # "review": read-only preflight, nothing is saved
                 if not line_inputs:
                     raise FormInputError("دست‌کم یک ردیف کالا یا خدمت وارد کنید.")
@@ -815,16 +851,6 @@ def party_quick_create_view(request: HttpRequest) -> HttpResponse:
     except ValidationError as exc:
         return JsonResponse({"error": form_error_message(exc)}, status=400)
     return JsonResponse({"id": party.id, "name": party.name, "phone": party.phone})
-
-
-def next_item_code(business) -> str:
-    """Next free numeric item code (1, 2, 3…), skipping codes already used."""
-    used = set(Item.objects.filter(business=business).values_list("code", flat=True))
-    numbers = [int(c) for c in used if c.isdigit()]
-    n = (max(numbers) if numbers else 0) + 1
-    while str(n) in used:
-        n += 1
-    return str(n)
 
 
 @login_required
@@ -981,18 +1007,9 @@ def invoice_reverse_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
         ip_address=ip_addr,
     )
     try:
-        rev_date = jalali_to_gregorian(
-            request.POST.get("effective_date_jalali")
-            or format_jalali(inv.effective_date, persian_digits=False)
-        )
-        reverse_invoice(
-            invoice=inv,
-            effective_date=rev_date,
-            reason=request.POST.get("reason", ""),
-            actor=request.user,
-            ip_address=ip_addr,
-        )
-        messages.success(request, f"فاکتور شماره {inv.number} معکوس شد.")
+        # Batch 3 «حذف»: settlements are freed and the invoice is reversed with its own date.
+        delete_invoice(invoice=inv, actor=request.user, reason=request.POST.get("reason", ""), ip_address=ip_addr)
+        messages.success(request, f"فاکتور شماره {inv.number} حذف شد. در «حذف‌شده‌ها» می‌ماند و بازگردانی می‌شود.")
     except (ValueError, ValidationError) as exc:
         messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
     return redirect("commerce:invoice_detail", invoice_id=inv.pk)
@@ -1203,5 +1220,6 @@ def invoice_print_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
             "lines": lines,
             "net_total_words": amount_in_words(inv.net_total_rial, business.display_currency),
             "shipping_rows": shipping_rows(inv.shipping),
+            "party_balances": invoice_party_balances(inv),
         },
     )

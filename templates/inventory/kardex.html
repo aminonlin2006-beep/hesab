@@ -43,7 +43,7 @@
             <td class="px-3 py-2 text-xs">{{ mv.value_rial|fa_money:business.display_currency }}</td>
             <td class="px-3 py-2 text-xs">{{ mv.post_qty_milli|fa_qty }}</td>
             <td class="px-3 py-2 text-xs">{{ mv.post_value_rial|fa_money:business.display_currency }}</td>
-            <td class="px-3 py-2 text-xs">{% if href %}<a href="{{ href }}" class="row-link">{{ mv.source_type|doc_kind|default:"سند" }}</a>{% else %}{{ mv.source_type|doc_kind|default:"—" }}{% endif %}</td>
+            <td class="px-3 py-2 text-xs">{% if href %}<a href="{{ href }}" class="row-link">{{ mv.source_type|doc_title:mv.source_id|default:"سند" }}</a>{% else %}{{ mv.source_type|doc_title:mv.source_id|default:"—" }}{% endif %}</td>
           </tr>
           {% empty %}
           <tr><td colspan="8" class="px-3 py-6 text-center text-ink-muted">گردش انباری ثبت نشده است.</td></tr>

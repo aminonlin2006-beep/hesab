@@ -52,6 +52,67 @@ def party_ledger_balance(business, party_id: int) -> int:
     return int(totals["d"] or 0) - int(totals["c"] or 0)
 
 
+def invoice_party_balances(inv) -> dict | None:
+    """Person's balance right before and right after this invoice (printed under the invoice, batch 3).
+
+    «After» includes the invoice's own entries and a same-day receipt settled on it (cash sale);
+    later documents are ignored, so a reprint next month still shows the figures of that day.
+    """
+    from django.db.models import Q
+
+    from apps.ledger.models import Account, JournalEntry, JournalLine
+    from apps.treasury.models import Allocation
+
+    if inv.status != Invoice.STATUS_POSTED or not inv.party_id or getattr(inv.party, "is_system", False):
+        return None
+    own = set(
+        JournalEntry.objects.filter(business_id=inv.business_id, source_id=inv.id, source_type__startswith="invoice")
+        .exclude(source_type__endswith="_reversal")
+        .values_list("id", flat=True)
+    )
+    if not own:
+        return None
+    cash_ids = list(
+        Allocation.objects.filter(
+            business_id=inv.business_id,
+            target_type=Allocation.TARGET_INVOICE,
+            target_id=inv.id,
+            source_type=Allocation.SOURCE_CASH_TX,
+            status=Allocation.STATUS_ACTIVE,
+        ).values_list("source_id", flat=True)
+    )
+    if cash_ids:
+        own |= set(
+            JournalEntry.objects.filter(
+                business_id=inv.business_id, source_type="cash_tx", source_id__in=cash_ids,
+                effective_date=inv.effective_date,
+            ).values_list("id", flat=True)
+        )
+    lines = JournalLine.objects.filter(
+        journal_entry__business_id=inv.business_id,
+        journal_entry__status__in=(JournalEntry.STATUS_POSTED, JournalEntry.STATUS_REVERSED),
+        account__code__in=("1104", "2101"),
+        dimension_type=Account.DIM_PARTY,
+        dimension_id=inv.party_id,
+    ).exclude(journal_entry__rule_code="P-20")
+
+    def total(qs) -> int:
+        agg = qs.aggregate(d=Sum("debit"), c=Sum("credit"))
+        return int(agg["d"] or 0) - int(agg["c"] or 0)
+
+    day = inv.effective_date
+    before = total(
+        lines.filter(Q(journal_entry__effective_date__lt=day) | Q(journal_entry__effective_date=day, journal_entry_id__lt=min(own)))
+        .exclude(journal_entry_id__in=own)
+    )
+    after = before + total(lines.filter(journal_entry_id__in=own))
+
+    def side(v: int) -> str:
+        return "بدهکار" if v > 0 else "بستانکار" if v < 0 else "تسویه"
+
+    return {"before": abs(before), "before_side": side(before), "after": abs(after), "after_side": side(after)}
+
+
 def party_balances(business, party_ids) -> dict[int, int]:
     """party_ledger_balance for many parties in one query."""
     from apps.ledger.models import Account, JournalEntry, JournalLine

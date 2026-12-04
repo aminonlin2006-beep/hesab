@@ -226,7 +226,7 @@ def party_adjustment_detail_view(request: HttpRequest, adj_id: int) -> HttpRespo
             "section": _section(),
             "direction_label": DIRECTION_LABELS.get((adj.account_code, adj.direction), adj.get_direction_display()),
             "can_reverse": adj.status == PA.STATUS_POSTED and has_business_permission(request.user, business, PERM_REVERSE_DOCUMENT),
-            "default_date": format_jalali(today_tehran(), persian_digits=True),
+            "default_date": format_jalali(adj.effective_date, persian_digits=True),
         },
     )
 
@@ -239,14 +239,31 @@ def party_adjustment_reverse_view(request: HttpRequest, adj_id: int) -> HttpResp
         return redirect("core:business_select")
     adj = get_object_or_404(PA, pk=adj_id, business=business)
     try:
-        reverse_party_adjustment(
-            adjustment=adj,
-            effective_date=parse_form_date(request.POST.get("effective_date_jalali"), label="تاریخ معکوس"),
-            reason=request.POST.get("reason", ""),
-            actor=request.user,
-            ip_address=extract_client_ip(request),
-        )
-        messages.success(request, "اصلاح حساب معکوس شد.")
+        # Batch 3 «حذف»: its settlements are freed first (auto-settlement moves them afterwards).
+        from django.db import transaction
+        from django.db.models import Q
+
+        from apps.treasury.models import Allocation
+        from apps.treasury.services import release_allocation
+
+        with transaction.atomic():
+            for al in Allocation.objects.filter(business=business, status=Allocation.STATUS_ACTIVE).filter(
+                Q(source_type=Allocation.SOURCE_PARTY_ADJUSTMENT, source_id=adj.id)
+                | Q(target_type=Allocation.TARGET_PARTY_ADJUSTMENT, target_id=adj.id)
+            ).order_by("id"):
+                release_allocation(allocation=al, reason="حذف توسط کاربر", actor=request.user, ip_address=extract_client_ip(request))
+            _reverse_adjustment(request, adj)
+        messages.success(request, "اصلاح حساب حذف شد.")
     except (ValueError, TypeError, ValidationError) as exc:
         messages.error(request, form_error_message(exc))
     return redirect("treasury:party_adjustment_detail", adj_id=adj.pk)
+
+
+def _reverse_adjustment(request: HttpRequest, adj) -> None:
+    reverse_party_adjustment(
+        adjustment=adj,
+        effective_date=parse_form_date(request.POST.get("effective_date_jalali"), label="تاریخ"),
+        reason=request.POST.get("reason", ""),
+        actor=request.user,
+        ip_address=extract_client_ip(request),
+    )

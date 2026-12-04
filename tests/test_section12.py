@@ -140,15 +140,15 @@ def test_detail_trail_shows_reversal_and_more_menu(client, manager_user):
     inv = _invoice(biz, customer, service, manager_user)
     client.force_login(manager_user)
     html = client.get(reverse("commerce:invoice_detail", args=[inv.id])).content.decode()
-    assert "⋯ بیشتر" in html and "معکوس کردن کامل فاکتور" in html
+    assert "⋯ بیشتر" in html and "حذف فاکتور" in html
     assert reverse("ledger:entry_detail", args=[inv.journal_entry_id]) in html
 
     reverse_invoice(invoice=inv, effective_date=_d("1405/09/02"), reason="اشتباه", actor=manager_user)
     rev = JournalEntry.objects.get(reversed_entry_id=inv.journal_entry_id)
     html = client.get(reverse("commerce:invoice_detail", args=[inv.id])).content.decode()
-    assert reverse("ledger:entry_detail", args=[rev.id]) in html and "(معکوس)" in html
+    assert reverse("ledger:entry_detail", args=[rev.id]) in html and "(حذف)" in html
     entry = client.get(reverse("ledger:entry_detail", args=[inv.journal_entry_id])).content.decode()
-    assert "معکوس‌شده با" in entry and reverse("ledger:entry_detail", args=[rev.id]) in entry
+    assert "حذف‌شده با سند" in entry and reverse("ledger:entry_detail", args=[rev.id]) in entry
 
 
 # ---------------------------------------------------------------- 12-1 clickable report rows

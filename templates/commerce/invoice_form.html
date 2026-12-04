@@ -67,9 +67,22 @@
             </li>
           </template>
         </ul>
-        <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted">شخصی پیدا نشد.</div>
+        <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
+          <span>شخصی پیدا نشد.</span>
+          <button type="button" x-show="canQuickParty()" @mousedown.prevent="quickParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600" x-text="'+ ثبت «' + party.q.trim() + '» به‌عنوان شخص جدید'"></button>
+        </div>
       </div>
-      <button type="button" x-show="canQuickParty()" x-cloak @click="quickParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600" x-text="'+ تعریف «' + party.q.trim() + '» به‌عنوان شخص جدید'"></button>
+      {% if can_add_party %}
+      <button type="button" x-show="!newParty.open" @click="openNewParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600">+ شخص جدید</button>
+      <div x-show="newParty.open" x-cloak class="rounded-field border border-line p-2.5 flex flex-col gap-2">
+        <input type="text" x-model="newParty.name" x-ref="newPartyName" placeholder="نام شخص" aria-label="نام شخص جدید" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
+        <input type="tel" x-model="newParty.phone" placeholder="موبایل (اختیاری)" aria-label="موبایل شخص جدید" dir="ltr" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface text-right">
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" @click="newParty.open = false" class="min-h-[44px] rounded-field border border-[#CBD5E1] text-[13.5px] font-bold text-[#334155]">انصراف</button>
+          <button type="button" @click="saveNewParty()" class="min-h-[44px] rounded-field bg-brand-600 text-white text-[13.5px] font-bold">ثبت شخص</button>
+        </div>
+      </div>
+      {% endif %}
       <span class="text-[12px] font-medium text-[#B91C1C]" x-show="quickError" x-text="quickError"></span>
       <span class="text-[12px] font-medium text-[#BE185D]" x-show="preview.party_balance" x-text="preview.party_balance"></span>
     </label>
@@ -134,14 +147,18 @@
                   </li>
                 </template>
               </ul>
-              <div x-show="row.open && !row.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted">کالایی پیدا نشد.</div>
+              <div x-show="row.open && !row.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
+                <span>کالایی پیدا نشد.</span>
+                <button type="button" x-show="canQuickItem(row)" @mousedown.prevent="quickItem(row)" class="self-start min-h-[44px] text-[13px] font-bold text-brand-600" x-text="'+ ثبت «' + row.q.trim() + '» به‌عنوان کالای جدید'"></button>
+              </div>
             </div>
-            <button type="button" x-show="canQuickItem(row)" x-cloak @click="quickItem(row)" class="self-start min-h-[44px] text-[13px] font-bold text-brand-600" x-text="'+ تعریف «' + row.q.trim() + '» به‌عنوان کالای جدید'"></button>
+            <button type="button" x-show="canAddItem(row)" x-cloak @click="addItemFromRow(row)" class="self-start min-h-[44px] text-[13px] font-bold text-brand-600" x-text="(row.q || '').trim().length >= 2 ? '+ ثبت «' + row.q.trim() + '» به‌عنوان کالای جدید' : '+ کالای جدید'"></button>
             <span class="text-[12px] text-ink-muted" x-show="row.item && meta[row.item]">کد <bdi dir="ltr" x-text="meta[row.item]?.code"></bdi> · موجودی: <span x-text="meta[row.item]?.stock"></span></span>
-            <input type="text" name="line_description" x-model="row.description" maxlength="200" :aria-label="'توضیح ردیف ' + fa(idx + 1)" placeholder="توضیح این قلم (اختیاری)، مثلاً رنگ، جعبهٔ زرد، اندازه" class="h-11 w-full rounded-field border border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
-            <select name="line_expense_account" x-model="row.expense" x-show="isPurchase" :disabled="!isPurchase" aria-label="یا حساب هزینه" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
+            <input type="text" name="line_description" x-model="row.description" maxlength="200" :aria-label="'توضیح ردیف ' + fa(idx + 1)" placeholder="توضیح قلم (اختیاری)" class="h-11 w-full rounded-field border border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
+            <button type="button" x-show="isPurchase && !row.expense && !row.showExp && !row.item" @click="row.showExp = true" class="self-start min-h-[40px] text-[12.5px] font-bold text-ink-soft">⋯ هزینه یا دارایی به‌جای کالا</button>
+            <select name="line_expense_account" x-model="row.expense" x-show="isPurchase && (row.expense || row.showExp)" :disabled="!isPurchase" aria-label="یا حساب هزینه" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
               <option value="">یا حساب هزینه / دارایی (بدون کالا)</option>
-              {% for acc in expense_accounts %}<option value="{{ acc.code }}">{{ acc.code|fa_digits }} — {{ acc.name }}</option>{% endfor %}
+              {% for acc in expense_accounts %}<option value="{{ acc.code }}">{% if active_business.simple_mode %}{{ acc.name }}{% else %}{{ acc.code|fa_digits }} — {{ acc.name }}{% endif %}</option>{% endfor %}
             </select>
             <input type="hidden" name="line_expense_account" value="" :disabled="isPurchase">
             <input type="hidden" name="line_unit" :value="row.item ? row.unit : ''">

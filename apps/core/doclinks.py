@@ -20,9 +20,22 @@ _LABELS = (
 )
 
 
+# Documents added by modules (apps.core.modules.register_module → doc_types).
+_MODULE_DOC_TYPES: list[tuple[str, str, str]] = []
+
+
+def register_doc_type(prefix: str, label: str, url_name: str) -> None:
+    """A module's document: reports name it and link to url_name(args=[id])."""
+    if all(p != prefix for p, _l, _u in _MODULE_DOC_TYPES):
+        _MODULE_DOC_TYPES.append((prefix, label, url_name))
+
+
 def _route(source_type: str, source_id) -> tuple[str, list]:
     st = (source_type or "").strip()
     sid = int(source_id) if str(source_id or "").isdigit() else None
+    for prefix, _label, url_name in _MODULE_DOC_TYPES:
+        if st.startswith(prefix):
+            return (url_name, [sid]) if sid else ("", [])
     if st.startswith("invoice") or st == "return_credit":
         return ("commerce:invoice_detail", [sid]) if sid else ("", [])
     if st.startswith("cash_tx") or st in ("accrued_expense", "refund"):
@@ -52,7 +65,44 @@ def doc_url(source_type: str, source_id=None) -> str:
 
 def doc_kind_label(source_type: str) -> str:
     st = (source_type or "").strip()
-    for prefix, label in _LABELS:
+    for prefix, label in (*((p, lab) for p, lab, _u in _MODULE_DOC_TYPES), *_LABELS):
         if st.startswith(prefix):
-            return ("معکوس " + label) if st.endswith("_reversal") else label
+            return ("حذفِ " + label) if st.endswith("_reversal") else label
     return ""
+
+
+def _describe(source_type: str, sid: int) -> tuple[str, object, str] | None:
+    """(specific label, number, party name) of a core document, or None."""
+    st = source_type
+    if st.startswith("invoice") or st == "return_credit":
+        from apps.commerce.models import Invoice
+
+        doc = Invoice.objects.select_related("party").filter(pk=sid).first()
+        return (doc.get_invoice_type_display(), doc.number, doc.party.name if doc.party_id else "") if doc else None
+    if st.startswith("cash_tx") or st in ("accrued_expense", "refund"):
+        from apps.treasury.models import CashTransaction
+
+        doc = CashTransaction.objects.select_related("party").filter(pk=sid).first()
+        return (doc.get_tx_type_display(), doc.number, doc.party.name if doc.party_id else "") if doc else None
+    if st.startswith("party_adjustment"):
+        from apps.treasury.models import PartyAdjustment
+
+        doc = PartyAdjustment.objects.select_related("party").filter(pk=sid).first()
+        return ("اصلاح حساب", doc.number, doc.party.name if doc.party_id else "") if doc else None
+    return None
+
+
+def doc_title(source_type: str, source_id=None) -> str:
+    """«فاکتور فروش ۱۲ — علی رضایی»: kind, number and person of the row's document."""
+    from apps.core.types import to_persian_digits
+
+    st = (source_type or "").strip()
+    sid = int(source_id) if str(source_id or "").isdigit() else None
+    info = _describe(st, sid) if sid else None
+    if not info:
+        return doc_kind_label(st)
+    label, number, party = info
+    text = f"{label} {to_persian_digits(number)}" if number else label
+    if st.endswith("_reversal"):
+        text = "حذفِ " + text
+    return f"{text} — {party}" if party else text

@@ -14,5 +14,6 @@ urlpatterns = [
     path("sessions/security/", views.session_security_view, name="session_security"),
     path("businesses/", views.business_select_view, name="business_select"),
     path("settings/", views.business_settings_view, name="settings"),
+    path("settings/mode/", views.business_mode_view, name="settings_mode"),
     path("audit/", views.audit_list_view, name="audit_list"),
 ]

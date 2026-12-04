@@ -51,7 +51,7 @@ def fa_money(rials, unit: str = "toman") -> str:
 def journal_trail(entry) -> list[dict]:
     """Accounting trail of a document: its journal entry plus any reversal entries.
 
-    Returns [{"label": "سند ۱۲", "role": "اصلی"|"معکوس", "id": pk}] in posting order.
+    Returns [{"label": "سند ۱۲", "role": "اصلی"|"حذف", "id": pk}] in posting order.
     Shown only to users who can open journal entries (view_profit_cost).
     """
     if not entry or not getattr(entry, "pk", None):
@@ -61,7 +61,7 @@ def journal_trail(entry) -> list[dict]:
     rows = [{"label": f"سند {to_persian_digits(entry.number or '—')}", "role": "", "id": entry.pk}]
     for rev in JournalEntry.objects.filter(reversed_entry=entry).order_by("id"):
         rows.append(
-            {"label": f"سند {to_persian_digits(rev.number or '—')}", "role": "معکوس", "id": rev.pk}
+            {"label": f"سند {to_persian_digits(rev.number or '—')}", "role": "حذف", "id": rev.pk}
         )
     return rows
 
@@ -102,6 +102,14 @@ def doc_url(source_type, source_id=None) -> str:
     from apps.core.doclinks import doc_url as _doc_url
 
     return _doc_url(source_type, source_id)
+
+
+@register.filter
+def doc_title(source_type, source_id=None) -> str:
+    """Kind + number + person of a report row's document (batch 3)."""
+    from apps.core.doclinks import doc_title as _doc_title
+
+    return _doc_title(source_type, source_id)
 
 
 @register.filter
@@ -195,3 +203,9 @@ def statement_print_url(context, party_id) -> str:
                 params[key] = request.GET[key]
     url = reverse("reporting:party_statement_print", args=[party_id])
     return url + ("?" + urlencode(params) if params else "")
+
+
+@register.filter
+def split_csv(value) -> list[str]:
+    """"a,b,c" → ["a", "b", "c"] (fixed option lists in templates)."""
+    return [x.strip() for x in str(value or "").split(",") if x.strip()]

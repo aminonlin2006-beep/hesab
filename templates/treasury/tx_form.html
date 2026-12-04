@@ -93,7 +93,7 @@
         <span>{% if group_key == "expense" %}حساب هزینه{% else %}حساب مقابل{% endif %}</span>
         <select name="contra_account_code" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
           <option value="">انتخاب کنید...</option>
-          {% for acc in contra_accounts %}<option value="{{ acc.code }}" {% if form_values.contra_account_code == acc.code %}selected{% endif %}>{{ acc.code|fa_digits }} — {{ acc.name }}</option>{% endfor %}
+          {% for acc in contra_accounts %}<option value="{{ acc.code }}" {% if form_values.contra_account_code == acc.code %}selected{% endif %}>{% if active_business.simple_mode %}{{ acc.name }}{% else %}{{ acc.code|fa_digits }} — {{ acc.name }}{% endif %}</option>{% endfor %}
         </select>
       </label>
     {% endif %}

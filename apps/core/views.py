@@ -261,6 +261,13 @@ def business_settings_view(request: HttpRequest) -> HttpResponse:
         )
 
     history = SettingChange.objects.filter(business=business).select_related("actor")[:30]
+    from apps.core.modules import module_enabled, registered_modules
+
+    module_rows = [
+        {"id": m.id, "label": m.label, "enabled": module_enabled(business, m.id)}
+        for m in registered_modules()
+        if m.can_disable
+    ]
     return render(
         request,
         "core/settings.html",
@@ -268,8 +275,43 @@ def business_settings_view(request: HttpRequest) -> HttpResponse:
             "business": business,
             "form": form,
             "history": history,
+            "module_rows": module_rows,
         },
     )
+
+
+@login_required
+@require_POST
+def business_mode_view(request: HttpRequest) -> HttpResponse:
+    """Batch 3: «حالت ساده», «تسویهٔ خودکار» and module switches, recorded like other settings."""
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+    from apps.core.modules import registered_modules
+
+    modules = dict(business.modules or {})
+    for m in registered_modules():
+        if m.can_disable:
+            conf = modules.get(m.id) if isinstance(modules.get(m.id), dict) else {}
+            modules[m.id] = {**conf, "enabled": request.POST.get(f"module_{m.id}") == "on"}
+    updates = {
+        "simple_mode": request.POST.get("simple_mode") == "on",
+        "auto_settle": request.POST.get("auto_settle") == "on",
+        "modules": modules,
+    }
+    try:
+        changes = update_business_settings(
+            business=business,
+            actor=request.user,
+            updates=updates,
+            reason="تغییر نمای برنامه از صفحهٔ تنظیمات",
+            ip_address=extract_client_ip(request),
+        )
+    except ValidationError as exc:
+        messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
+    else:
+        messages.success(request, "نمای برنامه ذخیره شد." if changes else "تغییری نبود.")
+    return redirect("core:settings")
 
 
 @login_required

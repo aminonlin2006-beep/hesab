@@ -1473,3 +1473,13 @@ def reverse_stock_movements_for_source(
         )
 
     return created_reversals
+
+
+def next_item_code(business) -> str:
+    """Next free numeric item code (1, 2, 3…), skipping codes already used (batch 3: code is optional)."""
+    used = set(Item.objects.filter(business=business).values_list("code", flat=True))
+    numbers = [int(c) for c in used if c.isdigit()]
+    n = (max(numbers) if numbers else 0) + 1
+    while str(n) in used:
+        n += 1
+    return str(n)

@@ -52,8 +52,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "ثبت هزینه", "url_name": "treasury:tx_create", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc"},
             {"label": "انتقال وجه", "url_name": "treasury:tx_create", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap"},
             {"label": "برداشت و آوردهٔ مالک", "url_name": "treasury:tx_create", "query": "tx_type=owner_draw", "perm": "owner_equity", "icon": "users"},
-            {"label": "استرداد وجه", "url_name": "treasury:tx_create", "query": "tx_type=customer_refund", "perm": "post_document", "icon": "ret"},
-            {"label": "سایر دریافت و پرداخت", "url_name": "treasury:tx_create", "query": "tx_type=free_cash_entry", "perm": "manual_journal", "icon": "doc"},
+            {"label": "سایر دریافت و پرداخت", "url_name": "treasury:tx_create", "query": "tx_type=free_cash_entry", "perm": "manual_journal", "icon": "doc", "advanced": True},
             {"label": "فهرست دریافت و پرداخت", "url_name": "treasury:tx_list", "query": "", "perm": "view_reports", "icon": "list"},
         ],
     },
@@ -68,7 +67,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "حساب‌های بانکی", "url_name": "treasury:account_list", "query": "type=bank", "perm": "view_reports", "icon": "bank"},
             {"label": "صندوق‌ها", "url_name": "treasury:account_list", "query": "type=cash", "perm": "view_reports", "icon": "cash"},
             {"label": "گردش حساب", "url_name": "treasury:account_list", "query": "pick=turnover", "perm": "view_reports", "icon": "list"},
-            {"label": "واریز کارت‌خوان", "url_name": "treasury:tx_create", "query": "tx_type=pos_settlement", "perm": "post_document", "icon": "clock"},
+            {"label": "واریز کارت‌خوان", "url_name": "treasury:tx_create", "query": "tx_type=pos_settlement", "perm": "post_document", "icon": "clock", "when": "pos_in_transit"},
         ],
     },
     {
@@ -112,7 +111,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "فروش و خرید", "url_name": "reporting:sales_purchase", "query": "", "perm": "view_reports", "icon": "receipt"},
             {"label": "کالا و انبار", "url_name": "reporting:inventory", "query": "", "perm": "view_reports", "icon": "box"},
             {"label": "بانک و صندوق", "url_name": "reporting:cash_bank", "query": "", "perm": "view_reports", "icon": "bank"},
-            {"label": "کنترل و تطبیق حساب‌ها", "url_name": "reporting:reconciliation", "query": "", "perm": "view_profit_cost", "icon": "check"},
+            {"label": "کنترل و تطبیق حساب‌ها", "url_name": "reporting:reconciliation", "query": "", "perm": "view_profit_cost", "icon": "check", "advanced": True},
         ],
     },
     {
@@ -122,6 +121,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
         "tint": "#E0E7FF",
         "dark": "#4338CA",
         "icon": "book",
+        "advanced": True,
         "items": [
             {"label": "اسناد حسابداری", "url_name": "ledger:entry_list", "query": "", "perm": "view_profit_cost", "icon": "list"},
             {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "doc"},
@@ -163,7 +163,7 @@ QUICK_SHEET_ACTIONS: list[dict[str, str]] = [
     {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "cart", "color": "#EA580C", "tint": "#FFEDD5"},
     {"label": "انتقال وجه", "url_name": "treasury:tx_create", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap", "color": "#2563EB", "tint": "#DBEAFE"},
     {"label": "برگشت از فروش", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret", "color": "#16A34A", "tint": "#DCFCE7"},
-    {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "book", "color": "#4F46E5", "tint": "#E0E7FF"},
+    {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "book", "color": "#4F46E5", "tint": "#E0E7FF", "advanced": True},
 ]
 
 
@@ -184,8 +184,54 @@ def _item_match_score(item: dict[str, Any], current_view_name: str, current_quer
     return len(params)
 
 
+# Conditions an item can name in "when"; with no business (tests, previews) items are shown.
+_WHEN = {
+    "pos_in_transit": lambda b: getattr(b, "pos_settlement_account_code", "") == "1103",
+}
+
+
+def _visible(entry: dict[str, Any], business: Any) -> bool:
+    if business is None:
+        return True
+    if entry.get("advanced") and getattr(business, "simple_mode", False):
+        return False
+    cond = entry.get("when")
+    return not cond or _WHEN.get(cond, lambda b: True)(business)
+
+
+def assembled_sections(business: Any = None) -> list[dict[str, Any]]:
+    """Core sections plus every enabled module's sections and items (see apps.core.modules)."""
+    from apps.core.modules import module_enabled, module_section, registered_modules
+
+    sections = [{**sec, "items": list(sec["items"])} for sec in NAV_SECTIONS]
+    by_id = {sec["id"]: sec for sec in sections}
+    for spec in registered_modules():
+        if not module_enabled(business, spec.id):
+            continue
+        for sec in spec.nav_sections:
+            if sec["id"] not in by_id:
+                new = {**sec, "items": list(sec.get("items", [])), "module": spec.id}
+                sections.append(new)
+                by_id[new["id"]] = new
+        for item in spec.nav_items:
+            target = module_section(business, spec.id, item.get("section", spec.id))
+            if target not in by_id:
+                new = {"id": target, "label": spec.label, "color": "#475569", "tint": "#F1F5F9", "dark": "#334155", "icon": "list", "items": [], "module": spec.id}
+                sections.append(new)
+                by_id[target] = new
+            by_id[target]["items"].append({**item, "module": spec.id})
+    return sections
+
+
+def assembled_quick_actions(business: Any = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    from apps.core.modules import module_enabled, registered_modules
+
+    extra = [q for spec in registered_modules() if module_enabled(business, spec.id) for q in spec.quick_actions]
+    return list(QUICK_ACTIONS), [*QUICK_SHEET_ACTIONS, *extra]
+
+
 def build_navigation_context(
-    user_permissions: set[str], current_view_name: str = "", current_query: Any = None
+    user_permissions: set[str], current_view_name: str = "", current_query: Any = None, business: Any = None
 ) -> dict[str, Any]:
     """Filter NAV_SECTIONS and quick actions by user_permissions.
 
@@ -196,10 +242,13 @@ def build_navigation_context(
     sections: list[dict[str, Any]] = []
     best: tuple[int, str, str] = (-1, "", "")  # (score, section id, item label)
     fallback_section_id = ""
-    for sec in NAV_SECTIONS:
+    all_sections = assembled_sections(business)
+    for sec in all_sections:
+        if not _visible(sec, business):
+            continue
         visible_items: list[dict[str, Any]] = []
         for item in sec["items"]:
-            if item["perm"] in user_permissions:
+            if item["perm"] in user_permissions and _visible(item, business):
                 resolved = {**item, "url": _resolve_item_url(item)}
                 visible_items.append(resolved)
                 if current_view_name and item["url_name"] == current_view_name and not fallback_section_id:
@@ -211,20 +260,21 @@ def build_navigation_context(
             sections.append({**sec, "items": visible_items, "item_count": len(visible_items)})
     active_section_id = best[1] or fallback_section_id
 
+    row_actions, sheet_actions = assembled_quick_actions(business)
     quick_row = [
         {**q, "url": _resolve_item_url(q)}
-        for q in QUICK_ACTIONS
-        if q["perm"] in user_permissions
+        for q in row_actions
+        if q["perm"] in user_permissions and _visible(q, business)
     ]
     quick_sheet = [
         {**q, "url": _resolve_item_url(q)}
-        for q in QUICK_SHEET_ACTIONS
-        if q["perm"] in user_permissions
+        for q in sheet_actions
+        if q["perm"] in user_permissions and _visible(q, business)
     ]
     return {
         "nav_sections": sections,
         "active_nav_section_id": active_section_id,
-        "active_nav_section": next((sec for sec in NAV_SECTIONS if sec["id"] == active_section_id), NAV_SECTIONS[6]),
+        "active_nav_section": next((sec for sec in all_sections if sec["id"] == active_section_id), NAV_SECTIONS[6]),
         "active_nav_item_label": best[2],
         "quick_actions": quick_row,
         "quick_sheet_actions": quick_sheet,

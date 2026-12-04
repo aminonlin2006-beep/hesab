@@ -35,7 +35,7 @@
           <td class="px-3 py-2">{{ row.mv.get_method_display }}</td>
           <td class="px-3 py-2">{{ row.mv.amount_rial|fa_money:business.display_currency }}</td>
           <td class="px-3 py-2 font-medium">{{ row.running_settled|fa_money:business.display_currency }}</td>
-          <td class="px-3 py-2">{% if href %}<a href="{{ href }}" class="row-link">{{ row.mv.source_type|doc_kind|default:"سند" }}</a>{% else %}{{ row.mv.source_type|doc_kind|default:"—" }}{% endif %}</td>
+          <td class="px-3 py-2">{% if href %}<a href="{{ href }}" class="row-link">{{ row.mv.source_type|doc_title:row.mv.source_id|default:"سند" }}</a>{% else %}{{ row.mv.source_type|doc_title:row.mv.source_id|default:"—" }}{% endif %}</td>
         </tr>
         {% empty %}
         <tr><td colspan="7" class="px-3 py-6 text-center text-ink-muted">گردشی ثبت نشده است.</td></tr>

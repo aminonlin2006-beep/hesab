@@ -548,7 +548,7 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
     b.viewport(390, 844, remember=True)
     b.goto(form_url)
     b.wait_true("window.Alpine && document.querySelectorAll('input[name=line_item]').length === 1", "form ready")
-    if b.js(_pick_first_js("input[role=combobox][placeholder*='مشتری']")) != "ok":
+    if b.js(_pick_first_js("input[role=combobox][placeholder*='شخص']")) != "ok":
         raise CheckFailed("customer picker returned no result")
     b.wait_true("document.querySelector('input[name=party_id]').value", "customer chosen")
     print("OK  customer picker")

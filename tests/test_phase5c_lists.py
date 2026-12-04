@@ -151,7 +151,7 @@ def test_settle_receipt_in_toman_and_invoice_shows_it(client, manager_user):
     assert alloc.amount_rial == 1_500_000
     detail = client.get(reverse("commerce:invoice_detail", args=[inv.id])).content.decode()
     assert "دریافت‌ها" in detail and "دریافت از مشتری" in detail and "۳۵۰٬۰۰۰ تومان" in detail
-    assert "معکوس کردن کامل فاکتور" in detail and "پانصد هزار تومان" in detail
+    assert "حذف فاکتور" in detail and "پانصد هزار تومان" in detail
     assert "تسویه با مبلغ برگشت" not in detail  # only on return invoices
 
 
@@ -162,7 +162,7 @@ def test_entry_detail_links_source_and_print_page(client, manager_user):
     client.force_login(manager_user)
     html = client.get(reverse("ledger:entry_detail", args=[inv.journal_entry_id])).content.decode()
     assert reverse("commerce:invoice_detail", args=[inv.id]) in html and "فاکتور مبدأ" in html
-    assert "معکوس کردن این سند" not in html  # system-made: reversed from the invoice page
+    assert "حذف این سند" not in html  # system-made: reversed from the invoice page
     printed = client.get(reverse("commerce:invoice_print", args=[inv.id])).content.decode()
     assert "صورتحساب داخلی — غیرمالیاتی" in printed and "پانصد هزار تومان" in printed and "window.print()" in printed
 
@@ -175,7 +175,7 @@ def test_reverse_from_detail_with_persian_date(client, manager_user):
     tx = _receipt(biz, customer, cash, manager_user, 1_000_000)
     client.force_login(manager_user)
     html = client.get(reverse("treasury:tx_detail", args=[tx.id])).content.decode()
-    assert "معکوس کردن این سند" in html and "تأیید و معکوس" in html
+    assert "حذف این سند" in html and "بله، حذف شود" in html
     resp = client.post(reverse("treasury:tx_reverse", args=[tx.id]), {"effective_date_jalali": "۱۴۰۵/۰۹/۰۳", "reason": "اشتباه"})
     assert resp.status_code == 302
     tx.refresh_from_db()
