@@ -37,7 +37,7 @@
       </div>
     </form>
   {% elif "add_account" in user_permissions %}
-    <button type="button" @click="adding = !adding" x-show="!adding" class="min-h-[44px] rounded-field text-white text-[14px] font-bold" style="background-color: {{ section.dark }}">+ شخص جدید</button>
+    <button type="button" @click="adding = !adding" x-show="!adding" class="min-h-[44px] lg:self-start lg:px-8 rounded-field text-white text-[14px] font-bold" style="background-color: {{ section.dark }}">+ شخص جدید</button>
     <form method="post" x-show="adding" x-cloak class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
       {% csrf_token %}
       <input type="hidden" name="action" value="create">

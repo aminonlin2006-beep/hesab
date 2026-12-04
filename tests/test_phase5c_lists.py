@@ -120,3 +120,62 @@ def test_viewer_sees_lists_without_create_buttons(client, viewer_user):
     for name in ("commerce:invoice_list", "treasury:tx_list", "commerce:party_list", "inventory:item_list", "treasury:account_list"):
         html = client.get(reverse(name)).content.decode()
         assert "+ " not in html.split("<main", 1)[1].split("</main>", 1)[0], name
+
+
+# --------------------------------------------------------------------------- 5c-2: details and print
+def _receipt(biz, customer, cash, user, amount):
+    from apps.core.types import jalali_to_gregorian
+    from apps.treasury.models import CashTransaction
+    from apps.treasury.services import post_cash_transaction
+
+    return post_cash_transaction(
+        business=biz, tx_type=CashTransaction.TX_RECEIPT, effective_date=jalali_to_gregorian("1405/09/02"),
+        amount_rial=amount, financial_account=cash, party=customer, actor=user,
+    )
+
+
+@pytest.mark.django_db
+def test_settle_receipt_in_toman_and_invoice_shows_it(client, manager_user):
+    from apps.treasury.models import Allocation
+
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    inv = _sale(biz, customer, service, manager_user)
+    tx = _receipt(biz, customer, cash, manager_user, 2_000_000)
+    client.force_login(manager_user)
+    html = client.get(reverse("treasury:tx_detail", args=[tx.id])).content.decode()
+    assert "تسویه با فاکتورها" in html and f'value="invoice:{inv.id}"' in html and 'value="۲۰۰٬۰۰۰"' in html
+    assert "به حروف: دو میلیون ریال" not in html and "دویست هزار تومان" in html
+    resp = client.post(reverse("treasury:tx_allocate", args=[tx.id]), {"target_spec": f"invoice:{inv.id}", "amount": "۱۵۰٬۰۰۰"})
+    assert resp.status_code == 302
+    alloc = Allocation.objects.get(business=biz, source_id=tx.id)
+    assert alloc.amount_rial == 1_500_000
+    detail = client.get(reverse("commerce:invoice_detail", args=[inv.id])).content.decode()
+    assert "دریافت‌ها" in detail and "دریافت از مشتری" in detail and "۳۵۰٬۰۰۰ تومان" in detail
+    assert "معکوس کردن کامل فاکتور" in detail and "پانصد هزار تومان" in detail
+
+
+@pytest.mark.django_db
+def test_entry_detail_links_source_and_print_page(client, manager_user):
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    inv = _sale(biz, customer, service, manager_user)
+    client.force_login(manager_user)
+    html = client.get(reverse("ledger:entry_detail", args=[inv.journal_entry_id])).content.decode()
+    assert reverse("commerce:invoice_detail", args=[inv.id]) in html and "فاکتور مبدأ" in html
+    assert "معکوس کردن این سند" not in html  # system-made: reversed from the invoice page
+    printed = client.get(reverse("commerce:invoice_print", args=[inv.id])).content.decode()
+    assert "صورتحساب داخلی — غیرمالیاتی" in printed and "پانصد هزار تومان" in printed and "window.print()" in printed
+
+
+@pytest.mark.django_db
+def test_reverse_from_detail_with_persian_date(client, manager_user):
+    from apps.treasury.models import CashTransaction
+
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    tx = _receipt(biz, customer, cash, manager_user, 1_000_000)
+    client.force_login(manager_user)
+    html = client.get(reverse("treasury:tx_detail", args=[tx.id])).content.decode()
+    assert "معکوس کردن این سند" in html and "تأیید و معکوس" in html
+    resp = client.post(reverse("treasury:tx_reverse", args=[tx.id]), {"effective_date_jalali": "۱۴۰۵/۰۹/۰۳", "reason": "اشتباه"})
+    assert resp.status_code == 302
+    tx.refresh_from_db()
+    assert tx.status == CashTransaction.STATUS_REVERSED

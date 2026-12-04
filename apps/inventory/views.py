@@ -438,5 +438,5 @@ def stock_count_detail_view(request: HttpRequest, count_id: int) -> HttpResponse
     return render(
         request,
         "inventory/count_detail.html",
-        {"business": business, "stock_count": sc, "lines": lines},
+        {"business": business, "stock_count": sc, "lines": lines, "section": _stock_section()},
     )

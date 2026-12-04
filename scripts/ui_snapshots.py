@@ -356,6 +356,31 @@ def shots_5c(b: "Browser", base: str, shot) -> None:
             print(f"OK  {path}: no sideways scroll, small tap targets: {small}")
             shot(f"{name}_{suffix}.png", full_page=False)
 
+    b.viewport(390, 844, remember=True)
+    for list_path, pattern, name in (
+        ("/commerce/invoices/?type=sales", r"^/commerce/invoices/\d+/$", "invoice_detail"),
+        ("/treasury/transactions/", r"^/treasury/transactions/\d+/$", "tx_detail"),
+        ("/ledger/entries/", r"^/ledger/entries/\d+/$", "entry_detail"),
+    ):
+        b.goto(base + list_path)
+        b.wait_true("window.Alpine && document.querySelector('main')", f"{list_path} ready")
+        href = b.js(f"(() => {{ const a = [...document.querySelectorAll('main a')].find(x => new RegExp({json.dumps(pattern)}).test(x.getAttribute('href') || '')); return a ? a.getAttribute('href') : null; }})()")
+        if not href:
+            print(f"NOTE no document in {list_path}; {name} skipped")
+            continue
+        b.goto(base + href)
+        b.wait_true("window.Alpine && document.querySelector('main h1')", f"{name} ready")
+        overflow = b.js("document.documentElement.scrollWidth - window.innerWidth")
+        if overflow and overflow > 1:
+            raise CheckFailed(f"{name} scrolls sideways by {overflow}px")
+        print(f"OK  {name}: {href}")
+        shot(f"{name}_390.png", full_page=True)
+        if name == "invoice_detail":
+            b.goto(base + href + "print/")
+            b.wait_true("document.body.innerText.includes('صورتحساب داخلی')", "print page ready")
+            print("OK  invoice print")
+            shot("invoice_print_390.png", full_page=True)
+
 
 def shots_5b(b: "Browser", base: str, shot) -> None:
     form_url = base + "/commerce/invoices/new/?type=sales"

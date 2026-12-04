@@ -3,46 +3,67 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>صورتحساب داخلی — {{ invoice.number|default:"پیش‌نویس" }}</title>
+  <title>{{ invoice.get_invoice_type_display }} {{ invoice.number|default:""|fa_digits }} — {{ business.name }}</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <style>@page { size: A4; margin: 12mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }</style>
 </head>
-<body class="bg-white p-6 text-slate-900">
-  <div class="mx-auto max-w-3xl rounded-xl border border-slate-300 p-6">
-    <div class="mb-4 flex items-center justify-between border-b pb-3">
-      <div>
-        <h1 class="text-lg font-bold">{{ business.name }}</h1>
-        <p class="text-xs text-slate-600">{{ invoice.get_invoice_type_display }} شماره {% if invoice.number %}{{ invoice.number|fa_digits }}{% else %}پیش‌نویس{% endif %} | تاریخ: {{ invoice.effective_date|fa_jalali }}</p>
+<body class="bg-bg print:bg-white text-ink font-sans">
+  <div class="print:hidden max-w-[760px] mx-auto px-4 pt-4 flex gap-2">
+    <button type="button" onclick="window.print()" class="min-h-[44px] px-5 rounded-field bg-brand-600 text-white text-[14px] font-bold">چاپ</button>
+    <a href="{% url 'commerce:invoice_detail' invoice.id %}" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center">بازگشت</a>
+  </div>
+  <main class="max-w-[760px] mx-auto my-4 print:my-0 bg-white rounded-card print:rounded-none border border-line print:border-0 p-6 print:p-0">
+    <header class="flex items-start justify-between gap-4 border-b-2 border-ink pb-3">
+      <div class="flex flex-col gap-1">
+        <h1 class="text-[20px] font-extrabold">{{ business.name }}</h1>
+        <span class="text-[13px]">{{ invoice.get_invoice_type_display }} {% if invoice.number %}شمارهٔ {{ invoice.number|fa_digits }}{% else %}(پیش‌نویس){% endif %}</span>
       </div>
-      <span class="rounded-full border border-amber-400 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900">
-        صورتحساب داخلی — غیرمالیاتی
-      </span>
-    </div>
-    <p class="mb-4 text-sm">شخص: <strong>{{ invoice.party.name }}</strong></p>
-    <table class="w-full border-collapse border border-slate-300 text-right text-xs">
-      <thead class="bg-slate-100">
-        <tr>
-          <th class="border border-slate-300 px-2 py-1.5">ردیف</th>
-          <th class="border border-slate-300 px-2 py-1.5">شرح</th>
-          <th class="border border-slate-300 px-2 py-1.5">تعداد</th>
-          <th class="border border-slate-300 px-2 py-1.5">فی</th>
-          <th class="border border-slate-300 px-2 py-1.5">مبلغ خالص</th>
+      <div class="flex flex-col items-end gap-1.5">
+        {% include "components/badge_status.html" with status="internal" label="صورتحساب داخلی — غیرمالیاتی" %}
+        <span class="text-[12px]">تاریخ: {{ invoice.effective_date|fa_jalali }}</span>
+      </div>
+    </header>
+    <section class="py-3 text-[13.5px] flex flex-wrap gap-x-6 gap-y-1">
+      <span>{% if invoice.invoice_type in 'purchase,purchase_return' %}تأمین‌کننده{% else %}خریدار{% endif %}: <b>{{ invoice.party.name }}</b></span>
+      {% if invoice.party.phone %}<span>تلفن: <b>{{ invoice.party.phone|fa_digits }}</b></span>{% endif %}
+      {% if invoice.reference_invoice %}<span>فاکتور مرجع: <b>{{ invoice.reference_invoice.number|fa_digits }}</b></span>{% endif %}
+    </section>
+    <table class="w-full border-collapse text-[13px]">
+      <thead>
+        <tr class="bg-[#F1F5F9]">
+          <th class="border border-[#94A3B8] p-2 w-10">ردیف</th>
+          <th class="border border-[#94A3B8] p-2 text-right">شرح</th>
+          <th class="border border-[#94A3B8] p-2">تعداد</th>
+          <th class="border border-[#94A3B8] p-2">قیمت واحد</th>
+          <th class="border border-[#94A3B8] p-2">تخفیف</th>
+          <th class="border border-[#94A3B8] p-2">مبلغ</th>
         </tr>
       </thead>
       <tbody>
         {% for ln in lines %}
         <tr>
-          <td class="border border-slate-300 px-2 py-1.5">{{ ln.line_no|fa_digits }}</td>
-          <td class="border border-slate-300 px-2 py-1.5">{% if ln.item %}{{ ln.item.name }}{% else %}{{ ln.expense_account.name }}{% endif %}</td>
-          <td class="border border-slate-300 px-2 py-1.5">{{ ln.display_qty_milli|fa_qty }} {{ ln.display_unit }}</td>
-          <td class="border border-slate-300 px-2 py-1.5">{{ ln.display_unit_price_rial|fa_money:business.display_currency }}</td>
-          <td class="border border-slate-300 px-2 py-1.5">{{ ln.net_amount_rial|fa_money:business.display_currency }}</td>
+          <td class="border border-[#94A3B8] p-2 text-center">{{ ln.line_no|fa_digits }}</td>
+          <td class="border border-[#94A3B8] p-2">{% if ln.item %}{{ ln.item.name }}{% else %}{{ ln.expense_account.name }}{% endif %}{% if ln.description %}<div class="text-[11.5px] text-ink-soft">{{ ln.description }}</div>{% endif %}</td>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ ln.display_qty_milli|fa_qty }} {{ ln.display_unit }}</td>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ ln.display_unit_price_rial|fa_money:business.display_currency }}</td>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{% if ln.line_discount_rial %}{{ ln.line_discount_rial|fa_money:business.display_currency }}{% else %}—{% endif %}</td>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap font-bold">{{ ln.gross_amount_rial|fa_money:business.display_currency }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
-    <div class="mt-4 text-left text-sm font-bold">
-      جمع کل قابل پرداخت: {{ invoice.net_total_rial|fa_money:business.display_currency }}
-    </div>
-  </div>
+    <section class="mt-3 flex flex-col items-end gap-1 text-[13.5px]">
+      <div class="flex gap-6"><span>جمع اقلام</span><b>{{ invoice.gross_total_rial|fa_money:business.display_currency }}</b></div>
+      {% if invoice.invoice_discount_rial %}<div class="flex gap-6"><span>تخفیف</span><b>{{ invoice.invoice_discount_rial|fa_money:business.display_currency }}</b></div>{% endif %}
+      {% if invoice.direct_cost_rial %}<div class="flex gap-6"><span>هزینهٔ حمل و خرید</span><b>{{ invoice.direct_cost_rial|fa_money:business.display_currency }}</b></div>{% endif %}
+      <div class="flex gap-6 border-t-2 border-ink pt-1.5 mt-1 text-[16px]"><span class="font-extrabold">مبلغ قابل پرداخت</span><b class="font-extrabold">{{ invoice.net_total_rial|fa_money:business.display_currency }}</b></div>
+      <div class="text-[12px]">به حروف: {{ net_total_words }}</div>
+    </section>
+    <footer class="mt-10 grid grid-cols-2 gap-6 text-[12.5px] text-center">
+      <div class="border-t border-[#94A3B8] pt-2">امضای فروشگاه</div>
+      <div class="border-t border-[#94A3B8] pt-2">امضای {% if invoice.invoice_type in 'purchase,purchase_return' %}تأمین‌کننده{% else %}خریدار{% endif %}</div>
+    </footer>
+    <p class="mt-6 text-[11px] text-ink-muted text-center">این صورتحساب داخلی است و صورتحساب رسمی مالیاتی نیست.</p>
+  </main>
 </body>
 </html>

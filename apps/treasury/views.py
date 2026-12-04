@@ -13,9 +13,12 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from apps.commerce.models import Invoice, OpeningPartyBalance
 from apps.core.context_processors import get_request_business
+from apps.commerce.previews import amount_input_text
+from apps.core.listing import section as listing_section
 from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
     PERM_CHANGE_NEGATIVE_POLICY,
+    PERM_POST_DOCUMENT,
     PERM_VIEW_PROFIT_COST,
     PERM_VIEW_REPORTS,
 )
@@ -25,10 +28,12 @@ from apps.core.services import (
     require_business_permission,
 )
 from apps.core.types import (
+    amount_in_words,
     format_jalali,
     jalali_to_gregorian,
     normalize_digits,
     parse_rial,
+    to_persian_digits,
 )
 from apps.treasury.allocations import (
     get_accrued_expense_open_amount,
@@ -217,6 +222,58 @@ def financial_account_turnover_view(request: HttpRequest, account_id: int) -> Ht
     )
 
 
+def _allocation_amount(post, business) -> int:
+    """Settlement amount typed in the display unit ("amount"); "amount_rial" kept for old clients."""
+    from apps.core.form_inputs import parse_form_amount
+
+    if "amount" in post:
+        return parse_form_amount(post.get("amount"), business.display_currency, label="مبلغ تسویه")
+    return parse_rial(post.get("amount_rial") or "0")
+
+
+def allocation_target_label(al: Allocation) -> str:
+    if al.target_type == Allocation.TARGET_INVOICE:
+        inv = Invoice.objects.filter(pk=al.target_id).only("invoice_type", "number").first()
+        return f"{inv.get_invoice_type_display()} {to_persian_digits(inv.number or '')}".strip() if inv else "فاکتور"
+    if al.target_type in (Allocation.TARGET_ACCRUED_EXPENSE, Allocation.TARGET_REFUND):
+        tx = CashTransaction.objects.filter(pk=al.target_id).only("tx_type", "number").first()
+        return f"{tx.get_tx_type_display()} {to_persian_digits(tx.number or '')}".strip() if tx else al.get_target_type_display()
+    return al.get_target_type_display()
+
+
+def allocation_source_label(al: Allocation) -> str:
+    if al.source_type == Allocation.SOURCE_CASH_TX:
+        tx = CashTransaction.objects.filter(pk=al.source_id).only("tx_type", "number").first()
+        return f"{tx.get_tx_type_display()} {to_persian_digits(tx.number or '')}".strip() if tx else al.get_source_type_display()
+    if al.source_type == Allocation.SOURCE_RETURN_CREDIT:
+        inv = Invoice.objects.filter(pk=al.source_id).only("invoice_type", "number").first()
+        return f"{inv.get_invoice_type_display()} {to_persian_digits(inv.number or '')}".strip() if inv else al.get_source_type_display()
+    return al.get_source_type_display()
+
+
+def allocation_rows(allocs, unit: str, *, label=allocation_target_label, can_release: bool = False) -> list[dict]:
+    from apps.core.listing import fa_money
+
+    return [
+        {
+            "label": label(al),
+            "amount": fa_money(al.amount_rial, unit),
+            "status": al.status,
+            "reason": al.release_reason,
+            "release_url": reverse("treasury:allocation_release", args=[al.id])
+            if can_release and al.status == Allocation.STATUS_ACTIVE
+            else "",
+        }
+        for al in allocs
+    ]
+
+
+def allocation_targets(targets, unit: str) -> list[tuple[str, str]]:
+    from apps.core.listing import fa_money
+
+    return [(f"{t_type}:{t_id}", f"{lbl} — مانده {fa_money(ob, unit)}") for t_type, t_id, lbl, ob in targets]
+
+
 TX_FILTERS = [
     ("", "همه"),
     ("receipt", "دریافت"),
@@ -369,7 +426,7 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
                 ):
                     ob = get_opening_balance_open_amount(opb)
                     if ob > 0:
-                        open_targets.append(("opening_balance", opb.id, "مانده افتتاحیه ۱۱٠۴", ob))
+                        open_targets.append(("opening_balance", opb.id, "ماندهٔ اول دورهٔ طلب", ob))
             else:
                 for inv in Invoice.objects.filter(
                     business=business, party=party_obj, invoice_type=Invoice.TYPE_PURCHASE, status=Invoice.STATUS_POSTED
@@ -382,7 +439,7 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
                 ):
                     ob = get_opening_balance_open_amount(opb)
                     if ob > 0:
-                        open_targets.append(("opening_balance", opb.id, "مانده افتتاحیه ۲۱٠۱", ob))
+                        open_targets.append(("opening_balance", opb.id, "ماندهٔ اول دورهٔ بدهی", ob))
                 for acc_tx in CashTransaction.objects.filter(
                     business=business,
                     party=party_obj,
@@ -391,7 +448,7 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
                 ).order_by("effective_date", "id"):
                     ob = get_accrued_expense_open_amount(acc_tx)
                     if ob > 0:
-                        open_targets.append(("accrued_expense", acc_tx.id, f"هزینه معوق (P-11) {acc_tx.number}", ob))
+                        open_targets.append(("accrued_expense", acc_tx.id, f"هزینهٔ پرداخت‌نشدهٔ {acc_tx.number}", ob))
 
     refund_allocations = []
     if tx.tx_type in (CashTransaction.TX_CUSTOMER_REFUND, CashTransaction.TX_VENDOR_REFUND):
@@ -417,7 +474,18 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
             "fifo_suggestions": fifo_suggestions,
             "party_credit_1104": party_credit_1104,
             "party_debit_2101": party_debit_2101,
-            "default_date": format_jalali(tx.effective_date, persian_digits=False),
+            "default_date": format_jalali(tx.effective_date, persian_digits=True),
+            "allocation_rows": allocation_rows(
+                active_allocations, business.display_currency,
+                can_release=has_business_permission(request.user, business, PERM_POST_DOCUMENT),
+            ),
+            "refund_rows": allocation_rows(refund_allocations, business.display_currency, label=allocation_source_label),
+            "target_options": allocation_targets(open_targets, business.display_currency),
+            "remaining_text": amount_input_text(remaining_capacity, business.display_currency) if remaining_capacity else "",
+            "allocate_url": reverse("treasury:tx_allocate", args=[tx.id]),
+            "unit_label": "تومان" if business.display_currency == "toman" else "ریال",
+            "section": listing_section("treasury"),
+            "amount_words": amount_in_words(tx.amount_rial, business.display_currency),
         },
     )
 
@@ -435,7 +503,7 @@ def cash_tx_allocate_view(request: HttpRequest, tx_id: int) -> HttpResponse:
         if ":" not in target_spec:
             raise ValidationError("مقصد تسویه نامعتبر است.")
         target_type, target_id_raw = target_spec.split(":", 1)
-        amount_rial = parse_rial(request.POST.get("amount_rial") or "0")
+        amount_rial = _allocation_amount(request.POST, business)
         allocate_amount(
             business=business,
             source_type=Allocation.SOURCE_CASH_TX,
@@ -503,10 +571,29 @@ def build_return_invoice_detail_context(business, inv: Invoice) -> dict:
         ob = get_invoice_open_balance(t_inv)["open_balance"]
         if ob > 0:
             open_targets.append(("invoice", t_inv.id, f"{t_inv.get_invoice_type_display()} {t_inv.number}", ob))
+    unit = business.display_currency
     return {
         "return_credit_remaining": rem_cap,
         "return_allocations": allocs,
         "open_return_targets": open_targets,
+        "return_rows": allocation_rows(allocs, unit, can_release=True),
+        "return_target_options": allocation_targets(open_targets, unit),
+        "return_remaining_text": amount_input_text(rem_cap, unit) if rem_cap else "",
+    }
+
+
+def build_invoice_settlement_context(business, inv: Invoice) -> dict:
+    """Open balance and the receipts/payments settled against a posted sales or purchase invoice."""
+    if inv.status != Invoice.STATUS_POSTED or inv.invoice_type not in (Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE):
+        return {}
+    allocs = list(
+        Allocation.objects.filter(
+            business=business, target_type=Allocation.TARGET_INVOICE, target_id=inv.id
+        ).order_by("id")
+    )
+    return {
+        "invoice_open_balance": get_invoice_open_balance(inv)["open_balance"],
+        "settlement_rows": allocation_rows(allocs, business.display_currency, label=allocation_source_label),
     }
 
 
@@ -524,7 +611,7 @@ def return_allocate_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
         if ":" not in target_spec:
             raise ValidationError("مقصد تسویه نامعتبر است.")
         target_type, target_id_raw = target_spec.split(":", 1)
-        amount_rial = parse_rial(request.POST.get("amount_rial") or "0")
+        amount_rial = _allocation_amount(request.POST, business)
         allocate_amount(
             business=business,
             source_type=Allocation.SOURCE_RETURN_CREDIT,

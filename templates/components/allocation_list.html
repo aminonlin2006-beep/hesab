@@ -1,0 +1,24 @@
+{% comment %}Settlements of a document. rows: [{label, amount, status, status_label, release_url, reason}].{% endcomment %}
+{% load hesabb_tags %}
+<div class="flex flex-col">
+  {% for al in rows %}
+    <div class="border-b border-line last:border-0 py-2 flex flex-col gap-1.5" x-data="{ releasing: false }">
+      <div class="flex justify-between gap-3 text-[13.5px]">
+        <span class="font-bold text-ink">{{ al.label }}</span>
+        <span class="whitespace-nowrap font-bold {% if al.status == 'active' %}text-ink{% else %}text-ink-muted line-through{% endif %}">{{ al.amount }}</span>
+      </div>
+      {% if al.status != 'active' %}<span class="text-[12px] text-ink-muted">لغو شد{% if al.reason %}: {{ al.reason }}{% endif %}</span>{% endif %}
+      {% if al.release_url %}
+        <button type="button" x-show="!releasing" @click="releasing = true" class="self-start min-h-[40px] px-3 rounded-field bg-bg text-[13px] font-bold text-[#B45309]">لغو این تسویه</button>
+        <form x-show="releasing" x-cloak method="post" action="{{ al.release_url }}" class="grid grid-cols-[1fr_auto_auto] gap-2">
+          {% csrf_token %}
+          <input type="text" name="reason" required placeholder="دلیل لغو" aria-label="دلیل لغو" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+          <button type="button" @click="releasing = false" class="min-h-[44px] px-3 rounded-field border border-[#CBD5E1] text-[13px] font-bold text-[#334155]">انصراف</button>
+          <button type="submit" class="min-h-[44px] px-3 rounded-field bg-[#B45309] text-white text-[13px] font-bold">لغو</button>
+        </form>
+      {% endif %}
+    </div>
+  {% empty %}
+    <div class="py-3 text-center text-[13px] text-ink-muted">{{ empty|default:"هنوز تسویه‌ای ثبت نشده است." }}</div>
+  {% endfor %}
+</div>

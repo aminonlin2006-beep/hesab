@@ -18,9 +18,10 @@ class TreasuryConfig(AppConfig):
             ensure_no_active_allocations_on_invoice,
             release_return_self_allocation,
         )
-        from apps.treasury.views import build_return_invoice_detail_context
+        from apps.treasury.views import build_invoice_settlement_context, build_return_invoice_detail_context
 
         register_pre_reverse_validator(ensure_no_active_allocations_on_invoice)
         register_post_return_hook(auto_allocate_return)
         register_post_return_reverse_hook(release_return_self_allocation)
         register_invoice_detail_context_hook(build_return_invoice_detail_context)
+        register_invoice_detail_context_hook(build_invoice_settlement_context)

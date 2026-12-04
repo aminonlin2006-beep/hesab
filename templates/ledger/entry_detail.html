@@ -1,106 +1,61 @@
 {% extends "base.html" %}
-{% load hesabb_tags %}
-{% block title %}جزئیات سند — حساب{% endblock %}
+{% load static hesabb_tags %}
+{% block title %}سند حسابداری — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
-  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 class="text-lg font-bold text-slate-900">
-          {% if entry.number %}سند شماره {{ entry.number|fa_digits }}{% else %}پیش‌نویس سند{% endif %}
-        </h1>
-        <p class="mt-1 text-xs text-slate-600">
-          تاریخ مؤثر: {{ entry.effective_date|fa_jalali }} | سال مالی: {{ entry.fiscal_year.name }} | وضعیت: {{ entry.get_status_display }}
-          {% if entry.reversed_entry %}| معکوس سند شماره {{ entry.reversed_entry.number|fa_digits }}{% endif %}
-        </p>
-        <p class="mt-2 text-sm text-slate-800">{{ entry.description }}</p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        {% if entry.status == 'draft' and "manual_journal" in user_permissions %}
-        <form method="post" action="{% url 'ledger:entry_post' entry.id %}">
-          {% csrf_token %}
-          <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
-            ثبت قطعی پیش‌نویس
-          </button>
-        </form>
-        {% endif %}
-        <a href="{% url 'ledger:entry_list' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">بازگشت</a>
-      </div>
-    </div>
+<script src="{% static 'js/hesabb_forms.js' %}"></script>
+<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
+  {% url "ledger:entry_list" as back_url %}
+  {% if entry.number %}
+    {% with number=entry.number|fa_digits %}
+      {% include "components/page_header.html" with title="سند "|add:number subtitle=entry.description dark_bg=section.dark back_url=back_url status=entry.status status_label=entry.get_status_display %}
+    {% endwith %}
+  {% else %}
+    {% include "components/page_header.html" with title="سند پیش‌نویس" subtitle=entry.description dark_bg=section.dark back_url=back_url status=entry.status status_label=entry.get_status_display %}
+  {% endif %}
 
-    <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
-        <thead class="bg-slate-50 text-xs text-slate-600">
-          <tr>
-            <th class="px-3 py-2">ردیف</th>
-            <th class="px-3 py-2">کد حساب</th>
-            <th class="px-3 py-2">نام حساب</th>
-            <th class="px-3 py-2">شرح</th>
-            <th class="px-3 py-2">بدهکار</th>
-            <th class="px-3 py-2">بستانکار</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          {% for line in lines %}
-          <tr>
-            <td class="px-3 py-2 text-xs">{{ line.line_no|fa_digits }}</td>
-            <td class="px-3 py-2 font-mono text-xs" dir="ltr">{{ line.account.code|fa_digits }}</td>
-            <td class="px-3 py-2">{{ line.account.name }}</td>
-            <td class="px-3 py-2 text-xs text-slate-600">{{ line.description|default:"—" }}</td>
-            <td class="px-3 py-2 text-xs">{% if line.debit %}{{ line.debit|fa_money:business.display_currency }}{% else %}—{% endif %}</td>
-            <td class="px-3 py-2 text-xs">{% if line.credit %}{{ line.credit|fa_money:business.display_currency }}{% else %}—{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-        <tfoot class="bg-slate-50 font-bold text-xs">
-          <tr>
-            <td colspan="4" class="px-3 py-2">جمع کل</td>
-            <td class="px-3 py-2">{{ total_debit|fa_money:business.display_currency }}</td>
-            <td class="px-3 py-2">{{ total_credit|fa_money:business.display_currency }}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
+  <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ entry.effective_date|fa_jalali }}</span></div>
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سال مالی</span><span class="font-bold text-ink">{{ entry.fiscal_year.name }}</span></div>
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">نوع سند</span><span class="font-bold text-ink">{{ entry.get_entry_role_display }}{% if entry.rule_code %} <span class="text-[11.5px] font-normal text-ink-muted" dir="ltr">{{ entry.rule_code }}</span>{% endif %}</span></div>
+    {% if entry.reversed_entry %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">معکوسِ</span><a href="{% url 'ledger:entry_detail' entry.reversed_entry_id %}" class="font-bold text-brand-700 hover:underline">سند {{ entry.reversed_entry.number|fa_digits }}</a></div>{% endif %}
+    {% if source_link %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">ساخته‌شده از</span><a href="{{ source_link.1 }}" class="font-bold text-brand-700 hover:underline">{{ source_link.0 }}</a></div>{% endif %}
   </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col">
+    <span class="text-[15px] font-extrabold text-ink mb-1">ردیف‌ها</span>
+    {% for line in lines %}
+      <div class="border-b border-line last:border-0 py-2.5 flex justify-between gap-3 text-[13.5px]">
+        <span class="flex flex-col min-w-0">
+          <span class="font-bold text-ink">{{ line.account.code|fa_digits }} — {{ line.account.name }}</span>
+          {% if line.description %}<span class="text-[12px] text-ink-muted">{{ line.description }}</span>{% endif %}
+        </span>
+        <span class="whitespace-nowrap font-bold {% if line.debit %}text-ink{% else %}text-[#B45309]{% endif %}">{% if line.debit %}بدهکار {{ line.debit|fa_money:business.display_currency }}{% else %}بستانکار {{ line.credit|fa_money:business.display_currency }}{% endif %}</span>
+      </div>
+    {% endfor %}
+    <div class="h-px bg-line my-1.5"></div>
+    <div class="flex justify-between text-[13.5px]"><span class="text-ink-soft">جمع بدهکار</span><span class="font-bold text-ink">{{ total_debit|fa_money:business.display_currency }}</span></div>
+    <div class="flex justify-between text-[13.5px]"><span class="text-ink-soft">جمع بستانکار</span><span class="font-bold text-ink">{{ total_credit|fa_money:business.display_currency }}</span></div>
+  </section>
+
+  {% if entry.status == 'draft' and "manual_journal" in user_permissions %}
+    <form method="post" action="{% url 'ledger:entry_post' entry.id %}">
+      {% csrf_token %}
+      <button type="submit" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">ثبت قطعی پیش‌نویس</button>
+    </form>
+  {% endif %}
 
   {% if entry.status == 'posted' and "reverse_document" in user_permissions %}
-  {% if not entry.source_type %}
-  <section class="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
-    <h2 class="mb-3 text-base font-bold text-slate-900">صدور سند معکوس کامل</h2>
-    <form method="post" action="{% url 'ledger:entry_reverse' entry.id %}" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      {% csrf_token %}
-      <div>
-        <label class="mb-1 block text-xs font-medium">{{ reverse_form.effective_date_jalali.label }}</label>
-        <input type="text" name="effective_date_jalali" value="{{ reverse_form.effective_date_jalali.value|default:'' }}" dir="ltr" required
-               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    {% if entry.source_type %}
+      <div class="rounded-card border border-line bg-surface p-3.5 text-[13.5px] text-ink-soft">
+        این سند خودکار ساخته شده است؛ برای معکوس کردن، از صفحهٔ {% if source_link %}<a href="{{ source_link.1 }}" class="font-bold text-brand-700 hover:underline">{{ source_link.0 }}</a>{% else %}سند مبدأ{% endif %} اقدام کنید.
       </div>
-      <div class="sm:col-span-2">
-        <label class="mb-1 block text-xs font-medium">{{ reverse_form.reason.label }}</label>
-        <input type="text" name="reason" required placeholder="دلیل معکوس‌کردن را بنویسید..."
-               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-      </div>
-      <div class="sm:col-span-3">
-        <button type="submit" class="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700">
-          ثبت سند معکوس
-        </button>
-      </div>
-    </form>
-  </section>
-  {% else %}
-  <section class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-    این سند به‌صورت خودکار از سند مبدأ (<strong>{{ entry.source_type }}</strong>) ساخته شده است و باید از صفحهٔ همان سند معکوس شود:
-    {% if "invoice_" in entry.source_type and entry.source_id %}
-      <a href="{% url 'commerce:invoice_detail' entry.source_id %}" class="font-semibold text-teal-700 hover:underline">مشاهده فاکتور مبدأ</a>
-    {% elif "cash_tx_" in entry.source_type %}
-      <a href="{% url 'treasury:tx_list' %}" class="font-semibold text-teal-700 hover:underline">مشاهدهٔ فهرست اسناد دریافت و پرداخت</a>
-    {% elif entry.source_type == "opening_batch" %}
-      <a href="{% url 'treasury:opening_balance' %}" class="font-semibold text-teal-700 hover:underline">مشاهده سند افتتاحیه</a>
-    {% elif entry.source_type == "stock_count" %}
-      <a href="{% url 'inventory:stock_count_list' %}" class="font-semibold text-teal-700 hover:underline">مشاهدهٔ انبارگردانی</a>
+    {% else %}
+      {% url "ledger:entry_reverse" entry.id as reverse_url %}
+      {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="معکوس کردن این سند" %}
     {% endif %}
-  </section>
-  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

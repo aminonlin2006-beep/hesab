@@ -1,39 +1,36 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}جزئیات سند شمارش — حساب{% endblock %}
+{% block title %}انبارگردانی {{ stock_count.number|fa_digits }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 
 {% block content %}
-<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-  <div class="mb-4 flex items-center justify-between">
-    <div>
-      <h1 class="text-lg font-bold text-slate-900">سند شمارش شماره {{ stock_count.number|fa_digits }}</h1>
-      <p class="text-xs text-slate-500">تاریخ: {{ stock_count.effective_date|fa_jalali }} | انبار: {{ stock_count.warehouse.name }}</p>
-    </div>
-    <a href="{% url 'inventory:stock_count_list' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">بازگشت</a>
-  </div>
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
-      <thead class="bg-slate-50 text-xs text-slate-600">
-        <tr>
-          <th class="px-3 py-2">کالا</th>
-          <th class="px-3 py-2">موجودی سیستم</th>
-          <th class="px-3 py-2">شمارش‌شده</th>
-          <th class="px-3 py-2">اختلاف</th>
-          <th class="px-3 py-2">مبلغ تعدیل</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        {% for ln in lines %}
-        <tr>
-          <td class="px-3 py-2">{{ ln.item.code|fa_digits }} - {{ ln.item.name }}</td>
-          <td class="px-3 py-2 text-xs">{{ ln.system_qty_milli|fa_qty }}</td>
-          <td class="px-3 py-2 text-xs">{{ ln.counted_qty_milli|fa_qty }}</td>
-          <td class="px-3 py-2 text-xs font-bold">{{ ln.diff_qty_milli|fa_qty }}</td>
-          <td class="px-3 py-2 text-xs">{{ ln.movement_value_rial|fa_money:business.display_currency }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
+  {% url "inventory:stock_count_list" as back_url %}
+  {% with number=stock_count.number|fa_digits %}
+    {% include "components/page_header.html" with title="انبارگردانی "|add:number subtitle=stock_count.description dark_bg=section.dark back_url=back_url status=stock_count.status status_label=stock_count.get_status_display %}
+  {% endwith %}
+
+  <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ stock_count.effective_date|fa_jalali }}</span></div>
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">انبار</span><span class="font-bold text-ink">{{ stock_count.warehouse.name }}</span></div>
+    {% if stock_count.journal_entry %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سند حسابداری</span><a href="{% url 'ledger:entry_detail' stock_count.journal_entry_id %}" class="font-bold text-brand-700 hover:underline">سند {{ stock_count.journal_entry.number|fa_digits }}</a></div>{% endif %}
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col">
+    <span class="text-[15px] font-extrabold text-ink mb-1">سیستم ← شمارش‌شده</span>
+    {% for ln in lines %}
+      <div class="border-b border-line last:border-0 py-2.5 flex flex-col gap-0.5 text-[13.5px]">
+        <div class="flex justify-between gap-3">
+          <span class="font-bold text-ink">{{ ln.item.name }}</span>
+          <span class="text-ink-soft whitespace-nowrap">{{ ln.system_qty_milli|fa_qty }} ← {{ ln.counted_qty_milli|fa_qty }} {{ ln.item.base_unit }}</span>
+        </div>
+        <div class="flex justify-between gap-3 text-[12.5px]">
+          <span class="{% if ln.diff_qty_milli < 0 %}text-[#991B1B]{% elif ln.diff_qty_milli > 0 %}text-[#15803D]{% else %}text-ink-muted{% endif %}">{% if ln.diff_qty_milli < 0 %}کسری{% elif ln.diff_qty_milli > 0 %}اضافی{% else %}بدون اختلاف{% endif %}</span>
+          {% if ln.movement_value_rial %}<span class="text-ink">{{ ln.movement_value_rial|fa_money:business.display_currency }}</span>{% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </section>
 </div>
 {% endblock %}

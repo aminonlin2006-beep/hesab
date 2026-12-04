@@ -1,169 +1,104 @@
 {% extends "base.html" %}
-{% load hesabb_tags %}
-{% block title %}جزئیات فاکتور — حساب{% endblock %}
+{% load static hesabb_tags %}
+{% block title %}{{ invoice.get_invoice_type_display }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
-  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 class="text-lg font-bold text-slate-900">
-          {{ invoice.get_invoice_type_display }} {% if invoice.number %}شماره {{ invoice.number|fa_digits }}{% else %}(پیش‌نویس){% endif %}
-        </h1>
-        <p class="mt-1 text-xs text-slate-600">
-          شخص: <strong>{{ invoice.party.name }}</strong> | تاریخ: {{ invoice.effective_date|fa_jalali }} | وضعیت: {{ invoice.get_status_display }}
-          {% if invoice.reference_invoice %}| مرجع: فاکتور {{ invoice.reference_invoice.number|fa_digits }}{% endif %}
-          {% if invoice.journal_entry %}| سند حسابداری: <a href="{% url 'ledger:entry_detail' invoice.journal_entry_id %}" class="text-teal-700 hover:underline">{{ invoice.journal_entry.number|fa_digits }}</a>{% endif %}
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <a href="{% url 'commerce:invoice_print' invoice.id %}" target="_blank" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">چاپ داخلی</a>
-        {% if invoice.status == 'posted' and invoice.invoice_type in 'sales,purchase' and "post_document" in user_permissions %}
-        <a href="{% url 'commerce:invoice_return' invoice.id %}" class="rounded-lg border border-amber-600 px-3 py-2 text-sm text-amber-700 hover:bg-amber-50">ثبت برگشت</a>
-        {% endif %}
-        <a href="{% url 'commerce:invoice_list' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">فهرست</a>
-      </div>
-    </div>
+<script src="{% static 'js/hesabb_forms.js' %}"></script>
+<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
+  {% url "commerce:invoice_list" as list_url %}
+  {% with number=invoice.number|fa_digits %}
+    {% include "components/page_header.html" with title=invoice.get_invoice_type_display|add:" "|add:number subtitle=invoice.party.name dark_bg=section.dark back_url=list_url|add:"?type="|add:invoice.invoice_type status=invoice.status status_label=invoice.get_status_display %}
+  {% endwith %}
 
-    <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-slate-200 text-right text-xs">
-        <thead class="bg-slate-50 text-slate-600">
-          <tr>
-            <th class="px-3 py-2">ردیف</th>
-            <th class="px-3 py-2">شرح / کالا</th>
-            <th class="px-3 py-2">تعداد</th>
-            <th class="px-3 py-2">قیمت واحد</th>
-            <th class="px-3 py-2">تخفیف</th>
-            <th class="px-3 py-2">هزینه مستقیم</th>
-            <th class="px-3 py-2">خالص ردیف</th>
-            <th class="px-3 py-2">بها</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          {% for ln in lines %}
-          <tr>
-            <td class="px-3 py-2">{{ ln.line_no|fa_digits }}</td>
-            <td class="px-3 py-2">{% if ln.item %}{{ ln.item.code|fa_digits }} - {{ ln.item.name }}{% else %}{{ ln.expense_account.code|fa_digits }} - {{ ln.expense_account.name }}{% endif %}</td>
-            <td class="px-3 py-2">{{ ln.display_qty_milli|fa_qty }} {{ ln.display_unit }}</td>
-            <td class="px-3 py-2">{{ ln.display_unit_price_rial|fa_money:business.display_currency }}</td>
-            <td class="px-3 py-2">{{ ln.line_discount_rial|add:ln.allocated_invoice_discount_rial|fa_money:business.display_currency }}</td>
-            <td class="px-3 py-2">{{ ln.allocated_direct_cost_rial|fa_money:business.display_currency }}</td>
-            <td class="px-3 py-2 font-medium">{{ ln.net_amount_rial|fa_money:business.display_currency }}</td>
-            <td class="px-3 py-2">{% if "view_profit_cost" in user_permissions %}{{ ln.final_total_cost_rial|fa_money:business.display_currency }}{% else %}—{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+  <div class="grid grid-cols-2 sm:flex gap-2">
+    <a href="{% url 'commerce:invoice_print' invoice.id %}" target="_blank" rel="noopener" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
+    {% if invoice.status == 'posted' and invoice.invoice_type in 'sales,purchase' and "post_document" in user_permissions %}
+      <a href="{% url 'commerce:invoice_return' invoice.id %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="ret" size="18" %}<span>ثبت برگشت</span></a>
+    {% endif %}
+  </div>
 
-    <div class="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-4">
-      <div>جمع ناخالص: <strong>{{ invoice.gross_total_rial|fa_money:business.display_currency }}</strong></div>
-      <div>تخفیف کلی: <strong>{{ invoice.invoice_discount_rial|fa_money:business.display_currency }}</strong></div>
-      <div>هزینه مستقیم: <strong>{{ invoice.direct_cost_rial|fa_money:business.display_currency }}</strong></div>
-      <div>جمع خالص نهایی: <strong class="text-teal-800">{{ invoice.net_total_rial|fa_money:business.display_currency }}</strong></div>
+  <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ invoice.effective_date|fa_jalali }}</span></div>
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شخص</span><span class="font-bold text-ink">{{ invoice.party.name }}</span></div>
+    {% if invoice.reference_invoice %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">فاکتور مرجع</span><a href="{% url 'commerce:invoice_detail' invoice.reference_invoice_id %}" class="font-bold text-brand-700 hover:underline">شمارهٔ {{ invoice.reference_invoice.number|fa_digits }}</a></div>{% endif %}
+    {% if invoice.journal_entry %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سند حسابداری</span><a href="{% url 'ledger:entry_detail' invoice.journal_entry_id %}" class="font-bold text-brand-700 hover:underline">سند {{ invoice.journal_entry.number|fa_digits }}</a></div>{% endif %}
+    {% if invoice.description %}<div class="flex flex-col gap-0.5 col-span-2"><span class="text-[12px] text-ink-muted">توضیحات</span><span class="text-ink">{{ invoice.description }}</span></div>{% endif %}
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col">
+    <span class="text-[15px] font-extrabold text-ink mb-1">اقلام</span>
+    {% for ln in lines %}
+      <div class="border-b border-line last:border-0 py-2.5 flex flex-col gap-1 text-[13.5px]">
+        <div class="flex justify-between gap-3">
+          <span class="font-bold text-ink">{% if ln.item %}{{ ln.item.name }}{% else %}{{ ln.expense_account.name }}{% endif %}</span>
+          <span class="font-extrabold text-ink whitespace-nowrap">{{ ln.net_amount_rial|fa_money:business.display_currency }}</span>
+        </div>
+        <div class="text-[12.5px] text-ink-soft">
+          {{ ln.display_qty_milli|fa_qty }} {{ ln.display_unit }} × {{ ln.display_unit_price_rial|fa_money:business.display_currency }}
+          {% if ln.line_discount_rial or ln.allocated_invoice_discount_rial %} · تخفیف {{ ln.line_discount_rial|add:ln.allocated_invoice_discount_rial|fa_money:business.display_currency }}{% endif %}
+          {% if ln.allocated_direct_cost_rial %} · سهم هزینهٔ خرید {{ ln.allocated_direct_cost_rial|fa_money:business.display_currency }}{% endif %}
+        </div>
+        {% if "view_profit_cost" in user_permissions and ln.item and ln.item.item_type == 'goods' %}<div class="text-[12px] text-ink-muted">بهای تمام‌شده: {{ ln.final_total_cost_rial|fa_money:business.display_currency }}</div>{% endif %}
+        {% if ln.description %}<div class="text-[12px] text-ink-muted">{{ ln.description }}</div>{% endif %}
+      </div>
+    {% endfor %}
+    <div class="h-px bg-line my-1.5"></div>
+    <div class="flex flex-col gap-1 text-[13.5px]">
+      <div class="flex justify-between"><span class="text-ink-soft">جمع اقلام</span><span class="text-ink">{{ invoice.gross_total_rial|fa_money:business.display_currency }}</span></div>
+      {% if invoice.invoice_discount_rial %}<div class="flex justify-between"><span class="text-ink-soft">تخفیف کل</span><span class="text-ink">{{ invoice.invoice_discount_rial|fa_money:business.display_currency }}</span></div>{% endif %}
+      {% if invoice.direct_cost_rial %}<div class="flex justify-between"><span class="text-ink-soft">هزینهٔ مستقیم خرید</span><span class="text-ink">{{ invoice.direct_cost_rial|fa_money:business.display_currency }}</span></div>{% endif %}
+      <div class="flex justify-between items-baseline mt-1"><span class="text-[15px] font-extrabold text-ink">مبلغ نهایی</span><span class="text-[20px] font-extrabold {% if invoice.status == 'reversed' %}line-through text-ink-muted{% endif %}" style="color: {{ section.dark }}">{% include "components/money.html" with amount=invoice.net_total_rial unit=business.display_currency %}</span></div>
+      <div class="text-[12px] text-ink-muted">به حروف: {{ net_total_words }}</div>
     </div>
   </section>
 
+  {% if settlement_rows is not None and invoice.status == 'posted' %}
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2">
+    <div class="flex items-baseline justify-between gap-3">
+      <span class="text-[15px] font-extrabold text-ink">{% if invoice.invoice_type == 'sales' %}دریافت‌ها{% else %}پرداخت‌ها{% endif %}</span>
+      <span class="text-[12.5px] text-ink-soft">{% if invoice_open_balance %}مانده: <b class="text-ink">{{ invoice_open_balance|fa_money:business.display_currency }}</b>{% else %}<b class="text-[#15803D]">تسویه شده</b>{% endif %}</span>
+    </div>
+    {% include "components/allocation_list.html" with rows=settlement_rows empty="هنوز چیزی بابت این فاکتور تسویه نشده است." %}
+  </section>
+  {% endif %}
+
   {% if invoice.status == 'draft' and "post_document" in user_permissions %}
-  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <div class="mb-3 flex items-center justify-between">
-      <h2 class="text-base font-bold text-slate-900">بازبینی پیش از ثبت</h2>
-      <button type="button"
-              hx-get="{% url 'commerce:invoice_preflight' invoice.id %}"
-              hx-target="#preflight-box"
-              class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs hover:bg-slate-50">
-        به‌روزرسانی بررسی
-      </button>
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+    <div class="flex items-center justify-between gap-3">
+      <span class="text-[15px] font-extrabold text-ink">بازبینی پیش از ثبت</span>
+      <button type="button" hx-get="{% url 'commerce:invoice_preflight' invoice.id %}" hx-target="#preflight-box" class="min-h-[40px] px-3 rounded-field border border-[#CBD5E1] text-[13px] font-bold text-ink">بررسی دوباره</button>
     </div>
-    <div id="preflight-box">
-      {% include "commerce/partials/preflight_box.html" %}
-    </div>
-    <form method="post" action="{% url 'commerce:invoice_post' invoice.id %}" class="mt-4 flex flex-wrap items-center gap-3">
+    <div id="preflight-box">{% include "commerce/partials/preflight_box.html" %}</div>
+    <form method="post" action="{% url 'commerce:invoice_post' invoice.id %}" class="flex flex-col gap-2.5">
       {% csrf_token %}
       <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
       {% if preflight.requires_confirm %}
-      <label class="flex items-center gap-2 text-xs text-amber-800">
-        <input type="checkbox" name="confirm_warnings" value="true" required>
-        هشدار موجودی منفی را می‌پذیرم و با بهای موقت ثبت شود
-      </label>
+        <label class="flex items-start gap-2 min-h-[44px] text-[13.5px] text-[#92400E]"><input type="checkbox" name="confirm_warnings" value="true" required class="mt-1 w-5 h-5 shrink-0"> هشدار موجودی منفی را می‌پذیرم و فاکتور با بهای موقت ثبت شود.</label>
       {% endif %}
-      <button type="submit" {% if not preflight.can_post %}disabled class="rounded-lg bg-slate-300 px-5 py-2 text-sm text-slate-600"{% else %}class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800"{% endif %}>
-        ثبت قطعی فاکتور
-      </button>
+      <button type="submit" {% if not preflight.can_post %}disabled{% endif %} class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت قطعی فاکتور</button>
     </form>
   </section>
   {% endif %}
 
   {% if invoice.status == 'posted' and invoice.invoice_type in 'sales_return,purchase_return' %}
-  <section class="rounded-2xl border border-teal-200 bg-teal-50/40 p-5 shadow-sm">
-    <h2 class="mb-2 text-sm font-bold text-teal-900">تسویه با اعتبار برگشت (ماندهٔ قابل تسویه: {{ return_credit_remaining|default:0|fa_money:business.display_currency }})</h2>
-    {% if open_return_targets and return_credit_remaining > 0 and "post_document" in user_permissions %}
-    <form method="post" action="{% url 'treasury:return_allocate' invoice.id %}" class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-      {% csrf_token %}
-      <select name="target_spec" required class="rounded-lg border bg-white px-2.5 py-1.5 text-sm">
-        {% for t_type, t_id, lbl, ob in open_return_targets %}
-        <option value="{{ t_type }}:{{ t_id }}">{{ lbl }} (مانده باز: {{ ob|fa_money:business.display_currency }})</option>
-        {% endfor %}
-      </select>
-      <input type="text" name="amount_rial" value="{{ return_credit_remaining }}" dir="ltr" required class="rounded-lg border bg-white px-2.5 py-1.5 text-sm">
-      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-1.5 text-sm text-white hover:bg-teal-800">تسویه با اعتبار برگشت</button>
-    </form>
-    {% endif %}
-    <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-slate-200 text-right text-xs">
-        <thead class="bg-white text-slate-600">
-          <tr>
-            <th class="px-2 py-1.5">مقصد</th>
-            <th class="px-2 py-1.5">مبلغ</th>
-            <th class="px-2 py-1.5">وضعیت</th>
-            <th class="px-2 py-1.5">آزادسازی</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100 bg-white">
-          {% for al in return_allocations %}
-          <tr>
-            <td class="px-2 py-1.5">{{ al.get_target_type_display }} #{{ al.target_id }}</td>
-            <td class="px-2 py-1.5">{{ al.amount_rial|fa_money:business.display_currency }}</td>
-            <td class="px-2 py-1.5">{{ al.get_status_display }}</td>
-            <td class="px-2 py-1.5">
-              {% if al.status == 'active' and "post_document" in user_permissions %}
-              <form method="post" action="{% url 'treasury:allocation_release' al.id %}" class="flex gap-1">
-                {% csrf_token %}
-                <input type="text" name="reason" required placeholder="دلیل..." class="w-32 rounded border px-2 py-0.5">
-                <button type="submit" class="rounded bg-amber-600 px-2 py-0.5 text-white">آزادسازی</button>
-              </form>
-              {% else %}
-              {{ al.release_reason|default:"—" }}
-              {% endif %}
-            </td>
-          </tr>
-          {% empty %}
-          <tr><td colspan="4" class="px-2 py-3 text-center text-slate-500">تسویه‌ای با این برگشت ثبت نشده است.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2">
+    <div class="flex items-baseline justify-between gap-3">
+      <span class="text-[15px] font-extrabold text-ink">تسویه با مبلغ برگشت</span>
+      <span class="text-[12.5px] text-ink-soft">تسویه‌نشده: <b class="text-ink">{{ return_credit_remaining|default:0|fa_money:business.display_currency }}</b></span>
     </div>
+    {% include "components/allocation_list.html" with rows=return_rows %}
+    {% if return_target_options and return_credit_remaining > 0 and "post_document" in user_permissions %}
+      {% url "treasury:return_allocate" invoice.id as alloc_url %}
+      {% include "components/allocate_form.html" with action_url=alloc_url targets=return_target_options amount=return_remaining_text unit_label=unit_label color=section.dark %}
+    {% endif %}
   </section>
   {% endif %}
 
   {% if invoice.status == 'posted' and "reverse_document" in user_permissions %}
-  <section class="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
-    <h2 class="mb-3 text-base font-bold text-slate-900">معکوس‌کردن کامل فاکتور</h2>
-    <form method="post" action="{% url 'commerce:invoice_reverse' invoice.id %}" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      {% csrf_token %}
-      <div>
-        <label class="mb-1 block text-xs font-medium">تاریخ معکوس (شمسی)</label>
-        <input type="text" name="effective_date_jalali" value="{{ default_date }}" dir="ltr" required class="w-full rounded-lg border px-3 py-2 text-sm">
-      </div>
-      <div>
-        <label class="mb-1 block text-xs font-medium">دلیل معکوس‌کردن</label>
-        <input type="text" name="reason" required class="w-full rounded-lg border px-3 py-2 text-sm">
-      </div>
-      <div class="flex items-end">
-        <button type="submit" class="w-full rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700">ثبت معکوس</button>
-      </div>
-    </form>
-  </section>
+    {% url "commerce:invoice_reverse" invoice.id as reverse_url %}
+    {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="معکوس کردن کامل فاکتور" warning="فاکتور و اثرش بر انبار و حساب شخص با یک سند معکوس خنثی می‌شود. اگر بابت آن دریافت یا پرداختی تسویه شده، اول آن تسویه را لغو کنید." %}
   {% endif %}
 </div>
 {% endblock %}

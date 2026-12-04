@@ -436,9 +436,8 @@ def journal_entry_detail_view(request: HttpRequest, entry_id: int) -> HttpRespon
     total_debit = sum(line.debit for line in lines)
     total_credit = sum(line.credit for line in lines)
 
-    reverse_form = ReverseEntryForm(
-        initial={"effective_date_jalali": format_jalali(entry.effective_date, persian_digits=False)}
-    )
+    from apps.core.listing import section
+
     return render(
         request,
         "ledger/entry_detail.html",
@@ -448,9 +447,33 @@ def journal_entry_detail_view(request: HttpRequest, entry_id: int) -> HttpRespon
             "lines": lines,
             "total_debit": total_debit,
             "total_credit": total_credit,
-            "reverse_form": reverse_form,
+            "default_date": format_jalali(entry.effective_date, persian_digits=True),
+            "source_link": _entry_source_link(entry),
+            "section": section("accounting"),
         },
     )
+
+
+def _entry_source_link(entry) -> tuple[str, str] | None:
+    """(label, url) of the document a system-made entry came from."""
+    from django.urls import reverse
+
+    src, sid = entry.source_type or "", entry.source_id
+    if not src:
+        return None
+    if src.startswith("invoice_") and sid:
+        return ("فاکتور مبدأ", reverse("commerce:invoice_detail", args=[sid]))
+    if src.startswith("cash_tx") and sid:
+        return ("سند دریافت و پرداخت مبدأ", reverse("treasury:tx_detail", args=[sid]))
+    if src.startswith("stock_count") and sid:
+        return ("انبارگردانی مبدأ", reverse("inventory:stock_count_detail", args=[sid]))
+    if src.startswith("party_adjustment") and sid:
+        return ("اصلاح حساب شخص مبدأ", reverse("treasury:party_adjustment_detail", args=[sid]))
+    if src.startswith("opening_batch"):
+        return ("اطلاعات اول دوره", reverse("treasury:opening_balance"))
+    if src.startswith("fiscal_year"):
+        return ("سال مالی و بستن حساب‌ها", reverse("ledger:fiscal_years"))
+    return None
 
 
 @login_required

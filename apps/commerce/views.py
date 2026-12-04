@@ -751,7 +751,11 @@ def invoice_detail_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
         "lines": lines,
         "preflight": preflight,
         "idempotency_key": str(uuid.uuid4()),
-        "default_date": format_jalali(inv.effective_date, persian_digits=False),
+        "default_date": format_jalali(inv.effective_date, persian_digits=True),
+        "section": _invoice_section(inv.invoice_type),
+        "net_total_words": amount_in_words(inv.net_total_rial, business.display_currency),
+        "unit_label": "تومان" if business.display_currency == "toman" else "ریال",
+        "settlement_rows": None,
     }
     for hook in _INVOICE_DETAIL_CONTEXT_HOOKS:
         ctx.update(hook(business, inv))
@@ -1046,5 +1050,10 @@ def invoice_print_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
     return render(
         request,
         "commerce/invoice_print.html",
-        {"business": business, "invoice": inv, "lines": lines},
+        {
+            "business": business,
+            "invoice": inv,
+            "lines": lines,
+            "net_total_words": amount_in_words(inv.net_total_rial, business.display_currency),
+        },
     )

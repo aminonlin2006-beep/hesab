@@ -1,0 +1,15 @@
+{% comment %}Reversal behind a confirmation step. action_url, default_date, button_label, warning, input_id.{% endcomment %}
+<section x-data="{ open: false }" class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+  <button type="button" x-show="!open" @click="open = true" class="min-h-[48px] rounded-cta border-2 border-[#B45309] text-[#B45309] text-[14px] font-bold">{{ button_label|default:"معکوس کردن" }}</button>
+  <form x-show="open" x-cloak method="post" action="{{ action_url }}" class="flex flex-col gap-2.5">
+    {% csrf_token %}
+    {% include "components/confirm_box.html" with tone="danger" title=button_label|default:"معکوس کردن" message=warning|default:"یک سند معکوس با همین مبالغ ثبت می‌شود. سند اصلی حذف نمی‌شود و این کار قابل برگشت نیست." %}
+    {% include "components/field_jdate.html" with value=default_date input_id=input_id|default:"reverse-date" label="تاریخ معکوس" %}
+    <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>دلیل</span>
+      <input type="text" name="reason" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+    <div class="grid grid-cols-2 gap-2.5">
+      <button type="button" @click="open = false" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155]">انصراف</button>
+      <button type="submit" class="min-h-[48px] rounded-cta bg-[#B45309] text-white text-[14px] font-extrabold">تأیید و معکوس</button>
+    </div>
+  </form>
+</section>
