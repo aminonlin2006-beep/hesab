@@ -1,20 +1,20 @@
 {% load hesabb_tags %}
 {% if unofficial_banner %}
-<div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
-  {{ unofficial_banner }} — این گزارش فاقد ارزش اظهارنامه رسمی مالیاتی است.
+<div class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-[13px] font-bold text-[#92400E]">
+  {{ unofficial_banner }} — این گزارش ارزش اظهارنامهٔ رسمی مالیاتی ندارد.
 </div>
 {% endif %}
 {% if report and report.opening_not_posted %}
-<div class="mb-4 rounded-xl border border-orange-300 bg-orange-50 px-4 py-3 text-sm font-semibold text-orange-900">
+<div class="rounded-card border border-[#FED7AA] bg-[#FFF7ED] px-4 py-2.5 text-[13px] font-bold text-[#9A3412]">
   سند افتتاحیه سال مالی گذشته هنوز ثبت نشده است؛ مانده‌های انتقالی از سال قبل به‌صورت موقت محاسبه می‌شوند.
 </div>
 {% endif %}
 {% if report %}
-<div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
-  <div><span class="font-semibold">سال مالی:</span> {{ report.fiscal_year.name }}</div>
-  <div><span class="font-semibold">بازه گزارش:</span> {{ report.date_from|fa_jalali }} تا {{ report.date_to|fa_jalali }}</div>
-  <div><span class="font-semibold">واحد نمایش:</span> {% if report.display_currency == "toman" %}تومان (ذخیره: ریال){% else %}ریال{% endif %}</div>
-  <div><span class="font-semibold">دامنه اسناد:</span> {{ report.status_scope }}</div>
-  <div><span class="font-semibold">زمان تهیه:</span> {{ report.generated_at|date:"Y/m/d H:i"|fa_digits }}</div>
+<div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[12px] text-ink-muted">
+  <span>سال مالی {{ report.fiscal_year.name }}</span>
+  <span>از {{ report.date_from|fa_jalali }} تا {{ report.date_to|fa_jalali }}</span>
+  <span>مبالغ به {% if report.display_currency == "toman" %}تومان{% else %}ریال{% endif %}</span>
+  <span>{{ report.status_scope }}</span>
+  <span>تهیه‌شده در {{ report.generated_at|date:"Y/m/d H:i"|fa_digits }}</span>
 </div>
 {% endif %}

@@ -1,0 +1,52 @@
+{% comment %}
+Report filter bar (Phase 5c): fiscal year, optional Jalali date range, optional party or account,
+then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, value)] kept in the query.
+{% endcomment %}
+<form method="get" class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 print:hidden">
+  {% for name, value in hidden %}{% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}{% endfor %}
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+    {% if fiscal_years %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>سال مالی</span>
+        <select name="fiscal_year" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
+          {% for f in fiscal_years %}<option value="{{ f.id }}" {% if fy and f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+        </select></label>
+    {% endif %}
+    {% if parties %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>شخص</span>
+        <select name="party_id" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
+          {% for p in parties %}<option value="{{ p.id }}" {% if selected_party and p.id == selected_party.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+        </select></label>
+    {% endif %}
+    {% if accounts %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>حساب</span>
+        <select name="account_id" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
+          {% for a in accounts %}<option value="{{ a.id }}" {% if selected_account and selected_account.id == a.id %}selected{% endif %}>{{ a.code }} — {{ a.name }}</option>{% endfor %}
+        </select></label>
+    {% endif %}
+    {% if show_dates %}
+      {% include "components/field_jdate.html" with value=raw_from name="date_from" label="از تاریخ" input_id="date-from" optional=True %}
+      {% include "components/field_jdate.html" with value=raw_to name="date_to" label="تا تاریخ" input_id="date-to" optional=True %}
+    {% endif %}
+    {% if show_level %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>سطح حساب‌ها</span>
+        <select name="level" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
+          <option value="1" {% if level == 1 %}selected{% endif %}>گروه</option>
+          <option value="2" {% if level == 2 %}selected{% endif %}>کل</option>
+          <option value="3" {% if level == 3 %}selected{% endif %}>معین</option>
+        </select></label>
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>ستون‌ها</span>
+        <select name="columns" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
+          <option value="2" {% if columns == 2 %}selected{% endif %}>۲ ستونی (مانده)</option>
+          <option value="4" {% if columns == 4 %}selected{% endif %}>۴ ستونی (گردش و مانده)</option>
+          <option value="6" {% if columns == 6 %}selected{% endif %}>۶ ستونی (با اول دوره)</option>
+        </select></label>
+    {% endif %}
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <button type="submit" class="min-h-[44px] px-5 rounded-field text-white text-[14px] font-bold" style="background-color: {{ active_nav_section.dark|default:'#4F46E5' }}">نمایش</button>
+    <button type="button" onclick="window.print()" class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink">چاپ</button>
+    {% if export %}
+      <a href="?{% if request.GET %}{{ request.GET.urlencode }}&amp;{% endif %}export=xlsx" class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink flex items-center">خروجی اکسل</a>
+    {% endif %}
+  </div>
+</form>

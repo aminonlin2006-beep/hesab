@@ -206,6 +206,7 @@ def party_reports_view(request: HttpRequest) -> HttpResponse:
             "raw_to": raw_to,
             "error": error,
             "party_section": request.GET.get("section", ""),
+            "section_hidden": [("section", request.GET.get("section", ""))],
             "balances": balances,
             "statement": statement,
             "open_invs": open_invs,
@@ -240,7 +241,7 @@ def sales_purchase_report_view(request: HttpRequest) -> HttpResponse:
 
     export_fmt = request.GET.get("export")
     if export_fmt in ("csv", "xlsx") and report is not None:
-        headers = ["تاریخ", "نوع", "شماره", "طرف‌حساب", "جمع ناخالص", "تخفیف کل", "جمع خالص"]
+        headers = ["تاریخ", "نوع", "شماره", "شخص", "جمع ناخالص", "تخفیف کل", "جمع خالص"]
         rows = [
             [
                 format_jalali(r["invoice"].effective_date, persian_digits=False),
@@ -271,6 +272,7 @@ def sales_purchase_report_view(request: HttpRequest) -> HttpResponse:
         "reporting/sales_purchase.html",
         {
             "report_kind": kind,
+            "kind_hidden": [("kind", kind)],
             "business": business,
             "fiscal_years": fiscal_years,
             "fy": fy,
@@ -501,6 +503,7 @@ def management_reports_view(request: HttpRequest) -> HttpResponse:
             "inc_rep": inc_rep,
             "bs_rep": bs_rep,
             "management_section": request.GET.get("section", ""),
+            "section_hidden": [("section", request.GET.get("section", "")), ("group_by", group_by)],
         },
     )
 

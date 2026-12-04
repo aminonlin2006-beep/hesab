@@ -1,23 +1,22 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
 {% block title %}گزارش صندوق و بانک | حساب{% endblock %}
+{% block desktop_page_title %}{{ active_nav_section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 {% block content %}
-<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-  <h1 class="text-xl font-bold text-slate-900">خلاصه صندوق، بانک، وجوه در راه و انتقال‌ها</h1>
-  <div class="flex gap-2 text-xs">
-    <a href="?fiscal_year={{ fy.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&export=csv" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی CSV</a>
-    <a href="?fiscal_year={{ fy.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&export=xlsx" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی XLSX</a>
-  </div>
-</div>
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="گزارش بانک و صندوق" subtitle="مانده‌ها، ورودی و خروجی و انتقال‌ها" dark_bg=active_nav_section.dark %}
+  {% include "reporting/_filters.html" with show_dates=True export=True %}
+  {% if error %}<div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] text-[#991B1B]">{{ error }}</div>{% endif %}
 
 {% include "reporting/_report_header.html" %}
 
 {% if report %}
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-3 font-bold text-slate-900">وضعیت حساب‌های مالی</h2>
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-      <thead class="bg-slate-50">
+<div class="report-box">
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">وضعیت حساب‌های مالی</h2>
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2 text-right">نوع</th>
           <th class="px-3 py-2 text-right">عنوان</th>
@@ -27,7 +26,7 @@
           <th class="px-3 py-2 text-right">وجوه در راه</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for row in report.rows %}
         <tr class="{% if row.is_negative %}bg-rose-50{% endif %}">
           <td class="px-3 py-2">{{ row.account.get_account_type_display }}</td>
@@ -43,11 +42,11 @@
   </div>
 </div>
 
-<div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-3 font-bold text-slate-900">فهرست انتقال‌های بین‌حسابی</h2>
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-      <thead class="bg-slate-50">
+<div class="report-box">
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">فهرست انتقال‌های بین‌حسابی</h2>
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2 text-right">تاریخ</th>
           <th class="px-3 py-2 text-right">مبدأ</th>
@@ -56,7 +55,7 @@
           <th class="px-3 py-2 text-right">کارمزد</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for tx in report.transfers %}
         <tr>
           <td class="px-3 py-2">{{ tx.effective_date|fa_jalali }}</td>
@@ -66,11 +65,12 @@
           <td class="px-3 py-2">{{ tx.fee_rial|fa_money:report.display_currency }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="px-3 py-3 text-center text-slate-500">انتقال وجهی در این بازه ثبت نشده است.</td></tr>
+        <tr><td colspan="5" class="px-3 py-3 text-center text-ink-muted">انتقال وجهی در این بازه ثبت نشده است.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
 {% endif %}
+</div>
 {% endblock %}

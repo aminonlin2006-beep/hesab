@@ -1,46 +1,14 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
 {% block title %}گزارش‌های اشخاص | حساب{% endblock %}
+{% block desktop_page_title %}{{ active_nav_section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 {% block content %}
-<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-  <h1 class="text-xl font-bold text-slate-900">{% if party_section == 'statement' %}صورت‌حساب اشخاص{% elif party_section == 'aging' %}مانده و سررسید{% else %}گزارش‌های اشخاص{% endif %}</h1>
-  <div class="flex flex-wrap gap-2 text-xs">
-    <a href="?fiscal_year={{ fy.id }}&party_id={{ selected_party.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&export=csv" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50">خروجی CSV مانده</a>
-    <a href="?fiscal_year={{ fy.id }}&party_id={{ selected_party.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&export=xlsx" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50">خروجی XLSX مانده</a>
-    <a href="?fiscal_year={{ fy.id }}&party_id={{ selected_party.id }}&date_from={{ raw_from }}&date_to={{ raw_to }}&section=statement&export=csv" class="rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 font-medium text-teal-800 hover:bg-teal-100">خروجی CSV صورت‌حساب</a>
-  </div>
-</div>
-
-<form method="get" class="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-5">
-  {% if party_section %}<input type="hidden" name="section" value="{{ party_section }}">{% endif %}
-  <div>
-    <label class="mb-1 block text-xs text-slate-600">سال مالی</label>
-    <select name="fiscal_year" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
-      {% for f in fiscal_years %}
-      <option value="{{ f.id }}" {% if fy and f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div>
-    <label class="mb-1 block text-xs text-slate-600">شخص (صورت‌حساب)</label>
-    <select name="party_id" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
-      {% for p in parties %}
-      <option value="{{ p.id }}" {% if selected_party and p.id == selected_party.id %}selected{% endif %}>{{ p.name }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div>
-    <label class="mb-1 block text-xs text-slate-600">از تاریخ (شمسی)</label>
-    <input type="text" name="date_from" value="{{ raw_from }}" placeholder="1403/01/01" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
-  </div>
-  <div>
-    <label class="mb-1 block text-xs text-slate-600">تا تاریخ (شمسی)</label>
-    <input type="text" name="date_to" value="{{ raw_to }}" placeholder="1403/12/29" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
-  </div>
-  <div class="flex items-end">
-    <button type="submit" class="w-full rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800">اعمال فیلتر</button>
-  </div>
-</form>
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
+  {% if party_section == 'statement' %}{% include "components/page_header.html" with title="صورت‌حساب اشخاص" subtitle="گردش و ماندهٔ یک شخص" dark_bg=active_nav_section.dark %}
+  {% elif party_section == 'aging' %}{% include "components/page_header.html" with title="مانده و سررسید" subtitle="مانده‌ها و فاکتورهای باز اشخاص" dark_bg=active_nav_section.dark %}
+  {% else %}{% include "components/page_header.html" with title="گزارش‌های اشخاص" dark_bg=active_nav_section.dark %}{% endif %}
+  {% include "reporting/_filters.html" with hidden=section_hidden show_dates=True export=True %}
 
 {% if error %}
 <div class="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ error }}</div>
@@ -49,11 +17,11 @@
 {% with report=balances %}{% include "reporting/_report_header.html" %}{% endwith %}
 
 {% if balances and party_section != 'statement' %}
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-3 font-bold text-slate-900">ماندهٔ اشخاص (دریافتنی ۱۱۰۴ / پرداختنی ۲۱۰۱)</h2>
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-      <thead class="bg-slate-50">
+<div class="report-box">
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">ماندهٔ اشخاص (دریافتنی ۱۱۰۴ / پرداختنی ۲۱۰۱)</h2>
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2 text-right">شخص</th>
           <th class="px-3 py-2 text-right">مانده دریافتنی (۱۱۰۴)</th>
@@ -61,19 +29,19 @@
           <th class="px-3 py-2 text-right">خالص (طلب منهای بدهی)</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for row in balances.rows %}
         <tr>
-          <td class="px-3 py-2 font-medium"><a href="?fiscal_year={{ fy.id }}&party_id={{ row.party.id }}" class="text-teal-700 hover:underline">{{ row.party.name }}</a></td>
+          <td class="px-3 py-2 font-medium"><a href="?fiscal_year={{ fy.id }}&party_id={{ row.party.id }}" class="text-brand-700 hover:underline">{{ row.party.name }}</a></td>
           <td class="px-3 py-2">{{ row.ar_balance|fa_money:balances.display_currency }}</td>
           <td class="px-3 py-2">{{ row.ap_balance|fa_money:balances.display_currency }}</td>
           <td class="px-3 py-2 font-semibold">{{ row.net_balance|fa_money:balances.display_currency }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">گردش ثبت‌شده‌ای وجود ندارد.</td></tr>
+        <tr><td colspan="4" class="px-3 py-4 text-center text-ink-muted">گردش ثبت‌شده‌ای وجود ندارد.</td></tr>
         {% endfor %}
       </tbody>
-      <tfoot class="bg-slate-50 font-bold">
+      <tfoot>
         <tr>
           <td class="px-3 py-2">جمع کل</td>
           <td class="px-3 py-2">{{ balances.total_ar|fa_money:balances.display_currency }}</td>
@@ -87,14 +55,14 @@
 {% endif %}
 
 {% if statement and party_section != 'aging' %}
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-2 font-bold text-slate-900">صورت‌حساب ترتیبی: {{ statement.party.name }}</h2>
-  <p class="mb-3 text-xs text-slate-600">
+<div class="report-box">
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">صورت‌حساب ترتیبی: {{ statement.party.name }}</h2>
+  <p class="mb-3 text-xs text-ink-muted">
     نقل از قبل — دریافتنی: {{ statement.opening_ar|fa_money:statement.display_currency }} | پرداختنی: {{ statement.opening_ap|fa_money:statement.display_currency }}
   </p>
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-      <thead class="bg-slate-50">
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2 text-right">تاریخ</th>
           <th class="px-3 py-2 text-right">نوع سند</th>
@@ -106,7 +74,7 @@
           <th class="px-3 py-2 text-right">مانده پرداختنی</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for row in statement.rows %}
         <tr>
           <td class="px-3 py-2">{{ row.effective_date|fa_jalali }}</td>
@@ -119,7 +87,7 @@
           <td class="px-3 py-2">{{ row.running_ap|fa_money:statement.display_currency }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="px-3 py-4 text-center text-slate-500">گردشی در این بازه ثبت نشده است.</td></tr>
+        <tr><td colspan="8" class="px-3 py-4 text-center text-ink-muted">گردشی در این بازه ثبت نشده است.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -128,12 +96,12 @@
 {% endif %}
 
 {% if open_invs and party_section != 'statement' %}
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-2 font-bold text-slate-900">فاکتورها و ماندهای باز (Open Invoices)</h2>
-  <p class="mb-3 text-xs text-slate-600">جمع دریافتنی باز: {{ open_invs.total_open_ar|fa_money:open_invs.display_currency }} | جمع پرداختنی باز: {{ open_invs.total_open_ap|fa_money:open_invs.display_currency }}</p>
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-      <thead class="bg-slate-50">
+<div class="report-box">
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">فاکتورها و ماندهای باز (Open Invoices)</h2>
+  <p class="mb-3 text-xs text-ink-muted">جمع دریافتنی باز: {{ open_invs.total_open_ar|fa_money:open_invs.display_currency }} | جمع پرداختنی باز: {{ open_invs.total_open_ap|fa_money:open_invs.display_currency }}</p>
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2 text-right">شخص</th>
           <th class="px-3 py-2 text-right">نوع</th>
@@ -144,7 +112,7 @@
           <th class="px-3 py-2 text-right">مانده باز</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for row in open_invs.rows %}
         <tr>
           <td class="px-3 py-2">{{ row.party.name }}</td>
@@ -156,7 +124,7 @@
           <td class="px-3 py-2 font-semibold">{{ row.open_balance|fa_money:open_invs.display_currency }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="px-3 py-4 text-center text-slate-500">سند بازی وجود ندارد.</td></tr>
+        <tr><td colspan="7" class="px-3 py-4 text-center text-ink-muted">سند بازی وجود ندارد.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -165,11 +133,11 @@
 {% endif %}
 
 {% if advances and party_section != 'statement' %}
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-2 font-bold text-slate-900">پیش‌دریافت‌ها و بستانکاری‌های تسویه‌نشده</h2>
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-      <thead class="bg-slate-50">
+<div class="report-box">
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">پیش‌دریافت‌ها و بستانکاری‌های تسویه‌نشده</h2>
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2 text-right">شخص</th>
           <th class="px-3 py-2 text-right">بخش</th>
@@ -179,7 +147,7 @@
           <th class="px-3 py-2 text-right">ماندهٔ تسویه‌نشده</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for row in advances.rows %}
         <tr>
           <td class="px-3 py-2">{{ row.party.name }}</td>
@@ -187,10 +155,10 @@
           <td class="px-3 py-2">{{ row.doc_label }} ({{ row.doc_number|fa_digits }})</td>
           <td class="px-3 py-2">{{ row.effective_date|fa_jalali }}</td>
           <td class="px-3 py-2">{{ row.total_amount|fa_money:advances.display_currency }}</td>
-          <td class="px-3 py-2 font-semibold text-teal-700">{{ row.unallocated_amount|fa_money:advances.display_currency }}</td>
+          <td class="px-3 py-2 font-semibold text-brand-700">{{ row.unallocated_amount|fa_money:advances.display_currency }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">پیش‌دریافت یا بستانکاری تسویه‌نشده‌ای وجود ندارد.</td></tr>
+        <tr><td colspan="6" class="px-3 py-4 text-center text-ink-muted">پیش‌دریافت یا بستانکاری تسویه‌نشده‌ای وجود ندارد.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -199,12 +167,12 @@
 {% endif %}
 
 {% if aging and party_section != 'statement' %}
-<div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-2 font-bold text-slate-900">مرور سنی مطالبات و بدهی‌ها (تا تاریخ {{ aging.as_of_date|fa_jalali }})</h2>
+<div class="report-box">
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">مرور سنی مطالبات و بدهی‌ها (تا تاریخ {{ aging.as_of_date|fa_jalali }})</h2>
   <h3 class="mt-3 mb-2 text-sm font-semibold text-emerald-800">مرور سنی دریافتنی‌ها (AR)</h3>
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-      <thead class="bg-slate-50">
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2 text-right">مشتری</th>
           <th class="px-3 py-2 text-right">۰ تا ۳۰ روز</th>
@@ -214,7 +182,7 @@
           <th class="px-3 py-2 text-right">جمع</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for row in aging.ar_rows %}
         <tr>
           <td class="px-3 py-2">{{ row.party.name }}</td>
@@ -225,16 +193,16 @@
           <td class="px-3 py-2 font-bold">{{ row.total|fa_money:aging.display_currency }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="px-3 py-3 text-center text-slate-500">مطالبات باز وجود ندارد.</td></tr>
+        <tr><td colspan="6" class="px-3 py-3 text-center text-ink-muted">مطالبات باز وجود ندارد.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 
   <h3 class="mt-5 mb-2 text-sm font-semibold text-amber-800">مرور سنی پرداختنی‌ها (AP)</h3>
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-      <thead class="bg-slate-50">
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2 text-right">تأمین‌کننده</th>
           <th class="px-3 py-2 text-right">۰ تا ۳۰ روز</th>
@@ -244,7 +212,7 @@
           <th class="px-3 py-2 text-right">جمع</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for row in aging.ap_rows %}
         <tr>
           <td class="px-3 py-2">{{ row.party.name }}</td>
@@ -255,11 +223,12 @@
           <td class="px-3 py-2 font-bold">{{ row.total|fa_money:aging.display_currency }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="px-3 py-3 text-center text-slate-500">بدهی باز وجود ندارد.</td></tr>
+        <tr><td colspan="6" class="px-3 py-3 text-center text-ink-muted">بدهی باز وجود ندارد.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
 {% endif %}
+</div>
 {% endblock %}

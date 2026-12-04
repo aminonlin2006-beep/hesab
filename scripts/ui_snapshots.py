@@ -334,6 +334,11 @@ LIST_PAGES_5C = (
     ("/treasury/accounts/", "account_list"),
     ("/ledger/entries/", "entry_list"),
     ("/audit/", "audit_list"),
+    ("/reporting/sales-purchase/?kind=sales", "report_sales"),
+    ("/reporting/management/?section=income", "report_income"),
+    ("/reporting/management/?section=balance", "report_balance"),
+    ("/reporting/parties/?section=statement", "report_party_statement"),
+    ("/ledger/reports/trial-balance/?columns=6", "report_trial_balance"),
 )
 
 

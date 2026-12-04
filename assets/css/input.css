@@ -48,3 +48,44 @@
     font-family: inherit;
   }
 }
+
+/* Phase 5c: report pages. Secondary columns (.col-extra) are hidden on phones until «همهٔ ستون‌ها». */
+@layer components {
+  .report-box {
+    @apply bg-surface rounded-card border border-line p-3.5;
+  }
+  .report-box > h2, .report-box > div > h2 {
+    @apply text-[15px] font-extrabold text-ink;
+  }
+  .report-table {
+    @apply w-full border-collapse text-[13px] text-right;
+  }
+  .report-table thead th {
+    @apply bg-[#F8FAFC] text-ink-muted font-medium p-2.5 whitespace-nowrap;
+  }
+  .report-table tbody td, .report-table tfoot td {
+    @apply p-2.5 border-t border-line;
+  }
+  .report-table tfoot td {
+    @apply font-bold bg-[#F8FAFC];
+  }
+  @media (max-width: 1023px) {
+    .report-table:not(.show-all) .col-extra {
+      display: none;
+    }
+  }
+}
+
+@media print {
+  aside, nav, header.print\:hidden, .print\:hidden {
+    display: none !important;
+  }
+  .report-table .col-extra {
+    display: table-cell !important;
+  }
+  .report-box {
+    border: 0;
+    padding: 0;
+    break-inside: avoid-page;
+  }
+}

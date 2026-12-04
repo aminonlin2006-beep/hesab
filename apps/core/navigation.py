@@ -224,6 +224,7 @@ def build_navigation_context(
     return {
         "nav_sections": sections,
         "active_nav_section_id": active_section_id,
+        "active_nav_section": next((sec for sec in NAV_SECTIONS if sec["id"] == active_section_id), NAV_SECTIONS[6]),
         "active_nav_item_label": best[2],
         "quick_actions": quick_row,
         "quick_sheet_actions": quick_sheet,

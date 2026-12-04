@@ -1,27 +1,26 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}کاردکس کالا — {{ item.name }}{% endblock %}
-
+{% block title %}کاردکس {{ item.name }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ active_nav_section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 {% block content %}
-<div class="space-y-6">
-  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-lg font-bold text-slate-900">کاردکس کالا: {{ item.code|fa_digits }} - {{ item.name }}</h1>
-        {% if balance %}
-        <p class="mt-1 text-xs text-slate-600">
-          موجودی فعلی: <strong>{{ balance.qty_milli|fa_qty }} {{ item.base_unit }}</strong>
-          | ارزش کل: <strong>{{ balance.value_rial|fa_money:business.display_currency }}</strong>
-          | اختلاف بازسازی (rebuild): <strong class="{% if rebuild_info.qty_diff == 0 and rebuild_info.value_diff == 0 %}text-emerald-700{% else %}text-rose-700{% endif %}">{{ rebuild_info.qty_diff|fa_qty }} / {{ rebuild_info.value_diff|fa_money:business.display_currency }}</strong>
-        </p>
-        {% endif %}
-      </div>
-      <a href="{% url 'inventory:item_list' %}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">بازگشت</a>
-    </div>
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
+  {% url "inventory:item_list" as back_url %}
+  {% include "components/page_header.html" with title="کاردکس "|add:item.name subtitle="ورود و خروج کالا به ترتیب تاریخ" dark_bg=active_nav_section.dark back_url=back_url|add:"?pick=kardex" %}
+  {% if balance %}
+  <section class="grid grid-cols-2 gap-2.5">
+    <div class="report-box flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">موجودی</span><span class="text-[17px] font-extrabold text-ink">{{ balance.qty_milli|fa_qty }} {{ item.base_unit }}</span></div>
+    {% if "view_profit_cost" in user_permissions %}<div class="report-box flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">ارزش موجودی</span><span class="text-[17px] font-extrabold text-ink">{{ balance.value_rial|fa_money:business.display_currency }}</span></div>{% endif %}
+  </section>
+  {% if rebuild_info.qty_diff != 0 or rebuild_info.value_diff != 0 %}
+  <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13.5px] text-[#991B1B]">موجودی ذخیره‌شده با جمع حرکت‌ها یکی نیست ({{ rebuild_info.qty_diff|fa_qty }} / {{ rebuild_info.value_diff|fa_money:business.display_currency }}). «کنترل و تطبیق حساب‌ها» را ببینید.</div>
+  {% endif %}
+  {% endif %}
+<div class="report-box">
 
-    <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
-        <thead class="bg-slate-50 text-xs text-slate-600">
+    <div class="overflow-x-auto -mx-1 px-1">
+      <table class="report-table">
+        <thead>
           <tr>
             <th class="px-3 py-2">تاریخ</th>
             <th class="px-3 py-2">نوع حرکت</th>
@@ -33,7 +32,7 @@
             <th class="px-3 py-2">مبدأ</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-100">
+        <tbody>
           {% for mv in movements %}
           <tr>
             <td class="px-3 py-2 text-xs">{{ mv.effective_date|fa_jalali }}</td>
@@ -46,11 +45,11 @@
             <td class="px-3 py-2 font-mono text-xs" dir="ltr">{{ mv.source_type }} #{{ mv.source_id }}</td>
           </tr>
           {% empty %}
-          <tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">گردش انباری ثبت نشده است.</td></tr>
+          <tr><td colspan="8" class="px-3 py-6 text-center text-ink-muted">گردش انباری ثبت نشده است.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-  </section>
+</div>
 </div>
 {% endblock %}

@@ -1,14 +1,12 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
 {% block title %}کنترل و تطبیق حساب‌ها | حساب{% endblock %}
+{% block desktop_page_title %}{{ active_nav_section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 {% block content %}
-<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-  <h1 class="text-xl font-bold text-slate-900">گزارش کنترل و تطبیق حساب‌ها</h1>
-  <div class="flex gap-2 text-xs">
-    <a href="?fiscal_year={{ fy.id }}&export=csv" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی CSV</a>
-    <a href="?fiscal_year={{ fy.id }}&export=xlsx" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700">خروجی XLSX</a>
-  </div>
-</div>
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="کنترل و تطبیق حساب‌ها" subtitle="مقایسهٔ دفتر کل با صندوق، بانک، اشخاص و انبار" dark_bg=active_nav_section.dark %}
+  {% include "reporting/_filters.html" with export=True %}
 
 {% include "reporting/_report_header.html" %}
 
@@ -17,10 +15,10 @@
   {% if report.all_reconciled %}همه حساب‌های کنترلی (۱۱۰۱، ۱۱۰۲، ۱۱۰۳، ۱۱۰۴، ۱۱۰۶، ۲۱۰۱) با زیرسیستم‌ها کاملاً منطبق هستند (اختلاف صفر).{% else %}مغایرت بین دفتر کل و زیرسیستم مشاهده شد!{% endif %}
 </div>
 
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-      <thead class="bg-slate-50">
+<div class="report-box">
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2 text-right">کد حساب</th>
           <th class="px-3 py-2 text-right">عنوان حساب کنترلی</th>
@@ -30,7 +28,7 @@
           <th class="px-3 py-2 text-right">وضعیت</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for item in report.items %}
         <tr>
           <td class="px-3 py-2 font-mono">{{ item.code|fa_digits }}</td>
@@ -54,11 +52,11 @@
 
 <div class="space-y-4">
   {% for item in report.items %}
-  <details class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-    <summary class="cursor-pointer font-semibold text-slate-900">اسناد مؤثر اخیر بر حساب {{ item.code|fa_digits }} — {{ item.name }} ({{ item.contributing_entries|length|fa_digits }} ردیف)</summary>
+  <details class="report-box">
+    <summary class="cursor-pointer font-semibold text-ink">اسناد مؤثر اخیر بر حساب {{ item.code|fa_digits }} — {{ item.name }} ({{ item.contributing_entries|length|fa_digits }} ردیف)</summary>
     <div class="mt-3 overflow-x-auto">
-      <table class="min-w-full divide-y divide-slate-200 text-xs">
-        <thead class="bg-slate-50">
+      <table class="report-table">
+        <thead>
           <tr>
             <th class="px-2 py-1.5 text-right">شماره سند</th>
             <th class="px-2 py-1.5 text-right">تاریخ</th>
@@ -68,7 +66,7 @@
             <th class="px-2 py-1.5 text-right">بستانکار</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-100">
+        <tbody>
           {% for ce in item.contributing_entries %}
           <tr>
             <td class="px-2 py-1.5">{{ ce.entry_number|fa_digits }}</td>
@@ -79,7 +77,7 @@
             <td class="px-2 py-1.5">{{ ce.credit|fa_money:report.display_currency }}</td>
           </tr>
           {% empty %}
-          <tr><td colspan="6" class="px-2 py-2 text-center text-slate-500">سندی ثبت نشده است.</td></tr>
+          <tr><td colspan="6" class="px-2 py-2 text-center text-ink-muted">سندی ثبت نشده است.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -88,4 +86,5 @@
   {% endfor %}
 </div>
 {% endif %}
+</div>
 {% endblock %}

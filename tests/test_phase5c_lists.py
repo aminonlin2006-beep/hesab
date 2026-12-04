@@ -152,6 +152,7 @@ def test_settle_receipt_in_toman_and_invoice_shows_it(client, manager_user):
     detail = client.get(reverse("commerce:invoice_detail", args=[inv.id])).content.decode()
     assert "دریافت‌ها" in detail and "دریافت از مشتری" in detail and "۳۵۰٬۰۰۰ تومان" in detail
     assert "معکوس کردن کامل فاکتور" in detail and "پانصد هزار تومان" in detail
+    assert "تسویه با مبلغ برگشت" not in detail  # only on return invoices
 
 
 @pytest.mark.django_db
@@ -179,3 +180,45 @@ def test_reverse_from_detail_with_persian_date(client, manager_user):
     assert resp.status_code == 302
     tx.refresh_from_db()
     assert tx.status == CashTransaction.STATUS_REVERSED
+
+
+# --------------------------------------------------------------------------- 5c-3: reports
+@pytest.mark.django_db
+def test_report_pages_share_filters_print_and_excel(client, manager_user):
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    _sale(biz, customer, service, manager_user)
+    client.force_login(manager_user)
+    pages = [
+        (reverse("reporting:sales_purchase") + "?kind=sales", "گزارش فروش", True),
+        (reverse("reporting:management") + "?section=income", "سود و زیان", True),
+        (reverse("reporting:management") + "?section=balance", "ترازنامه", False),
+        (reverse("reporting:inventory"), "موجودی کالا", True),
+        (reverse("reporting:cash_bank"), "گزارش بانک و صندوق", True),
+        (reverse("reporting:parties") + "?section=statement", "صورت‌حساب اشخاص", True),
+        (reverse("reporting:reconciliation"), "کنترل و تطبیق حساب‌ها", True),
+        (reverse("ledger:report_trial_balance"), "تراز آزمایشی", False),
+        (reverse("ledger:report_journal"), "دفتر روزنامه", False),
+        (reverse("ledger:report_turnover"), "دفتر کل", False),
+    ]
+    for url, title, excel in pages:
+        resp = client.get(url)
+        assert resp.status_code == 200, url
+        html = resp.content.decode()
+        assert f">{title}</h1>" in html.replace("\n", ""), url
+        assert "window.print()" in html and ">نمایش</button>" in html, url
+        assert ("export=xlsx" in html) is excel, url
+    html = client.get(reverse("reporting:sales_purchase"), {"kind": "sales", "date_from": "1405/09/01"}).content.decode()
+    assert "kind=sales&amp;date_from=1405%2F09%2F01&amp;export=xlsx" in html
+    resp = client.get(reverse("reporting:sales_purchase"), {"kind": "sales", "export": "xlsx"})
+    assert resp.status_code == 200 and resp["Content-Disposition"].endswith('.xlsx"')
+
+
+@pytest.mark.django_db
+def test_trial_balance_hides_extra_columns_on_phones(client, manager_user):
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    _sale(biz, customer, service, manager_user)
+    client.force_login(manager_user)
+    html = client.get(reverse("ledger:report_trial_balance"), {"columns": "6"}).content.decode()
+    assert html.count('class="col-extra') >= 4 and "نمایش همهٔ ستون‌ها" in html
+    html = client.get(reverse("ledger:report_trial_balance"), {"columns": "2"}).content.decode()
+    assert "نمایش همهٔ ستون‌ها" not in html

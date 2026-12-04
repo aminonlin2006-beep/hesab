@@ -2,35 +2,21 @@
 {% load hesabb_tags %}
 {% block title %}دفتر روزنامه — حساب{% endblock %}
 
+{% block desktop_page_title %}{{ active_nav_section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 {% block content %}
-<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <h1 class="text-lg font-bold text-slate-900">دفتر روزنامه</h1>
-      {% if report %}
-      <p class="text-xs text-slate-500">
-        سال مالی: {{ report.fiscal_year.name }} | بازه: {{ report.date_from|fa_jalali }} تا {{ report.date_to|fa_jalali }} | {{ report.status_scope }}
-      </p>
-      {% endif %}
-    </div>
-    <form method="get" class="flex flex-wrap items-center gap-2 text-sm">
-      <select name="fiscal_year" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">
-        {% for f in fiscal_years %}
-        <option value="{{ f.id }}" {% if fy and fy.id == f.id %}selected{% endif %}>{{ f.name }}</option>
-        {% endfor %}
-      </select>
-      <input type="text" name="date_from" value="{{ request.GET.date_from }}" placeholder="از تاریخ" dir="ltr" class="w-28 rounded-lg border border-slate-300 px-2 py-1.5">
-      <input type="text" name="date_to" value="{{ request.GET.date_to }}" placeholder="تا تاریخ" dir="ltr" class="w-28 rounded-lg border border-slate-300 px-2 py-1.5">
-      <button type="submit" class="rounded-lg bg-teal-700 px-3 py-1.5 text-white">نمایش</button>
-    </form>
-  </div>
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="دفتر روزنامه" subtitle="همهٔ اسناد قطعی به ترتیب تاریخ" dark_bg=active_nav_section.dark %}
+  {% include "reporting/_filters.html" with show_dates=True raw_from=request.GET.date_from raw_to=request.GET.date_to %}
+  {% include "reporting/_report_header.html" %}
+<div class="report-box flex flex-col gap-3">
 
   {% if error %}
   <div class="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{{ error }}</div>
   {% elif report %}
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
-      <thead class="bg-slate-50 text-xs text-slate-600">
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2">شماره</th>
           <th class="px-3 py-2">تاریخ</th>
@@ -40,7 +26,7 @@
           <th class="px-3 py-2">بستانکار</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for entry in report.entries %}
           {% for line in entry.lines.all %}
           <tr>
@@ -53,10 +39,10 @@
           </tr>
           {% endfor %}
         {% empty %}
-        <tr><td colspan="6" class="px-3 py-6 text-center text-slate-500">سندی در این بازه وجود ندارد.</td></tr>
+        <tr><td colspan="6" class="px-3 py-6 text-center text-ink-muted">سندی در این بازه وجود ندارد.</td></tr>
         {% endfor %}
       </tbody>
-      <tfoot class="bg-slate-50 text-xs font-bold">
+      <tfoot>
         <tr>
           <td colspan="4" class="px-3 py-2">جمع کل</td>
           <td class="px-3 py-2">{{ report.total_debit|fa_money:report.display_currency }}</td>
@@ -66,7 +52,8 @@
     </table>
   </div>
   {% else %}
-  <p class="text-sm text-slate-500">ابتدا یک سال مالی تعریف کنید.</p>
+  <p class="text-sm text-ink-muted">ابتدا یک سال مالی تعریف کنید.</p>
   {% endif %}
+</div>
 </div>
 {% endblock %}

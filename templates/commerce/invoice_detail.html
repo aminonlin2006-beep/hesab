@@ -82,7 +82,7 @@
   </section>
   {% endif %}
 
-  {% if invoice.status == 'posted' and invoice.invoice_type in 'sales_return,purchase_return' %}
+  {% if invoice.status == 'posted' and invoice.invoice_type == 'sales_return' or invoice.status == 'posted' and invoice.invoice_type == 'purchase_return' %}
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2">
     <div class="flex items-baseline justify-between gap-3">
       <span class="text-[15px] font-extrabold text-ink">تسویه با مبلغ برگشت</span>
