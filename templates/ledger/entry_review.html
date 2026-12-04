@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}بازبینی سند دستی — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
+  {% csrf_token %}
+  {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  {% for row in rows %}<input type="hidden" name="line_account" value="{{ row.account }}"><input type="hidden" name="line_debit" value="{{ row.debit }}"><input type="hidden" name="line_credit" value="{{ row.credit }}"><input type="hidden" name="line_description" value="{{ row.description }}">{% endfor %}
+  {% include "components/page_header.html" with title="بازبینی سند دستی" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+
+  <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ سند</span><span class="font-bold text-ink">{{ effective_date|fa_jalali }}</span></div>
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شرح</span><span class="font-bold text-ink">{{ form_values.description }}</span></div>
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-1">
+    {% for ln in review_lines %}
+      <div class="border-b border-line last:border-0 py-2 flex justify-between gap-3 text-[13.5px]">
+        <span class="flex flex-col"><span class="font-bold text-ink">{{ ln.account.code|fa_digits }} — {{ ln.account.name }}</span>{% if ln.description %}<span class="text-[12px] text-ink-muted">{{ ln.description }}</span>{% endif %}</span>
+        <span class="whitespace-nowrap font-bold {% if ln.debit %}text-ink{% else %}text-[#B45309]{% endif %}">{% if ln.debit %}بدهکار {{ ln.debit|fa_money:unit }}{% else %}بستانکار {{ ln.credit|fa_money:unit }}{% endif %}</span>
+      </div>
+    {% endfor %}
+    <div class="h-px bg-line my-1"></div>
+    <div class="flex justify-between text-[13.5px]"><span class="text-ink-soft">جمع بدهکار</span><span class="font-bold text-ink">{{ total_debit|fa_money:unit }}</span></div>
+    <div class="flex justify-between text-[13.5px]"><span class="text-ink-soft">جمع بستانکار</span><span class="font-bold text-ink">{{ total_credit|fa_money:unit }}</span></div>
+    {% if total_words %}<div class="text-[12px] text-ink-muted">به حروف: {{ total_words }}</div>{% endif %}
+  </section>
+
+  {% if errors %}
+    <section role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#991B1B]">
+      <div class="font-bold mb-1">پیش از ثبت باید این موارد رفع شوند:</div>
+      <ul class="list-disc pr-5 flex flex-col gap-1">{% for err in errors %}<li>{{ err }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
+    <button type="submit" name="action" value="edit" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">بازگشت و ویرایش</button>
+    <button type="submit" name="action" value="post" {% if errors %}disabled{% endif %} class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت قطعی سند</button>
+  </div>
+</form>
+{% endblock %}

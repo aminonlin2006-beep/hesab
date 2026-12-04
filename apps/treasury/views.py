@@ -18,7 +18,6 @@ from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
     PERM_MANUAL_JOURNAL,
     PERM_POST_DOCUMENT,
-    PERM_REVERSE_DOCUMENT,
     PERM_VIEW_PROFIT_COST,
     PERM_VIEW_REPORTS,
 )
@@ -36,8 +35,7 @@ from apps.core.types import (
 )
 from apps.inventory.models import Item
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
-from apps.ledger.models import Account, FiscalYear
-from apps.reporting.reconciliation import control_reconciliation_report
+from apps.ledger.models import Account
 from apps.treasury.allocations import (
     get_accrued_expense_open_amount,
     get_source_remaining_capacity,
@@ -47,11 +45,8 @@ from apps.treasury.models import (
     CashMovement,
     CashTransaction,
     FinancialAccount,
-    OpeningBatch,
-    OpeningBatchLine,
 )
 from apps.treasury.services import (
-    OpeningLineInput,
     allocate_amount,
     create_financial_account,
     get_financial_account_balance,
@@ -62,12 +57,9 @@ from apps.treasury.services import (
     get_source_remaining_capacity,
     post_cash_sale_invoice,
     post_cash_transaction,
-    post_opening_balance,
     preflight_cash_transaction,
-    preview_opening_balance,
     release_allocation,
     reverse_cash_transaction,
-    reverse_opening_balance,
     suggest_fifo_allocations,
     update_financial_account_negative_policy,
 )
@@ -187,141 +179,6 @@ def financial_account_turnover_view(request: HttpRequest, account_id: int) -> Ht
             "rows": rows,
             "settled_balance": get_financial_account_balance(fa, bucket=CashMovement.BUCKET_SETTLED),
             "in_transit_balance": get_financial_account_balance(fa, bucket=CashMovement.BUCKET_IN_TRANSIT),
-        },
-    )
-
-
-def _parse_opening_lines_from_post(request: HttpRequest) -> list[OpeningLineInput]:
-    kinds = request.POST.getlist("line_kind")
-    targets = request.POST.getlist("line_target")
-    party_codes = request.POST.getlist("line_party_account")
-    qtys = request.POST.getlist("line_qty")
-    directions = request.POST.getlist("line_direction")
-    amounts = request.POST.getlist("line_amount")
-    descs = request.POST.getlist("line_description")
-
-    lines: list[OpeningLineInput] = []
-    for kind, target, p_code, q_raw, direction, a_raw, desc in zip(
-        kinds, targets, party_codes, qtys, directions, amounts, descs
-    ):
-        if not kind or not a_raw.strip():
-            continue
-        amount_rial = parse_rial(a_raw)
-        kwargs: dict = {
-            "line_kind": kind,
-            "direction": direction,
-            "amount_rial": amount_rial,
-            "description": desc.strip(),
-        }
-        if kind == OpeningBatchLine.KIND_CASH_BANK:
-            kwargs["financial_account"] = int(target)
-        elif kind == OpeningBatchLine.KIND_PARTY:
-            kwargs["party"] = int(target)
-            kwargs["party_account_code"] = p_code
-        elif kind == OpeningBatchLine.KIND_INVENTORY:
-            kwargs["item"] = int(target)
-            kwargs["qty_milli"] = parse_qty_milli(q_raw)
-        elif kind == OpeningBatchLine.KIND_OTHER_ACCOUNT:
-            kwargs["account"] = target
-        lines.append(OpeningLineInput(**kwargs))
-    return lines
-
-
-@login_required
-@require_http_methods(["GET", "POST"])
-def opening_balance_view(request: HttpRequest) -> HttpResponse:
-    business, _ = get_request_business(request)
-    if business is None:
-        return redirect("core:business_select")
-
-    ip_addr = extract_client_ip(request)
-    require_business_permission(
-        request.user, business, PERM_MANUAL_JOURNAL, resource_type="OpeningBatch", ip_address=ip_addr
-    )
-
-    posted_batch = (
-        OpeningBatch.objects.filter(business=business, status=OpeningBatch.STATUS_POSTED)
-        .select_related("fiscal_year", "journal_entry")
-        .prefetch_related("lines")
-        .first()
-    )
-    batches = (
-        OpeningBatch.objects.filter(business=business)
-        .select_related("fiscal_year", "journal_entry")
-        .order_by("-id")[:10]
-    )
-
-    preview = None
-    error_message = ""
-    default_date = format_jalali(today_tehran(), persian_digits=False)
-    effective_date_jalali = request.POST.get("effective_date_jalali", default_date)
-
-    if request.method == "POST":
-        action = request.POST.get("action", "preview")
-        try:
-            if action == "reverse":
-                batch = get_object_or_404(
-                    OpeningBatch, pk=request.POST.get("batch_id"), business=business
-                )
-                rev_date = jalali_to_gregorian(request.POST.get("reverse_date_jalali", default_date))
-                reverse_opening_balance(
-                    batch=batch,
-                    effective_date=rev_date,
-                    reason=request.POST.get("reason", ""),
-                    actor=request.user,
-                    ip_address=ip_addr,
-                )
-                messages.success(request, "سند افتتاحیه با موفقیت معکوس شد.")
-                return redirect("treasury:opening_balance")
-
-            eff_date = jalali_to_gregorian(effective_date_jalali)
-            line_inputs = _parse_opening_lines_from_post(request)
-            if action == "post":
-                batch = post_opening_balance(
-                    business=business,
-                    effective_date=eff_date,
-                    lines=line_inputs,
-                    actor=request.user,
-                    description=request.POST.get("description", "سند افتتاحیه شروع کار"),
-                    ip_address=ip_addr,
-                )
-                messages.success(
-                    request,
-                    f"اطلاعات اول دوره با شماره سند {batch.journal_entry.number} ثبت قطعی شد.",
-                )
-                return redirect("treasury:opening_balance")
-
-            preview = preview_opening_balance(business=business, lines=line_inputs)
-        except (ValueError, ValidationError) as exc:
-            error_message = exc.message if hasattr(exc, "message") else str(exc)
-
-    open_fy = FiscalYear.objects.filter(
-        business=business, status=FiscalYear.STATUS_OPEN
-    ).order_by("-start_date").first()
-    reconciliation = (
-        control_reconciliation_report(fiscal_year=open_fy) if open_fy else None
-    )
-
-    return render(
-        request,
-        "treasury/opening.html",
-        {
-            "business": business,
-            "posted_batch": posted_batch,
-            "batches": batches,
-            "preview": preview,
-            "error_message": error_message,
-            "effective_date_jalali": effective_date_jalali,
-            "financial_accounts": FinancialAccount.objects.filter(business=business, is_active=True),
-            "parties": Party.objects.filter(business=business, is_active=True),
-            "goods_items": Item.objects.filter(business=business, item_type=Item.TYPE_GOODS, is_active=True),
-            "other_accounts": Account.objects.filter(
-                business=business,
-                is_postable=True,
-                is_active=True,
-                control_dimension_type=Account.DIM_NONE,
-            ).exclude(code__in=CONTROL_ACCOUNT_CODES | CLOSING_ONLY_ACCOUNT_CODES),
-            "reconciliation": reconciliation,
         },
     )
 

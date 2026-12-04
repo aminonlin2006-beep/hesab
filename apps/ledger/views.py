@@ -13,16 +13,13 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from apps.core.context_processors import get_request_business
 from apps.core.permissions import (
-    PERM_ADD_ACCOUNT,
-    PERM_LOCK_AND_CLOSE,
-    PERM_MANAGE_SETTINGS,
     PERM_MANUAL_JOURNAL,
     PERM_REVERSE_DOCUMENT,
     PERM_VIEW_PROFIT_COST,
     PERM_VIEW_REPORTS,
 )
 from apps.core.services import extract_client_ip, require_business_permission
-from apps.core.types import format_jalali, jalali_to_gregorian, parse_rial, today_tehran
+from apps.core.types import format_jalali, jalali_to_gregorian, today_tehran
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 from apps.ledger.forms import (
     FiscalYearForm,
@@ -216,6 +213,11 @@ def journal_entry_list_view(request: HttpRequest) -> HttpResponse:
 @login_required
 @require_http_methods(["GET", "POST"])
 def journal_entry_create_view(request: HttpRequest) -> HttpResponse:
+    """Manual journal (P-21): form -> server review (totals, balance) -> post_journal_entry (unchanged)."""
+    from apps.core.form_inputs import FormInputError, form_error_message, parse_form_amount, parse_form_date, row_prefix
+    from apps.core.navigation import NAV_SECTIONS
+    from apps.core.types import amount_in_words
+
     business = _active_business_or_redirect(request)
     if business is None:
         return redirect("core:business_select")
@@ -240,38 +242,53 @@ def journal_entry_create_view(request: HttpRequest) -> HttpResponse:
         .exclude(code__in=CONTROL_ACCOUNT_CODES | CLOSING_ONLY_ACCOUNT_CODES)
         .order_by("code")
     )
+    accounts_by_code = {acc.code: acc for acc in manual_accounts}
+    unit = business.display_currency
+    section = next(sec for sec in NAV_SECTIONS if sec["id"] == "accounting")
 
     error_message = ""
-    default_date_jalali = format_jalali(today_tehran(), persian_digits=False)
+    data = request.POST if request.method == "POST" else {}
     form_values = {
-        "effective_date_jalali": request.POST.get("effective_date_jalali", default_date_jalali),
-        "description": request.POST.get("description", ""),
-        "idempotency_key": request.POST.get("idempotency_key", str(uuid.uuid4())),
+        "effective_date_jalali": data.get("effective_date_jalali", format_jalali(today_tehran(), persian_digits=True)),
+        "description": data.get("description", ""),
+        "idempotency_key": data.get("idempotency_key", str(uuid.uuid4())),
     }
+    rows = [
+        {"account": a, "debit": d[:40], "credit": c[:40], "description": t[:200]}
+        for a, d, c, t in zip(
+            data.getlist("line_account") if data else [],
+            data.getlist("line_debit") if data else [],
+            data.getlist("line_credit") if data else [],
+            data.getlist("line_description") if data else [],
+        )
+    ] or [{"account": "", "debit": "", "credit": "", "description": ""} for _ in range(2)]
 
     if request.method == "POST":
-        action = request.POST.get("action", "post")
-        account_codes = request.POST.getlist("line_account")
-        debits = request.POST.getlist("line_debit")
-        credits = request.POST.getlist("line_credit")
-        descs = request.POST.getlist("line_description")
-
+        action = request.POST.get("action", "review")
         try:
-            eff_date = jalali_to_gregorian(form_values["effective_date_jalali"])
+            eff_date = parse_form_date(form_values["effective_date_jalali"], label="تاریخ سند")
+            if not form_values["description"].strip():
+                raise FormInputError("شرح سند را وارد کنید.")
             line_inputs: list[JournalLineInput] = []
-            for code, d_raw, c_raw, l_desc in zip(account_codes, debits, credits, descs):
-                if not code and not d_raw.strip() and not c_raw.strip():
+            review_lines = []
+            for idx, row in enumerate(rows, start=1):
+                if not row["account"] and not row["debit"].strip() and not row["credit"].strip():
                     continue
-                d_val = parse_rial(d_raw) if d_raw.strip() else 0
-                c_val = parse_rial(c_raw) if c_raw.strip() else 0
+                acc = accounts_by_code.get(row["account"])
+                if acc is None:
+                    raise FormInputError(f"{row_prefix(idx)}حساب را از فهرست انتخاب کنید.")
+                d_val = parse_form_amount(row["debit"], unit, label="بدهکار", row=idx)
+                c_val = parse_form_amount(row["credit"], unit, label="بستانکار", row=idx)
+                if d_val and c_val:
+                    raise FormInputError(f"{row_prefix(idx)}فقط یکی از بدهکار یا بستانکار را پر کنید.")
+                if not d_val and not c_val:
+                    raise FormInputError(f"{row_prefix(idx)}مبلغ بدهکار یا بستانکار را وارد کنید.")
                 line_inputs.append(
-                    JournalLineInput(
-                        account=code,
-                        debit=d_val,
-                        credit=c_val,
-                        description=l_desc.strip(),
-                    )
+                    JournalLineInput(account=acc.code, debit=d_val, credit=c_val, description=row["description"].strip())
                 )
+                review_lines.append({"account": acc, "debit": d_val, "credit": c_val, "description": row["description"].strip()})
+            if len(line_inputs) < 2:
+                raise FormInputError("سند دستی دست‌کم دو ردیف لازم دارد.")
 
             if action == "draft":
                 entry = create_draft_journal_entry(
@@ -283,7 +300,8 @@ def journal_entry_create_view(request: HttpRequest) -> HttpResponse:
                     ip_address=ip_addr,
                 )
                 messages.success(request, "پیش‌نویس سند ذخیره شد.")
-            else:
+                return redirect("ledger:entry_detail", entry_id=entry.pk)
+            if action == "post":
                 entry = post_journal_entry(
                     business=business,
                     effective_date=eff_date,
@@ -296,20 +314,61 @@ def journal_entry_create_view(request: HttpRequest) -> HttpResponse:
                     ip_address=ip_addr,
                 )
                 messages.success(request, f"سند شماره {entry.number} با موفقیت قطعی شد.")
-            return redirect("ledger:entry_detail", entry_id=entry.pk)
-        except (ValueError, ValidationError) as exc:
-            error_message = exc.message if hasattr(exc, "message") else str(exc)
+                return redirect("ledger:entry_detail", entry_id=entry.pk)
+            if action == "review":
+                total_debit = sum(ln["debit"] for ln in review_lines)
+                total_credit = sum(ln["credit"] for ln in review_lines)
+                errors: list[str] = []
+                if total_debit != total_credit:
+                    gap = abs(total_debit - total_credit)
+                    side = "بدهکار" if total_debit > total_credit else "بستانکار"
+                    errors.append(f"سند تراز نیست: جمع {side} {_money_fa(gap, unit)} بیشتر است.")
+                fy = FiscalYear.objects.filter(
+                    business=business, start_date__lte=eff_date, end_date__gte=eff_date
+                ).first()
+                if fy is None or fy.status != FiscalYear.STATUS_OPEN:
+                    errors.append("سال مالی باز متناظر با تاریخ سند یافت نشد.")
+                if business.lock_date is not None and eff_date <= business.lock_date:
+                    errors.append("تاریخ سند در بازه قفل‌شده قرار دارد.")
+                return render(
+                    request,
+                    "ledger/entry_review.html",
+                    {
+                        "business": business,
+                        "section": section,
+                        "form_values": form_values,
+                        "rows": rows,
+                        "review_lines": review_lines,
+                        "total_debit": total_debit,
+                        "total_credit": total_credit,
+                        "total_words": amount_in_words(total_debit, unit) if not errors else "",
+                        "errors": errors,
+                        "effective_date": eff_date,
+                        "unit": unit,
+                    },
+                )
+        except (ValueError, TypeError, ValidationError) as exc:
+            error_message = form_error_message(exc)
 
     return render(
         request,
         "ledger/entry_form.html",
         {
             "business": business,
+            "section": section,
             "accounts": manual_accounts,
             "form_values": form_values,
+            "rows": rows,
             "error_message": error_message,
+            "unit_label": "تومان" if unit == "toman" else "ریال",
         },
     )
+
+
+def _money_fa(rials: int, unit: str) -> str:
+    from apps.core.templatetags.hesabb_tags import fa_money
+
+    return str(fa_money(rials, unit))
 
 
 @login_required

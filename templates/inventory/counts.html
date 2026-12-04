@@ -1,100 +1,80 @@
 {% extends "base.html" %}
-{% load hesabb_tags %}
-{% block title %}شمارش و تعدیل انبار — حساب{% endblock %}
+{% load static hesabb_tags %}
+{% block title %}انبارگردانی — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
-  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <h1 class="mb-1 text-lg font-bold text-slate-900">ثبت شمارش و تعدیل انبار</h1>
-    <p class="mb-4 text-xs text-slate-500">کسری و اضافی شمارش به حساب ۵۱۰۲ ثبت می‌شود. شمارش کالاهای با موجودی منفی مجاز نیست (ابتدا فاکتور خرید یا اول‌دوره را ثبت کنید).</p>
+<script src="{% static 'js/hesabb_forms.js' %}"></script>
+<div class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="انبارگردانی" subtitle="موجودی شمارش‌شده را وارد کنید؛ کسری و اضافی ثبت می‌شود" dark_bg=section.dark %}
 
-    {% if "post_document" in user_permissions and item_rows %}
-    <form method="post" class="space-y-4">
-      {% csrf_token %}
-      <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div>
-          <label class="mb-1 block text-xs font-medium">تاریخ شمارش (شمسی)</label>
-          <input type="text" name="effective_date_jalali" value="{{ default_date }}" dir="ltr" required
-                 class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-        </div>
-        <div class="sm:col-span-2">
-          <label class="mb-1 block text-xs font-medium">شرح</label>
-          <input type="text" name="description" value="شمارش دوره‌ای انبار" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-        </div>
-      </div>
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
 
-      <div class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-slate-200 text-right text-xs">
-          <thead class="bg-slate-50 text-slate-600">
-            <tr>
-              <th class="px-3 py-2">کالا</th>
-              <th class="px-3 py-2">موجودی سیستم</th>
-              <th class="px-3 py-2">موجودی شمارش‌شده</th>
-              <th class="px-3 py-2">ارزش واحد (اختیاری در میانگین صفر)</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            {% for row in item_rows %}
-            <tr>
-              <td class="px-3 py-2 font-medium">
-                <input type="hidden" name="item_id" value="{{ row.item.id }}">
-                {{ row.item.code|fa_digits }} - {{ row.item.name }}
-              </td>
-              <td class="px-3 py-2">
-                {% if row.balance %}{{ row.balance.qty_milli|fa_qty }}{% else %}۰{% endif %} {{ row.item.base_unit }}
-                {% if row.balance and row.balance.qty_milli < 0 %}
-                <span class="mr-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">موجودی منفی — شمارش مجاز نیست</span>
-                {% endif %}
-              </td>
-              <td class="px-3 py-2">
-                <input type="text" name="counted_qty" dir="ltr" placeholder="خالی = بدون تغییر" class="w-32 rounded border border-slate-300 px-2 py-1">
-              </td>
-              <td class="px-3 py-2">
-                <input type="text" name="unit_valuation" dir="ltr" placeholder="ریال" class="w-32 rounded border border-slate-300 px-2 py-1">
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+  {% if "post_stock_count" in user_permissions and item_rows %}
+  <form method="post" class="flex flex-col gap-3" x-data="{ q: '' }">
+    {% csrf_token %}
+    <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+    <section class="bg-surface rounded-card p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {% include "components/field_jdate.html" with value=form_values.effective_date_jalali input_id="count-date" label="تاریخ شمارش" %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>شرح</span>
+        <input type="text" name="description" value="{{ form_values.description }}" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+      </label>
+    </section>
+
+    <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[15px] font-extrabold text-ink">کالاها</span>
+        <span class="text-[12px] text-ink-muted">خالی = شمارش نشده</span>
       </div>
-      <button type="submit" class="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800">
-        ثبت و ثبت قطعی شمارش
+      <input type="search" x-model="q" placeholder="جست‌وجوی نام یا کد کالا" aria-label="جست‌وجوی کالا" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+      {% for row in item_rows %}
+        <div class="border border-line rounded-cta p-3 flex flex-col gap-2" x-show="!q || '{{ row.item.name|escapejs }} {{ row.item.code|escapejs }}'.includes(q.trim())">
+          <input type="hidden" name="item_id" value="{{ row.item.id }}">
+          <div class="flex justify-between gap-2">
+            <span class="text-[14.5px] font-bold text-ink">{{ row.item.name }} <span class="text-[12px] font-normal text-ink-muted">{{ row.item.code|fa_digits }}</span></span>
+            <span class="text-[12px] whitespace-nowrap {% if row.system_qty_milli < 0 %}text-[#991B1B] font-bold{% else %}text-ink-muted{% endif %}">در سیستم: {{ row.system_qty_milli|fa_qty }} {{ row.item.base_unit }}</span>
+          </div>
+          {% if row.system_qty_milli < 0 %}
+            <div class="text-[12px] text-[#92400E] bg-[#FFFBEB] rounded-field px-2.5 py-1.5">موجودی منفی است؛ اول فاکتور خرید جاافتاده را ثبت کنید.</div>
+          {% endif %}
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex flex-col gap-1 text-[12px] font-bold text-[#334155]">
+              <span>شمارش‌شده ({{ row.item.base_unit }})</span>
+              <input type="text" inputmode="decimal" name="counted_qty" value="{{ row.counted }}" placeholder="—" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] font-bold text-ink bg-surface">
+            </label>
+            <label class="flex flex-col gap-1 text-[12px] font-bold text-[#334155]">
+              <span>ارزش هر {{ row.item.base_unit }} ({{ unit_label }})</span>
+              <input type="text" inputmode="decimal" name="unit_valuation" value="{{ row.valuation }}" placeholder="فقط برای اضافی" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+            </label>
+          </div>
+        </div>
+      {% endfor %}
+    </section>
+
+    <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
+      <button type="submit" name="action" value="review" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+        <span>ادامه و بازبینی</span>{% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
       </button>
-    </form>
-    {% endif %}
-  </section>
-
-  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <h2 class="mb-3 text-base font-bold text-slate-900">فهرست اسناد شمارش</h2>
-    <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
-        <thead class="bg-slate-50 text-xs text-slate-600">
-          <tr>
-            <th class="px-3 py-2">شماره</th>
-            <th class="px-3 py-2">تاریخ</th>
-            <th class="px-3 py-2">شرح</th>
-            <th class="px-3 py-2">وضعیت</th>
-            <th class="px-3 py-2">مشاهده</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          {% for sc in counts %}
-          <tr>
-            <td class="px-3 py-2 text-xs font-mono">{{ sc.number|fa_digits }}</td>
-            <td class="px-3 py-2 text-xs">{{ sc.effective_date|fa_jalali }}</td>
-            <td class="px-3 py-2">{{ sc.description }}</td>
-            <td class="px-3 py-2 text-xs">{{ sc.get_status_display }}</td>
-            <td class="px-3 py-2 text-xs">
-              <a href="{% url 'inventory:stock_count_detail' sc.id %}" class="text-teal-700 hover:underline">جزئیات</a>
-            </td>
-          </tr>
-          {% empty %}
-          <tr><td colspan="5" class="px-3 py-5 text-center text-slate-500">سند شمارشی ثبت نشده است.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
     </div>
+  </form>
+  {% elif not item_rows %}
+    <div class="bg-surface rounded-card p-6 text-center text-[14px] text-ink-muted">هنوز کالای انباری فعالی تعریف نشده است.</div>
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-1">
+    <span class="text-[15px] font-extrabold text-ink mb-1">انبارگردانی‌های قبلی</span>
+    {% for sc in counts %}
+      <a href="{% url 'inventory:stock_count_detail' sc.id %}" class="flex justify-between items-center gap-3 min-h-[48px] border-b border-line last:border-0 text-[13.5px]">
+        <span class="font-bold text-ink">شمارهٔ {{ sc.number|fa_digits }} · {{ sc.description }}</span>
+        <span class="text-ink-muted whitespace-nowrap">{{ sc.effective_date|fa_jalali }}</span>
+      </a>
+    {% empty %}
+      <div class="py-4 text-center text-[13.5px] text-ink-muted">هنوز انبارگردانی ثبت نشده است.</div>
+    {% endfor %}
   </section>
 </div>
 {% endblock %}

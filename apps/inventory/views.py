@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from apps.core.context_processors import get_request_business
 from apps.core.permissions import PERM_ADD_ACCOUNT, PERM_POST_STOCK_COUNT, PERM_VIEW_REPORTS
 from apps.core.services import extract_client_ip, require_business_permission
-from apps.core.types import format_jalali, jalali_to_gregorian, parse_qty_milli, parse_rial, today_tehran
+from apps.core.types import format_jalali, parse_qty_milli, parse_rial, today_tehran
 from apps.inventory.models import (
     Item,
     StockBalance,
@@ -179,9 +179,21 @@ def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
     )
 
 
+def _stock_section() -> dict:
+    from apps.core.navigation import NAV_SECTIONS
+
+    return next(sec for sec in NAV_SECTIONS if sec["id"] == "stock")
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def stock_count_list_view(request: HttpRequest) -> HttpResponse:
+    """Stock count form -> server review (system vs counted) -> post_stock_count (unchanged)."""
+    from apps.core.form_inputs import FormInputError, form_error_message, parse_form_amount, parse_form_date, parse_form_qty
+    from apps.core.types import normalize_digits
+    from apps.inventory.services import compute_current_moving_avg_per_milli
+    from apps.ledger.models import FiscalYear
+
     business, _ = get_request_business(request)
     if business is None:
         return redirect("core:business_select")
@@ -191,69 +203,138 @@ def stock_count_list_view(request: HttpRequest) -> HttpResponse:
         request.user, business, PERM_VIEW_REPORTS, resource_type="StockCount", ip_address=ip_addr
     )
     wh = ensure_default_warehouse(business)
+    unit = business.display_currency
+    section = _stock_section()
+
+    goods_items = list(
+        Item.objects.filter(business=business, item_type=Item.TYPE_GOODS, is_active=True).order_by("code")
+    )
+    balances = {b.item_id: b for b in StockBalance.objects.filter(business=business, warehouse=wh)}
+    data = request.POST if request.method == "POST" else {}
+    typed_qty = dict(zip(data.getlist("item_id"), data.getlist("counted_qty"))) if data else {}
+    typed_val = dict(zip(data.getlist("item_id"), data.getlist("unit_valuation"))) if data else {}
+    item_rows = []
+    for it in goods_items:
+        bal = balances.get(it.id)
+        sys_qty = bal.qty_milli if bal else 0
+        item_rows.append(
+            {
+                "item": it,
+                "balance": bal,
+                "system_qty_milli": sys_qty,
+                "counted": typed_qty.get(str(it.id), "")[:40],
+                "valuation": typed_val.get(str(it.id), "")[:40],
+            }
+        )
+    form_values = {
+        "effective_date_jalali": data.get("effective_date_jalali", format_jalali(today_tehran(), persian_digits=True)),
+        "description": data.get("description", "شمارش دوره‌ای انبار"),
+        "idempotency_key": data.get("idempotency_key", str(uuid.uuid4())),
+    }
+    error_message = ""
 
     if request.method == "POST":
         require_business_permission(
             request.user, business, PERM_POST_STOCK_COUNT, resource_type="StockCount", ip_address=ip_addr
         )
+        action = request.POST.get("action", "review")
         try:
-            eff_date = jalali_to_gregorian(request.POST.get("effective_date_jalali", ""))
-            item_ids = request.POST.getlist("item_id")
-            counted_vals = request.POST.getlist("counted_qty")
-            unit_vals = request.POST.getlist("unit_valuation")
+            eff_date = parse_form_date(form_values["effective_date_jalali"], label="تاریخ شمارش")
             line_inputs: list[StockCountLineInput] = []
-            for it_id, c_raw, u_raw in zip(item_ids, counted_vals, unit_vals):
-                if not it_id or not c_raw.strip():
+            chosen = []
+            for idx, row in enumerate(item_rows, start=1):
+                if not normalize_digits(row["counted"]).strip():
                     continue
-                c_qty = parse_qty_milli(c_raw)
-                u_val = parse_rial(u_raw) if u_raw.strip() else None
+                label = f"«{row['item'].name}»: "
+                try:
+                    c_qty = parse_form_qty(row["counted"], label="موجودی شمارش‌شده")
+                    u_val = parse_form_amount(row["valuation"], unit, label="ارزش واحد") or None
+                except FormInputError as exc:
+                    raise FormInputError(label + form_error_message(exc)) from exc
                 line_inputs.append(
-                    StockCountLineInput(
-                        item=int(it_id),
-                        counted_qty_milli=c_qty,
-                        unit_valuation_rial=u_val,
-                    )
+                    StockCountLineInput(item=row["item"].id, counted_qty_milli=c_qty, unit_valuation_rial=u_val)
                 )
-            sc = post_stock_count(
-                business=business,
-                effective_date=eff_date,
-                lines=line_inputs,
-                actor=request.user,
-                warehouse=wh,
-                description=request.POST.get("description", "شمارش انبار"),
-                idempotency_key=request.POST.get("idempotency_key"),
-                ip_address=ip_addr,
-            )
-            messages.success(request, f"سند شمارش شماره {sc.number} قطعی شد.")
-            return redirect("inventory:stock_count_detail", count_id=sc.pk)
-        except (ValueError, ValidationError) as exc:
-            messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
+                chosen.append((row, c_qty, u_val))
+            if not line_inputs:
+                raise FormInputError("دست‌کم برای یک کالا موجودی شمارش‌شده وارد کنید.")
+
+            if action == "post":
+                sc = post_stock_count(
+                    business=business,
+                    effective_date=eff_date,
+                    lines=line_inputs,
+                    actor=request.user,
+                    warehouse=wh,
+                    description=form_values["description"] or "شمارش انبار",
+                    idempotency_key=form_values["idempotency_key"],
+                    ip_address=ip_addr,
+                )
+                messages.success(request, f"سند شمارش شماره {sc.number} قطعی شد.")
+                return redirect("inventory:stock_count_detail", count_id=sc.pk)
+
+            if action == "review":
+                errors: list[str] = []
+                fy = FiscalYear.objects.filter(
+                    business=business, start_date__lte=eff_date, end_date__gte=eff_date
+                ).first()
+                if fy is None or fy.status != FiscalYear.STATUS_OPEN:
+                    errors.append("سال مالی باز متناظر با تاریخ شمارش یافت نشد.")
+                if business.lock_date is not None and eff_date <= business.lock_date:
+                    errors.append("تاریخ شمارش در بازه قفل‌شده قرار دارد.")
+                review_rows = []
+                for row, c_qty, u_val in chosen:
+                    it = row["item"]
+                    sys_qty = row["system_qty_milli"]
+                    diff = c_qty - sys_qty
+                    if it.is_integer_only and c_qty % 1000 != 0:
+                        errors.append(f"کالای «{it.name}» فقط تعداد صحیح می‌پذیرد.")
+                    if sys_qty < 0:
+                        errors.append(
+                            f"موجودی سیستمی «{it.name}» منفی است. ابتدا فاکتور خرید جاافتاده را ثبت کنید، بعد شمارش."
+                        )
+                    elif diff > 0 and u_val is None:
+                        bal = row["balance"]
+                        has_cost = bal is not None and (
+                            compute_current_moving_avg_per_milli(bal) > 0 or bal.last_purchase_unit_cost > 0
+                        )
+                        if not has_cost:
+                            errors.append(f"برای اضافی کالای «{it.name}» ارزش واحد را وارد کنید.")
+                    review_rows.append(
+                        {"item": it, "system": sys_qty, "counted": c_qty, "diff": diff, "diff_abs": abs(diff), "valuation": u_val}
+                    )
+                return render(
+                    request,
+                    "inventory/count_review.html",
+                    {
+                        "business": business,
+                        "section": section,
+                        "form_values": form_values,
+                        "item_rows": item_rows,
+                        "review_rows": review_rows,
+                        "errors": errors,
+                        "effective_date": eff_date,
+                        "unit": unit,
+                    },
+                )
+        except (ValueError, TypeError, ValidationError) as exc:
+            error_message = form_error_message(exc)
 
     counts = (
         StockCount.objects.filter(business=business)
         .select_related("warehouse", "fiscal_year", "journal_entry")
         .order_by("-effective_date", "-id")[:50]
     )
-    goods_items = list(
-        Item.objects.filter(
-            business=business, item_type=Item.TYPE_GOODS, is_active=True
-        ).order_by("code")
-    )
-    balances = {
-        b.item_id: b
-        for b in StockBalance.objects.filter(business=business, warehouse=wh)
-    }
-    item_rows = [{"item": it, "balance": balances.get(it.id)} for it in goods_items]
-
     return render(
         request,
         "inventory/counts.html",
         {
             "business": business,
+            "section": section,
             "counts": counts,
             "item_rows": item_rows,
-            "default_date": format_jalali(today_tehran(), persian_digits=False),
-            "idempotency_key": str(uuid.uuid4()),
+            "form_values": form_values,
+            "error_message": error_message,
+            "unit_label": "تومان" if unit == "toman" else "ریال",
         },
     )
 

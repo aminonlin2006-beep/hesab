@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}بازبینی انبارگردانی — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
+  {% csrf_token %}
+  {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  {% for row in item_rows %}<input type="hidden" name="item_id" value="{{ row.item.id }}"><input type="hidden" name="counted_qty" value="{{ row.counted }}"><input type="hidden" name="unit_valuation" value="{{ row.valuation }}">{% endfor %}
+  {% include "components/page_header.html" with title="بازبینی انبارگردانی" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+
+  <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ شمارش</span><span class="font-bold text-ink">{{ effective_date|fa_jalali }}</span></div>
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شرح</span><span class="font-bold text-ink">{{ form_values.description|default:"—" }}</span></div>
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-1">
+    <span class="text-[15px] font-extrabold text-ink mb-1">سیستم ← شمارش‌شده</span>
+    {% for r in review_rows %}
+      <div class="border-b border-line last:border-0 py-2 flex flex-col gap-0.5 text-[13.5px]">
+        <div class="flex justify-between gap-3">
+          <span class="font-bold text-ink">{{ r.item.name }}</span>
+          <span class="text-ink-soft whitespace-nowrap">{{ r.system|fa_qty }} ← {{ r.counted|fa_qty }} {{ r.item.base_unit }}</span>
+        </div>
+        <div class="text-[12.5px] {% if r.diff < 0 %}text-[#991B1B]{% elif r.diff > 0 %}text-[#15803D]{% else %}text-ink-muted{% endif %}">
+          {% if r.diff < 0 %}کسری {{ r.diff_abs|fa_qty }}{% elif r.diff > 0 %}اضافی {{ r.diff_abs|fa_qty }}{% if r.valuation %} · ارزش هر واحد {{ r.valuation|fa_money:unit }}{% endif %}{% else %}بدون اختلاف{% endif %}
+        </div>
+      </div>
+    {% endfor %}
+    <div class="text-[12.5px] text-ink-muted mt-1">کسری با بهای میانگین کالا و اضافی با بهای میانگین، آخرین خرید یا ارزش واردشده ثبت می‌شود (حساب ۵۱۰۲).</div>
+  </section>
+
+  {% if errors %}
+    <section role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#991B1B]">
+      <div class="font-bold mb-1">پیش از ثبت باید این موارد رفع شوند:</div>
+      <ul class="list-disc pr-5 flex flex-col gap-1">{% for err in errors %}<li>{{ err }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
+    <button type="submit" name="action" value="edit" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">بازگشت و ویرایش</button>
+    <button type="submit" name="action" value="post" {% if errors %}disabled{% endif %} class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت قطعی شمارش</button>
+  </div>
+</form>
+{% endblock %}

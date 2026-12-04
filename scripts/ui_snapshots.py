@@ -414,6 +414,18 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
     print("OK  party adjustment form -> review")
     shot("party_adjustment_review_390.png", full_page=True)
 
+    for path, ready, name in (
+        ("/inventory/counts/", "document.querySelector('input[name=counted_qty]') || document.body.innerText.includes('انبارگردانی')", "stock_count_form_390.png"),
+        ("/ledger/entries/new/", "document.querySelectorAll('select[name=line_account]').length === 2", "manual_journal_form_390.png"),
+        ("/treasury/opening/", "document.querySelector('select[name=line_kind]') || document.body.innerText.includes('ثبت شده است')", "opening_form_390.png"),
+    ):
+        print(f"== 390 {path}")
+        b.viewport(390, 844, remember=True)
+        b.goto(base + path)
+        b.wait_true("window.Alpine && (" + ready + ")", f"{path} ready")
+        print(f"OK  {path}")
+        shot(name, full_page=False)
+
     print("== 390 return form")
     b.viewport(390, 844, remember=True)
     b.goto(base + "/commerce/invoices/?type=sales&pick=return")

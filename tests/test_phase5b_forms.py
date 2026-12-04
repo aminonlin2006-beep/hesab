@@ -621,3 +621,144 @@ def test_return_form_rejects_too_many_and_comma(client, manager_user):
     html = _return_post(client, purch, "", "review").content.decode()
     assert "دست‌کم برای یک قلم تعداد برگشتی وارد کنید" in html
     assert not Invoice.objects.filter(business=biz, invoice_type="purchase_return").exists()
+
+
+# --------------------------------------------------------------------------- stock count (5b-9)
+def _count_env(manager_user):
+    from apps.commerce.services import InvoiceLineInput, create_party, post_invoice
+    from apps.core.types import jalali_to_gregorian
+
+    biz, customer, items = _invoice_env(manager_user)
+    vendor = create_party(business=biz, name="تأمین‌کنندهٔ انبار", is_customer=False, is_vendor=True, actor=manager_user)
+    post_invoice(
+        business=biz, invoice_type="purchase", effective_date=jalali_to_gregorian("1405/09/01"), party=vendor,
+        lines=[InvoiceLineInput(item=items[0], qty_milli=10_000, unit_price_rial=100_000)], actor=manager_user,
+    )
+    return biz, items
+
+
+def _count_post(client, items, counted, valuation, action):
+    return client.post(
+        reverse("inventory:stock_count_list"),
+        {"effective_date_jalali": "1405/09/12", "description": "شمارش آذر", "item_id": [str(it.id) for it in items],
+         "counted_qty": counted, "unit_valuation": valuation, "action": action},
+    )
+
+
+@pytest.mark.django_db
+def test_stock_count_review_then_post(client, manager_user):
+    from apps.inventory.models import StockCount
+
+    biz, items = _count_env(manager_user)
+    client.force_login(manager_user)
+    assert "انبارگردانی" in client.get(reverse("inventory:stock_count_list")).content.decode()
+    html = _count_post(client, items, ["۸", "", ""], ["", "", ""], "review").content.decode()
+    assert "بازبینی انبارگردانی" in html and "۱۰ ← ۸" in html and "کسری ۲" in html
+    assert not StockCount.objects.filter(business=biz).exists()
+    resp = _count_post(client, items, ["۸", "", ""], ["", "", ""], "post")
+    assert resp.status_code == 302
+    line = StockCount.objects.get(business=biz).lines.get()
+    assert line.system_qty_milli == 10_000 and line.diff_qty_milli == -2_000
+
+
+@pytest.mark.django_db
+def test_stock_count_surplus_needs_valuation_and_rejects_comma(client, manager_user):
+    from apps.inventory.models import StockCount
+
+    biz, items = _count_env(manager_user)
+    client.force_login(manager_user)
+    html = _count_post(client, items, ["", "3", ""], ["", "", ""], "review").content.decode()
+    assert "ارزش واحد را وارد کنید" in html and 'value="post" disabled' in html
+    html = _count_post(client, items, ["", "1,5", ""], ["", "", ""], "review").content.decode()
+    assert "برای اعشار از ممیز «٫» یا نقطه استفاده کنید" in html and 'value="1,5"' in html
+    html = _count_post(client, items, ["", "", ""], ["", "", ""], "review").content.decode()
+    assert "دست‌کم برای یک کالا" in html
+    resp = _count_post(client, items, ["", "3", ""], ["", "۵۰٬۰۰۰", ""], "post")
+    assert resp.status_code == 302
+    line = StockCount.objects.get(business=biz).lines.get()
+    assert line.unit_valuation_rial == 500_000 and line.diff_qty_milli == 3_000
+
+
+# --------------------------------------------------------------------------- manual journal (5b-9)
+def _journal_post(client, debits, credits, action, date="1405/09/12"):
+    return client.post(
+        reverse("ledger:entry_create"),
+        {"effective_date_jalali": date, "description": "اجارهٔ آذر", "line_account": ["6102", "1105"],
+         "line_debit": debits, "line_credit": credits, "line_description": ["", ""], "action": action},
+    )
+
+
+@pytest.mark.django_db
+def test_manual_journal_review_then_post_in_toman(client, manager_user):
+    from apps.ledger.models import JournalEntry
+
+    _invoice_env(manager_user)
+    client.force_login(manager_user)
+    html = _journal_post(client, ["۱۰۰٬۰۰۰", ""], ["", "۹۰٬۰۰۰"], "review").content.decode()
+    assert "سند تراز نیست" in html and 'value="post" disabled' in html
+    html = _journal_post(client, ["۱۰۰٬۰۰۰", ""], ["", "۱۰۰٬۰۰۰"], "review").content.decode()
+    assert "بازبینی سند دستی" in html and "۱۰۰٬۰۰۰" in html and "سند تراز نیست" not in html
+    assert not JournalEntry.objects.filter(description="اجارهٔ آذر").exists()
+    resp = _journal_post(client, ["۱۰۰٬۰۰۰", ""], ["", "۱۰۰٬۰۰۰"], "post")
+    assert resp.status_code == 302
+    entry = JournalEntry.objects.get(description="اجارهٔ آذر")
+    assert sorted((ln.account.code, ln.debit, ln.credit) for ln in entry.lines.all()) == [
+        ("1105", 0, 1_000_000), ("6102", 1_000_000, 0)
+    ]
+
+
+@pytest.mark.django_db
+def test_manual_journal_errors_keep_rows(client, manager_user):
+    _invoice_env(manager_user)
+    client.force_login(manager_user)
+    html = _journal_post(client, ["۵۰", "۵۰"], ["۵۰", ""], "review").content.decode()
+    assert "ردیف ۱: فقط یکی از بدهکار یا بستانکار را پر کنید" in html
+    html = _journal_post(client, ["۱۲۳٬۰۰۰", ""], ["", "۱۲۳٬۰۰۰"], "review", date="1405/13/40").content.decode()
+    assert "تاریخ سند نامعتبر است" in html
+    rows = json.loads(re.search(r'<script id="journal-rows" type="application/json">(.*?)</script>', html, re.S).group(1))
+    assert [r["debit"] for r in rows] == ["۱۲۳٬۰۰۰", ""] and rows[1]["credit"] == "۱۲۳٬۰۰۰"
+
+
+# --------------------------------------------------------------------------- opening balance (5b-9)
+def _opening_post(client, customer, cash, action):
+    return client.post(
+        reverse("treasury:opening_balance"),
+        {"effective_date_jalali": "1405/09/01", "description": "شروع کار", "action": action,
+         "line_kind": ["cash_bank", "party"], "line_target": [str(cash.id), str(customer.id)],
+         "line_party_mode": ["ar", "ar"], "line_direction": ["debit", "debit"], "line_qty": ["", ""],
+         "line_amount": ["۵۰۰٬۰۰۰", "۲۰۰٬۰۰۰"], "line_description": ["", ""]},
+    )
+
+
+@pytest.mark.django_db
+def test_opening_review_then_post(client, manager_user):
+    from apps.treasury.models import OpeningBatch
+
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    client.force_login(manager_user)
+    html = _opening_post(client, customer, cash, "review").content.decode()
+    assert "بازبینی اطلاعات اول دوره" in html and "طلب ما از او" in html
+    assert "بستانکار ۷۰۰٬۰۰۰" in html
+    assert not OpeningBatch.objects.filter(business=biz).exists()
+    resp = _opening_post(client, customer, cash, "post")
+    assert resp.status_code == 302
+    batch = OpeningBatch.objects.get(business=biz)
+    assert batch.status == OpeningBatch.STATUS_POSTED
+    assert sorted(batch.lines.values_list("amount_rial", flat=True)) == [2_000_000, 5_000_000]
+    page = client.get(reverse("treasury:opening_balance")).content.decode()
+    assert "ثبت شده است" in page and "معکوس کردن اطلاعات اول دوره" in page
+    html = _opening_post(client, customer, cash, "review").content.decode()
+    assert "قبلاً ثبت شده است" in html
+
+
+@pytest.mark.django_db
+def test_opening_form_errors_are_persian_and_keep_rows(client, manager_user):
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    client.force_login(manager_user)
+    resp = client.post(
+        reverse("treasury:opening_balance"),
+        {"effective_date_jalali": "1405/09/01", "action": "review", "line_kind": ["inventory"], "line_target": [""],
+         "line_party_mode": ["ar"], "line_direction": ["debit"], "line_qty": ["1,5"], "line_amount": ["۳۰۰"], "line_description": [""]},
+    )
+    html = resp.content.decode()
+    assert "ردیف ۱: موجودی کالا را انتخاب کنید" in html and 'id="opening-rows"' in html
