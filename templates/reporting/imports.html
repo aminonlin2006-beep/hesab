@@ -1,21 +1,23 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
 {% block title %}ورود اطلاعات از اکسل | حساب{% endblock %}
+{% block desktop_page_title %}{{ active_nav_section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 {% block content %}
-<h1 class="mb-4 text-xl font-bold text-slate-900">ورود اطلاعات از اکسل با پیش‌نمایش</h1>
-
+<div class="max-w-4xl mx-auto flex flex-col gap-3 pb-4">
+<div class="rounded-card px-4 py-3.5 text-white" style="background-color: {{ active_nav_section.dark|default:'#334155' }}"><h1 class="text-[18px] lg:text-[22px] font-extrabold">ورود اطلاعات از اکسل با پیش‌نمایش</h1></div>
 {% if error_message %}
 <div class="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ error_message }}</div>
 {% endif %}
 
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-3 font-bold text-slate-900">مرحله ۱: بارگذاری و پیش‌نمایش فایل (بدون تغییر در داده‌های مالی)</h2>
+<div class="report-box">
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">مرحله ۱: بارگذاری و پیش‌نمایش فایل (بدون تغییر در داده‌های مالی)</h2>
   <form method="post" enctype="multipart/form-data" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
     {% csrf_token %}
     <input type="hidden" name="action" value="stage">
     <div>
-      <label class="mb-1 block text-xs text-slate-600">نوع داده</label>
-      <select name="import_type" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm">
+      <label class="mb-1.5 block text-[13px] font-bold text-[#334155]">نوع داده</label>
+      <select name="import_type" class="w-full h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
         <option value="parties">اشخاص</option>
         <option value="items">کالا و خدمات (Items)</option>
         {% if can_opening %}
@@ -24,19 +26,19 @@
       </select>
     </div>
     <div>
-      <label class="mb-1 block text-xs text-slate-600">فایل CSV یا اکسل (.xlsx)</label>
+      <label class="mb-1.5 block text-[13px] font-bold text-[#334155]">فایل CSV یا اکسل (.xlsx)</label>
       <input type="file" name="import_file" accept=".csv,.xlsx" required class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
     </div>
     <div class="flex items-end">
-      <button type="submit" class="w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">بارگذاری و پیش‌نمایش</button>
+      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold w-full">بارگذاری و پیش‌نمایش</button>
     </div>
   </form>
 </div>
 
 {% if selected_batch %}
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-2 font-bold text-slate-900">مرحله ۲: گزارش پیش‌نمایش — {{ selected_batch.file_name }}</h2>
-  <p class="mb-3 text-xs text-slate-600">
+<div class="report-box">
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">مرحله ۲: گزارش پیش‌نمایش — {{ selected_batch.file_name }}</h2>
+  <p class="mb-3 text-xs text-ink-muted">
     وضعیت: <strong>{{ selected_batch.get_status_display }}</strong> |
     ردیف معتبر: {{ selected_batch.preview_summary.valid_count|fa_digits }} |
     خطاها: {{ selected_batch.preview_summary.error_count|fa_digits }} |
@@ -72,11 +74,11 @@
 </div>
 {% endif %}
 
-<div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-  <h2 class="mb-3 font-bold text-slate-900">تاریخچه فایل‌های واردشده</h2>
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-      <thead class="bg-slate-50">
+<div class="report-box">
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">تاریخچه فایل‌های واردشده</h2>
+  <div class="overflow-x-auto -mx-1 px-1">
+    <table class="report-table">
+      <thead>
         <tr>
           <th class="px-3 py-2 text-right">فایل</th>
           <th class="px-3 py-2 text-right">نوع</th>
@@ -85,20 +87,21 @@
           <th class="px-3 py-2 text-right">مشاهده</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody>
         {% for b in batches %}
         <tr>
           <td class="px-3 py-2">{{ b.file_name }}</td>
           <td class="px-3 py-2">{{ b.get_import_type_display }}</td>
           <td class="px-3 py-2 font-semibold">{{ b.get_status_display }}</td>
           <td class="px-3 py-2 font-mono text-xs">{{ b.file_sha256|slice:":12" }}…</td>
-          <td class="px-3 py-2"><a href="?batch_id={{ b.id }}" class="text-teal-700 hover:underline">پیش‌نمایش</a></td>
+          <td class="px-3 py-2"><a href="?batch_id={{ b.id }}" class="text-brand-700 hover:underline">پیش‌نمایش</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="px-3 py-3 text-center text-slate-500">هنوز فایلی ثبت نشده است.</td></tr>
+        <tr><td colspan="5" class="px-3 py-3 text-center text-ink-muted">هنوز فایلی ثبت نشده است.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+</div>
 </div>
 {% endblock %}

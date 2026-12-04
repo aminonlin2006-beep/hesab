@@ -41,10 +41,10 @@ columns: desktop header labels for cells. show_badge / show_links add the traili
         {% for r in records %}
           <tr class="border-t border-line hover:bg-[#F8FAFC]">
             {% for cell in r.cells %}
-              <td class="p-2.5 {% if forloop.first %}whitespace-nowrap{% endif %}">{% if forloop.first and r.url %}<a href="{{ r.url }}" class="font-bold text-brand-700 hover:underline">{{ cell }}</a>{% else %}{{ cell }}{% endif %}</td>
+              <td class="p-2.5 {% if forloop.first %}whitespace-nowrap{% endif %}">{% if forloop.first and r.url %}<a href="{{ r.url }}" class="inline-flex items-center min-h-[40px] font-bold text-brand-700 hover:underline">{{ cell }}</a>{% else %}{{ cell }}{% endif %}</td>
             {% endfor %}
             {% if show_badge %}<td class="p-2.5">{% if r.badge %}{% include "components/badge_status.html" with status=r.badge.0 label=r.badge.1 %}{% endif %}</td>{% endif %}
-            {% if show_links %}<td class="p-2.5 whitespace-nowrap"><span class="inline-flex gap-4">{% for label, link in r.links %}<a href="{{ link }}" class="font-bold text-brand-700 hover:underline">{{ label }}</a>{% endfor %}</span></td>{% endif %}
+            {% if show_links %}<td class="p-2.5 whitespace-nowrap"><span class="inline-flex gap-1">{% for label, link in r.links %}<a href="{{ link }}" class="min-h-[40px] px-2.5 rounded-field inline-flex items-center font-bold text-brand-700 hover:bg-bg">{{ label }}</a>{% endfor %}</span></td>{% endif %}
           </tr>
         {% endfor %}
       </tbody>

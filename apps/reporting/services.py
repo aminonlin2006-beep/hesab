@@ -92,7 +92,7 @@ def _report_meta(
         "unofficial_banner": UNOFFICIAL_MANAGEMENT_BANNER if unofficial else "",
         "opening_not_posted": opening_missing,
         "opening_not_posted_message": (
-            "سند افتتاحیه سال مالی گذشته (P-20) هنوز ثبت نشده است؛ مانده‌های انتقالی تا بستن سال قبل به‌صورت موقت محاسبه می‌شوند."
+            "سند افتتاحیه سال مالی گذشته هنوز ثبت نشده است؛ مانده‌های انتقالی تا بستن سال قبل به‌صورت موقت محاسبه می‌شوند."
             if opening_missing
             else ""
         ),
@@ -154,7 +154,7 @@ def _party_chronological_events(
                 "sort_order": 1,
                 "doc_id": opb.id,
                 "doc_type": "opening_party_balance",
-                "doc_label": "مانده افتتاحیه",
+                "doc_label": "ماندهٔ اول دوره",
                 "doc_number": f"OPB-{opb.id}",
                 "description": f"افتتاحیه {opb.get_account_code_display()}",
                 "ar_delta": ar_delta,
@@ -172,7 +172,7 @@ def _party_chronological_events(
                         "sort_order": 1,
                         "doc_id": opb.id,
                         "doc_type": "opening_party_balance_reversal",
-                        "doc_label": "معکوس مانده افتتاحیه",
+                        "doc_label": "معکوس ماندهٔ اول دوره",
                         "doc_number": f"REV-OPB-{opb.id}",
                         "description": f"معکوس افتتاحیه {opb.get_account_code_display()}",
                         "ar_delta": -ar_delta,
@@ -331,9 +331,9 @@ def _party_chronological_events(
                 "sort_order": 4,
                 "doc_id": adj.id,
                 "doc_type": "party_adjustment",
-                "doc_label": "سند تعدیل طرف‌حساب (P-25)",
+                "doc_label": "اصلاح حساب شخص",
                 "doc_number": str(adj.number or adj.id),
-                "description": adj.description or "سند تعدیل طرف‌حساب (P-25)",
+                "description": adj.description or "اصلاح حساب شخص",
                 "ar_delta": ar_delta,
                 "ap_delta": ap_delta,
                 "debit": debit,
@@ -351,7 +351,7 @@ def _party_chronological_events(
                     "sort_order": 4,
                     "doc_id": adj.id,
                     "doc_type": "party_adjustment_reversal",
-                    "doc_label": "معکوس تعدیل طرف‌حساب (P-25)",
+                    "doc_label": "معکوس اصلاح حساب شخص",
                     "doc_number": str(adj.number or adj.id),
                     "description": f"معکوس سند تعدیل {adj.number or adj.id}",
                     "ar_delta": -ar_delta,
@@ -1485,7 +1485,7 @@ def dashboard_kpis(*, fiscal_year: FiscalYear, include_profit: bool = True) -> d
         "generated_at": now_tehran(),
         "opening_not_posted": opening_missing,
         "opening_not_posted_message": (
-            "سند افتتاحیه سال مالی گذشته (P-20) هنوز ثبت نشده است؛ مانده‌ها تا بستن سال قبل به‌صورت موقت محاسبه می‌شوند."
+            "سند افتتاحیه سال مالی گذشته هنوز ثبت نشده است؛ مانده‌ها تا بستن سال قبل به‌صورت موقت محاسبه می‌شوند."
             if opening_missing
             else ""
         ),

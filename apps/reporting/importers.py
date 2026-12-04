@@ -257,7 +257,7 @@ def _validate_parties_rows(
     normalized_rows: list[dict[str, Any]] = []
 
     if "name" not in col_map:
-        errors.append("ستون الزامی «نام طرف‌حساب» (name) در فایل یافت نشد.")
+        errors.append("ستون الزامی «نام» (name) در فایل یافت نشد.")
         return normalized_rows, errors, warnings, formula_cells
 
     existing_names = {
@@ -272,14 +272,14 @@ def _validate_parties_rows(
 
         name = mapped.get("name", "").strip()
         if not name:
-            errors.append(f"ردیف {idx}: نام طرف‌حساب خالی است.")
+            errors.append(f"ردیف {idx}: نام شخص خالی است.")
             continue
         key = name.lower()
         if key in seen_names:
-            errors.append(f"ردیف {idx}: نام طرف‌حساب «{name}» در فایل تکراری است.")
+            errors.append(f"ردیف {idx}: نام شخص «{name}» در فایل تکراری است.")
             continue
         if key in existing_names:
-            errors.append(f"ردیف {idx}: طرف‌حساب «{name}» پیش‌تر در سیستم ثبت شده است.")
+            errors.append(f"ردیف {idx}: شخص «{name}» پیش‌تر در برنامه ثبت شده است.")
             continue
         seen_names.add(key)
 
@@ -290,7 +290,7 @@ def _validate_parties_rows(
             errors.append(f"ردیف {idx}: {exc}")
             continue
         if not is_cust and not is_vend:
-            errors.append(f"ردیف {idx}: طرف‌حساب «{name}» باید دست‌کم مشتری یا فروشنده باشد.")
+            errors.append(f"ردیف {idx}: شخص «{name}» باید دست‌کم مشتری یا تأمین‌کننده باشد.")
             continue
 
         normalized_rows.append(
@@ -517,7 +517,7 @@ def _validate_opening_balance_rows(
         elif line_kind == OpeningBatchLine.KIND_PARTY:
             p = party_by_name.get(ref)
             if p is None:
-                errors.append(f"ردیف {idx}: طرف‌حساب «{ref}» یافت نشد.")
+                errors.append(f"ردیف {idx}: شخص «{ref}» یافت نشد.")
                 continue
             if acc_code not in ("1104", "2101"):
                 acc_code = "1104" if p.is_customer else "2101"

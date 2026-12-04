@@ -236,3 +236,32 @@ def test_login_page_shows_form_to_guests(client, manager_user):
     client.logout()
     resp = client.post(reverse("core:login"), {"username": manager_user.username, "password": "pass-1234-word", "next": "https://evil.example/"})
     assert resp.status_code == 302 and "evil" not in resp["Location"]
+
+
+# --------------------------------------------------------------------------- 5c-4: users, settings
+@pytest.mark.django_db
+def test_users_page_lists_members_without_user_id_field(client, manager_user, accountant_user):
+    client.force_login(manager_user)
+    html = client.get(reverse("core:session_security")).content.decode()
+    assert accountant_user.username in html and "حسابدار" in html and "خروج از همهٔ دستگاه‌ها" in html
+    assert 'name="user_id" value="%d"' % accountant_user.pk in html
+    assert 'type="number"' not in html and "شناسهٔ کاربر" not in html
+    resp = client.post(reverse("core:revoke_sessions"), {"user_id": accountant_user.pk})
+    assert resp.status_code == 302 and resp["Location"] == reverse("core:session_security")
+
+
+@pytest.mark.django_db
+def test_users_page_for_non_manager_shows_only_own_devices(client, operator_user):
+    client.force_login(operator_user)
+    html = client.get(reverse("core:session_security")).content.decode()
+    assert "خروج از همهٔ دستگاه‌های خودم" in html and "کاربران و دسترسی‌ها" not in html.split("<main", 1)[1]
+
+
+@pytest.mark.django_db
+def test_settings_pages_use_new_layout(client, manager_user):
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    client.force_login(manager_user)
+    for name in ("core:settings", "ledger:fiscal_years", "ledger:coa_list", "reporting:imports", "reporting:portable_export"):
+        html = client.get(reverse(name)).content.decode()
+        main = html.split("<main", 1)[1]
+        assert "rounded-card px-4 py-3.5 text-white" in main and "bg-teal-700" not in main, name

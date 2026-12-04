@@ -83,7 +83,36 @@ def logout_view(request: HttpRequest) -> HttpResponse:
 @login_required
 @require_GET
 def session_security_view(request: HttpRequest) -> HttpResponse:
-    return render(request, "core/session_security.html")
+    """«کاربران و دسترسی‌ها» (Fix-26): business users with role and last login; sign-out from all devices."""
+    from apps.core.listing import fa_date, section
+    from apps.core.services import has_business_permission
+
+    business, _ = get_request_business(request)
+    can_manage = business is not None and has_business_permission(request.user, business, "manage_users")
+    members = []
+    if can_manage:
+        for m in (
+            BusinessMembership.objects.filter(business=business)
+            .select_related("user", "role")
+            .order_by("-is_active", "user__username")
+        ):
+            u = m.user
+            members.append(
+                {
+                    "id": u.pk,
+                    "name": u.display_name or u.get_full_name() or u.username,
+                    "username": u.username,
+                    "role": m.role.title,
+                    "last_login": fa_date(u.last_login) if u.last_login else "هنوز وارد نشده",
+                    "is_active": m.is_active and u.is_active,
+                    "is_me": u.pk == request.user.pk,
+                }
+            )
+    return render(
+        request,
+        "core/session_security.html",
+        {"business": business, "members": members, "can_manage": can_manage, "section": section("settings")},
+    )
 
 
 @login_required
@@ -125,8 +154,8 @@ def revoke_sessions_view(request: HttpRequest) -> HttpResponse:
         auth_logout(request)
         messages.success(request, "همه نشست‌های شما لغو شدند.")
         return redirect("core:login")
-    messages.success(request, f"نشست‌های کاربر لغو شدند ({revoked}).")
-    return redirect("core:settings")
+    messages.success(request, f"«{target}» از همهٔ دستگاه‌ها خارج شد.")
+    return redirect("core:session_security")
 
 
 @login_required

@@ -1,17 +1,21 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
 {% block title %}بستن و بازگشایی سال مالی | حساب{% endblock %}
+{% block desktop_page_title %}{{ active_nav_section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 {% block content %}
+<div class="max-w-4xl mx-auto flex flex-col gap-3 pb-4">
+<div class="rounded-card px-4 py-3.5 text-white" style="background-color: {{ active_nav_section.dark|default:'#334155' }}"><h1 class="text-[18px] lg:text-[22px] font-extrabold">بستن و بازگشایی سال مالی: {{ fy.name }}</h1></div>
 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
   <div>
-    <h1 class="text-xl font-bold text-slate-900">بستن و بازگشایی سال مالی: {{ fy.name }}</h1>
-    <p class="text-xs text-slate-600">
+    
+    <p class="text-xs text-ink-muted">
       بازه: {{ fy.start_date|fa_jalali }} تا {{ fy.end_date|fa_jalali }} |
       وضعیت فعلی: <strong>{{ fy.get_status_display }}</strong> |
       قفل اسناد کسب‌وکار: {{ business.lock_date|fa_jalali }}
     </p>
   </div>
-  <a href="{% url 'ledger:fiscal_years' %}" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">بازگشت به سال‌های مالی</a>
+  <a href="{% url 'ledger:fiscal_years' %}" class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink inline-flex items-center justify-center">بازگشت به سال‌های مالی</a>
 </div>
 
 {% if error_message %}
@@ -19,19 +23,19 @@
 {% endif %}
 
 {% if fy.status == "closed" %}
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-  <h2 class="mb-2 text-base font-bold text-slate-900">وضعیت سال مالی بسته</h2>
+<div class="mb-6 rounded-xl border border-line bg-white p-5 shadow-sm">
+  <h2 class="mb-2 text-base font-bold text-ink">وضعیت سال مالی بسته</h2>
   <div class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
     <div class="rounded-lg bg-slate-50 p-3">
-      <div class="text-xs text-slate-500">سند بستن حساب‌ها</div>
+      <div class="text-xs text-ink-muted">سند بستن حساب‌ها</div>
       <div class="mt-1 font-bold">{% if fy.closing_entry %}سند شماره {{ fy.closing_entry.number|fa_digits }}{% else %}بدون گردش موقت{% endif %}</div>
     </div>
     <div class="rounded-lg bg-slate-50 p-3">
-      <div class="text-xs text-slate-500">سال مالی بعدی و سند افتتاحیه</div>
+      <div class="text-xs text-ink-muted">سال مالی بعدی و سند افتتاحیه</div>
       <div class="mt-1 font-bold">{% if next_fy %}{{ next_fy.name }} ({% if next_fy.opening_entry %}سند {{ next_fy.opening_entry.number|fa_digits }}{% else %}بدون مانده انتقالی{% endif %}){% else %}—{% endif %}</div>
     </div>
     <div class="rounded-lg bg-slate-50 p-3">
-      <div class="text-xs text-slate-500">تاریخ قفل فعال</div>
+      <div class="text-xs text-ink-muted">تاریخ قفل فعال</div>
       <div class="mt-1 font-bold">{{ business.lock_date|fa_jalali }}</div>
     </div>
   </div>
@@ -42,30 +46,30 @@
     <h3 class="mb-2 text-sm font-bold text-rose-900">بازگشایی مجدد سال مالی (فقط مدیر — همراه با معکوس و</h3>
     <p class="mb-3 text-xs text-rose-800">بازکردن سال مالی، سند اختتامیه و سند افتتاحیهٔ سال بعد را بدون حذف و با سند معکوس ابطال کرده و تاریخ قفل را به پایان سال قبل برمی‌گرداند.</p>
     <label class="mb-1 block text-xs font-semibold text-rose-900">دلیل بازگشایی (الزامی):</label>
-    <textarea name="reason" rows="2" required placeholder="مثال: اصلاح فاکتور فراموش‌شده پایان سال" class="mb-3 w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm"></textarea>
-    <button type="submit" class="rounded-lg bg-rose-700 px-4 py-2 text-sm font-bold text-white hover:bg-rose-800">بازگشایی سال مالی</button>
+    <textarea name="reason" rows="2" required placeholder="مثال: اصلاح فاکتور فراموش‌شده پایان سال" class="w-full rounded-field border-[1.5px] border-[#CBD5E1] p-3 text-[14px] text-ink bg-surface"></textarea>
+    <button type="submit" class="min-h-[44px] px-5 rounded-field bg-[#B91C1C] text-white text-[14px] font-bold">بازگشایی سال مالی</button>
   </form>
 </div>
 {% else %}
 
 <!-- Pre-Close Blocking Checks -->
-<div class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-  <h2 class="mb-3 text-base font-bold text-slate-900">چک‌لیست پیش از بستن سال مالی (بخش ۱۳)</h2>
+<div class="mb-6 rounded-xl border border-line bg-white p-5 shadow-sm">
+  <h2 class="mb-3 text-base font-bold text-ink">چک‌لیست پیش از بستن سال مالی (بخش ۱۳)</h2>
   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
     <div class="rounded-lg border p-3 {% if not checklist.blocking_drafts %}border-emerald-200 bg-emerald-50{% else %}border-rose-200 bg-rose-50{% endif %}">
-      <div class="text-xs text-slate-600">۱. نبود اسناد پیش‌نویس</div>
+      <div class="text-xs text-ink-muted">۱. نبود اسناد پیش‌نویس</div>
       <div class="mt-1 font-bold">{% if not checklist.blocking_drafts %}تأیید (۰ پیش‌نویس){% else %}نیاز به رسیدگی ({{ checklist.blocking_drafts|length|fa_digits }} پیش‌نویس){% endif %}</div>
     </div>
     <div class="rounded-lg border p-3 {% if checklist.trial_balance_ok %}border-emerald-200 bg-emerald-50{% else %}border-rose-200 bg-rose-50{% endif %}">
-      <div class="text-xs text-slate-600">۲. تراز بودن دفتر کل</div>
+      <div class="text-xs text-ink-muted">۲. تراز بودن دفتر کل</div>
       <div class="mt-1 font-bold">{% if checklist.trial_balance_ok %}تأیید (متوازن){% else %}نامتوازن{% endif %}</div>
     </div>
     <div class="rounded-lg border p-3 {% if checklist.reconciliation_ok %}border-emerald-200 bg-emerald-50{% else %}border-rose-200 bg-rose-50{% endif %}">
-      <div class="text-xs text-slate-600">۳. کنترل و تطبیق حساب‌ها</div>
+      <div class="text-xs text-ink-muted">۳. کنترل و تطبیق حساب‌ها</div>
       <div class="mt-1 font-bold">{% if checklist.reconciliation_ok %}تأیید (اختلاف صفر){% else %}دارای مغایرت{% endif %}</div>
     </div>
     <div class="rounded-lg border p-3 {% if checklist.has_valid_next_fy %}border-emerald-200 bg-emerald-50{% else %}border-rose-200 bg-rose-50{% endif %}">
-      <div class="text-xs text-slate-600">۴. سال مالی پیوسته بعدی</div>
+      <div class="text-xs text-ink-muted">۴. سال مالی پیوسته بعدی</div>
       <div class="mt-1 font-bold">{% if checklist.has_valid_next_fy %}{{ checklist.next_fiscal_year.name }}{% else %}تعریف نشده / بسته{% endif %}</div>
     </div>
   </div>
@@ -98,16 +102,16 @@
     <input type="hidden" name="action" value="create_next_fy">
     <h3 class="mb-2 text-sm font-bold text-teal-900">تعریف سال مالی پیوسته بعدی (شروع: {{ expected_next_start|fa_jalali }})</h3>
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <input type="text" name="next_name" placeholder="مثال: سال مالی ۱۴۰۵" required class="rounded-lg border border-teal-300 bg-white px-3 py-2 text-sm">
-      <input type="text" name="next_end_date_jalali" dir="ltr" placeholder="1405/12/29" required class="rounded-lg border border-teal-300 bg-white px-3 py-2 text-sm">
-      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800">ایجاد سال مالی بعدی</button>
+      <input type="text" name="next_name" placeholder="مثال: سال مالی ۱۴۰۵" required class="w-full h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+      <input type="text" name="next_end_date_jalali" dir="ltr" placeholder="1405/12/29" required class="w-full h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">ایجاد سال مالی بعدی</button>
     </div>
   </form>
   {% endif %}
 </div>
 
 <!-- Warnings & Execution Form -->
-<div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+<div class="rounded-xl border border-line bg-white p-5 shadow-sm">
   {% if checklist.has_warnings %}
   <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
     <div class="mb-1 text-sm font-bold">هشدارهای پیش از بستن سال:</div>
@@ -139,8 +143,8 @@
     {% csrf_token %}
     <input type="hidden" name="action" value="close">
     <div>
-      <label class="mb-1 block text-xs font-medium text-slate-600">سال مالی مقصد برای ثبت سند افتتاحیه:</label>
-      <select name="next_fiscal_year_id" class="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      <label class="mb-1 block text-xs font-medium text-ink-muted">سال مالی مقصد برای ثبت سند افتتاحیه:</label>
+      <select name="next_fiscal_year_id" class="w-full h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface max-w-sm">
         {% for nfy in candidate_next_fys %}
         <option value="{{ nfy.id }}" {% if next_fy and nfy.id == next_fy.id %}selected{% endif %}>{{ nfy.name }} ({{ nfy.start_date|fa_jalali }} تا {{ nfy.end_date|fa_jalali }})</option>
         {% endfor %}
@@ -161,4 +165,5 @@
   {% endif %}
 </div>
 {% endif %}
+</div>
 {% endblock %}

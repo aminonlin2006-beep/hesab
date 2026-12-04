@@ -339,7 +339,30 @@ LIST_PAGES_5C = (
     ("/reporting/management/?section=balance", "report_balance"),
     ("/reporting/parties/?section=statement", "report_party_statement"),
     ("/ledger/reports/trial-balance/?columns=6", "report_trial_balance"),
+    ("/sessions/security/", "users"),
+    ("/settings/", "settings"),
+    ("/ledger/fiscal-years/", "fiscal_years"),
 )
+
+CONTRAST_JS = r"""
+(() => {
+  const parse = c => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(',').map(Number); return {r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1}; };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0.5) return c; } return {r: 255, g: 255, b: 255}; };
+  const bad = [];
+  for (const el of document.querySelectorAll('main *')) {
+    if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+    const st = getComputedStyle(el); const r = el.getBoundingClientRect();
+    if (st.visibility === 'hidden' || st.display === 'none' || !r.width || !r.height || el.closest('[aria-hidden=true]')) continue;
+    if (el.closest('button[disabled]')) continue;
+    const fg = parse(st.color); if (!fg) continue;
+    const l1 = lum(fg), l2 = lum(bgOf(el)); const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    const size = parseFloat(st.fontSize), large = size >= 24 || (size >= 18.6 && parseInt(st.fontWeight) >= 700);
+    if (ratio < (large ? 3 : 4.5)) bad.push(el.textContent.trim().slice(0, 24) + ' ' + ratio.toFixed(2));
+  }
+  return bad;
+})()"""
+
 
 
 def shots_5c(b: "Browser", base: str, shot) -> None:
@@ -358,7 +381,10 @@ def shots_5c(b: "Browser", base: str, shot) -> None:
                 "[...document.querySelectorAll('main a, main button')].filter(e => { const r = e.getBoundingClientRect();"
                 " return r.width && r.height && getComputedStyle(e).display !== 'inline' && r.height < 36; }).length"
             )
-            print(f"OK  {path}: no sideways scroll, small tap targets: {small}")
+            low = b.js(CONTRAST_JS) or []
+            print(f"OK  {path}: no sideways scroll, small tap targets: {small}, low contrast: {len(low)}")
+            for sample in low[:3]:
+                print(f"NOTE low contrast: {sample}")
             shot(f"{name}_{suffix}.png", full_page=False)
 
     b.viewport(390, 844, remember=True)

@@ -298,12 +298,12 @@ def list_party_credit_sources(
                     "party": party,
                     "side": side,
                     "side_label": side_label_adj,
-                    "doc_label": "سند تعدیل طرف‌حساب (P-25)",
+                    "doc_label": "اصلاح حساب شخص",
                     "doc_number": str(adj.number or adj.id),
                     "total_amount": adj.amount_rial,
                     "allocated_amount": adj.amount_rial - cap,
                     "remaining_capacity": cap,
-                    "label": f"سند تعدیل طرف‌حساب {adj.number}",
+                    "label": f"اصلاح حساب شخص {adj.number}",
                 }
             )
 
@@ -438,13 +438,13 @@ def list_party_open_targets(
                     "target_id": adj.id,
                     "party": party,
                     "side": side,
-                    "doc_label": "سند تعدیل طرف‌حساب (P-25)",
+                    "doc_label": "اصلاح حساب شخص",
                     "doc_number": adj.number,
                     "original_amount": adj.amount_rial,
                     "allocated_amount": adj.amount_rial - rem,
                     "open_balance": rem,
                     "settlement_status": "partially_paid" if rem < adj.amount_rial else "open",
-                    "label": f"سند تعدیل طرف‌حساب {adj.number}",
+                    "label": f"اصلاح حساب شخص {adj.number}",
                     "obj": adj,
                 }
             )
@@ -542,7 +542,7 @@ def get_source_remaining_capacity(
             business=business, pk=source_id, status=PartyAdjustment.STATUS_POSTED
         ).first()
         if adj is None or adj.direction != PartyAdjustment.DIR_DECREASE:
-            raise ValidationError("سند تعدیل مبدأ معتبر یافت نشد.")
+            raise ValidationError("اصلاح حساب شخصِ مبدأ معتبر یافت نشد.")
         used = int(
             Allocation.objects.filter(
                 business=business,
@@ -758,16 +758,16 @@ def allocate_amount(
                 status=PartyAdjustment.STATUS_POSTED,
             ).first()
             if adj is None or adj.party_id != source_party.id:
-                raise ValidationError("سند تعدیل مقصد یافت نشد.")
+                raise ValidationError("اصلاح حساب شخصِ مقصد یافت نشد.")
             expected_acc = (
                 PartyAdjustment.ACCOUNT_AR if side == "customer" else PartyAdjustment.ACCOUNT_AP
             )
             if adj.account_code != expected_acc:
-                raise ValidationError("حساب سند تعدیل با جهت تسویه همخوان نیست.")
+                raise ValidationError("حساب اصلاح حساب شخص با جهت تسویه همخوان نیست.")
             open_bal = get_party_adjustment_open_amount(adj)
             if amount_rial > open_bal:
                 raise ValidationError(
-                    f"مبلغ تسویه ({amount_rial}) از مانده باز سند تعدیل ({open_bal}) بیشتر است."
+                    f"مبلغ تسویه ({amount_rial}) از ماندهٔ باز اصلاح حساب شخص ({open_bal}) بیشتر است."
                 )
         else:
             raise ValidationError("نوع مقصد تسویه نامعتبر است.")

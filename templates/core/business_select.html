@@ -2,26 +2,22 @@
 {% block title %}انتخاب کسب‌وکار — حساب{% endblock %}
 
 {% block content %}
-<div class="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-  <h1 class="mb-4 text-lg font-bold text-slate-900">انتخاب کسب‌وکار فعال</h1>
+<div class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="انتخاب کسب‌وکار" subtitle="با کدام کسب‌وکار کار می‌کنید؟" dark_bg="#1E1B4B" %}
   {% if businesses %}
-  <div class="space-y-3">
     {% for biz in businesses %}
-    <form method="post" class="flex items-center justify-between gap-3 rounded-xl border p-4 {% if active_business and active_business.id == biz.id %}border-teal-600 bg-teal-50/50{% else %}border-slate-200{% endif %}">
-      {% csrf_token %}
-      <input type="hidden" name="business_id" value="{{ biz.id }}">
-      <div>
-        <div class="font-semibold text-slate-900">{{ biz.name }}</div>
-        <div class="text-xs text-slate-500">شناسه: {{ biz.code }}</div>
-      </div>
-      <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
-        {% if active_business and active_business.id == biz.id %}فعال{% else %}انتخاب{% endif %}
-      </button>
-    </form>
+      <form method="post" class="bg-surface rounded-card p-3.5 flex items-center justify-between gap-3 border-2 {% if active_business and active_business.id == biz.id %}border-brand-600{% else %}border-line{% endif %}">
+        {% csrf_token %}
+        <input type="hidden" name="business_id" value="{{ biz.id }}">
+        <div class="flex flex-col min-w-0">
+          <span class="text-[15px] font-bold text-ink">{{ biz.name }}</span>
+          <span class="text-[12px] text-ink-muted">شناسه: <bdi dir="ltr">{{ biz.code }}</bdi></span>
+        </div>
+        <button type="submit" class="min-h-[44px] px-5 rounded-field text-[14px] font-bold {% if active_business and active_business.id == biz.id %}bg-[#DCFCE7] text-[#166534]{% else %}bg-brand-600 text-white{% endif %}">{% if active_business and active_business.id == biz.id %}فعال{% else %}انتخاب{% endif %}</button>
+      </form>
     {% endfor %}
-  </div>
   {% else %}
-  <p class="text-sm text-slate-600">هنوز کسب‌وکاری به حساب کاربری شما متصل نشده است.</p>
+    <div class="bg-surface rounded-card p-6 text-center text-[14px] text-ink-muted">هنوز کسب‌وکاری به حساب کاربری شما وصل نشده است.</div>
   {% endif %}
 </div>
 {% endblock %}

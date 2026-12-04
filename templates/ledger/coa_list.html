@@ -2,19 +2,23 @@
 {% load hesabb_tags %}
 {% block title %}جدول حساب‌ها — حساب{% endblock %}
 
+{% block desktop_page_title %}{{ active_nav_section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 {% block content %}
+<div class="max-w-4xl mx-auto flex flex-col gap-3 pb-4">
+<div class="rounded-card px-4 py-3.5 text-white" style="background-color: {{ active_nav_section.dark|default:'#334155' }}"><h1 class="text-[18px] lg:text-[22px] font-extrabold">جدول حساب‌ها (۳ سطحی)</h1></div>
 <div class="space-y-6">
-  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+  <section class="report-box">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-lg font-bold text-slate-900">جدول حساب‌ها (۳ سطحی)</h1>
-        <p class="text-xs text-slate-500">ثبت دستی فقط روی حساب‌های معین فعال و غیرکنترلی مجاز است.</p>
+        
+        <p class="text-xs text-ink-muted">ثبت دستی فقط روی حساب‌های معین فعال و غیرکنترلی مجاز است.</p>
       </div>
       {% if "manage_settings" in user_permissions and not accounts %}
       <form method="post">
         {% csrf_token %}
         <input type="hidden" name="action" value="seed">
-        <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
+        <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">
           ایجاد جدول حساب‌های پیش‌فرض
         </button>
       </form>
@@ -22,8 +26,8 @@
     </div>
 
     {% if "add_account" in user_permissions %}
-    <div class="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
-      <h2 class="mb-3 text-sm font-bold text-slate-800">افزودن حساب معین جدید</h2>
+    <div class="mb-6 rounded-xl border border-line bg-slate-50 p-4">
+      <h2 class="mb-3 text-sm font-bold text-ink">افزودن حساب معین جدید</h2>
       {% if form.non_field_errors %}
       <div class="mb-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{{ form.non_field_errors }}</div>
       {% endif %}
@@ -31,34 +35,34 @@
         {% csrf_token %}
         <input type="hidden" name="action" value="add">
         <div>
-          <label class="mb-1 block text-xs font-medium text-slate-700">{{ form.parent_code.label }}</label>
-          <select name="parent_code" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+          <label class="mb-1 block text-xs font-medium text-ink-soft">{{ form.parent_code.label }}</label>
+          <select name="parent_code" class="w-full h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
             {% for val, lbl in form.parent_code.field.choices %}
             <option value="{{ val }}">{{ lbl }}</option>
             {% endfor %}
           </select>
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium text-slate-700">{{ form.code.label }}</label>
+          <label class="mb-1 block text-xs font-medium text-ink-soft">{{ form.code.label }}</label>
           <input type="text" name="code" value="{{ form.code.value|default:'' }}" dir="ltr" required
-                 class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+                 class="w-full h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
           {% if form.code.errors %}<p class="mt-1 text-xs text-rose-600">{{ form.code.errors|join:" " }}</p>{% endif %}
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium text-slate-700">{{ form.name.label }}</label>
+          <label class="mb-1 block text-xs font-medium text-ink-soft">{{ form.name.label }}</label>
           <input type="text" name="name" value="{{ form.name.value|default:'' }}" required
-                 class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+                 class="w-full h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium text-slate-700">{{ form.normal_balance.label }}</label>
-          <select name="normal_balance" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+          <label class="mb-1 block text-xs font-medium text-ink-soft">{{ form.normal_balance.label }}</label>
+          <select name="normal_balance" class="w-full h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
             {% for val, lbl in form.normal_balance.field.choices %}
             <option value="{{ val }}">{{ lbl }}</option>
             {% endfor %}
           </select>
         </div>
         <div class="flex items-end">
-          <button type="submit" class="w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
+          <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold w-full">
             ثبت معین
           </button>
         </div>
@@ -66,9 +70,9 @@
     </div>
     {% endif %}
 
-    <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
-        <thead class="bg-slate-50 text-xs text-slate-600">
+    <div class="overflow-x-auto -mx-1 px-1">
+      <table class="report-table">
+        <thead>
           <tr>
             <th class="px-3 py-2">کد</th>
             <th class="px-3 py-2">نام حساب</th>
@@ -79,7 +83,7 @@
             <th class="px-3 py-2">عملیات</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-100">
+        <tbody>
           {% for acc in accounts %}
           <tr class="{% if acc.level == 1 %}bg-slate-100 font-bold{% elif acc.level == 2 %}bg-slate-50 font-semibold{% endif %}">
             <td class="px-3 py-2 font-mono text-xs" dir="ltr">{{ acc.code|fa_digits }}</td>
@@ -97,7 +101,7 @@
               {% if acc.is_active %}
               <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">فعال</span>
               {% else %}
-              <span class="rounded-full bg-slate-200 px-2 py-0.5 text-slate-600">غیرفعال</span>
+              <span class="rounded-full bg-slate-200 px-2 py-0.5 text-ink-muted">غیرفعال</span>
               {% endif %}
             </td>
             <td class="px-3 py-2 text-xs">
@@ -114,11 +118,12 @@
             </td>
           </tr>
           {% empty %}
-          <tr><td colspan="7" class="px-3 py-6 text-center text-slate-500">حسابی ثبت نشده است.</td></tr>
+          <tr><td colspan="7" class="px-3 py-6 text-center text-ink-muted">حسابی ثبت نشده است.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </section>
+</div>
 </div>
 {% endblock %}

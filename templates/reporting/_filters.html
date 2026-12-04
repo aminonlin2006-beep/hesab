@@ -2,9 +2,13 @@
 Report filter bar (Phase 5c): fiscal year, optional Jalali date range, optional party or account,
 then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, value)] kept in the query.
 {% endcomment %}
-<form method="get" class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 print:hidden">
+<form method="get" class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 print:hidden" x-data="{ open: false }">
+  <button type="button" @click="open = !open" class="lg:hidden min-h-[44px] flex items-center justify-between gap-2 text-[14px] font-bold text-ink" :aria-expanded="open">
+    <span>فیلترها{% if fy %} · {{ fy.name }}{% endif %}{% if raw_from or raw_to %} · {{ raw_from|default:"…" }} تا {{ raw_to|default:"…" }}{% endif %}</span>
+    <span class="text-brand-700 text-[13px]" x-text="open ? 'بستن' : 'تغییر'">تغییر</span>
+  </button>
   {% for name, value in hidden %}{% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}{% endfor %}
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+  <div class="hidden lg:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5" :style="open ? 'display:grid' : ''">
     {% if fiscal_years %}
       <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>سال مالی</span>
         <select name="fiscal_year" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
