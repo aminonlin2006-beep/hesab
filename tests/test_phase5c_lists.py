@@ -222,3 +222,17 @@ def test_trial_balance_hides_extra_columns_on_phones(client, manager_user):
     assert html.count('class="col-extra') >= 4 and "نمایش همهٔ ستون‌ها" in html
     html = client.get(reverse("ledger:report_trial_balance"), {"columns": "2"}).content.decode()
     assert "نمایش همهٔ ستون‌ها" not in html
+
+
+# --------------------------------------------------------------------------- hotfix: guest login page
+@pytest.mark.django_db
+def test_login_page_shows_form_to_guests(client, manager_user):
+    html = client.get(reverse("core:login"), {"next": "/commerce/invoices/"}).content.decode()
+    assert "<form" in html and 'name="password"' in html and 'name="next" value="/commerce/invoices/"' in html
+    manager_user.set_password("pass-1234-word")
+    manager_user.save()
+    resp = client.post(reverse("core:login") + "?next=/commerce/invoices/", {"username": manager_user.username, "password": "pass-1234-word", "next": "/commerce/invoices/"})
+    assert resp.status_code == 302 and resp["Location"] == "/commerce/invoices/"
+    client.logout()
+    resp = client.post(reverse("core:login"), {"username": manager_user.username, "password": "pass-1234-word", "next": "https://evil.example/"})
+    assert resp.status_code == 302 and "evil" not in resp["Location"]

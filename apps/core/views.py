@@ -50,6 +50,10 @@ def login_view(request: HttpRequest) -> HttpResponse:
             auth_login(request, user)
             audit_login_success(user, ip_addr)
             next_url = request.POST.get("next") or request.GET.get("next")
+            from django.utils.http import url_has_allowed_host_and_scheme
+
+            if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                next_url = None
             return redirect(next_url or "core:dashboard")
         else:
             audit_login_failure(attempted_username, ip_addr)
