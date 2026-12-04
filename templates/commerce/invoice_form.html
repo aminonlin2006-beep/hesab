@@ -238,6 +238,17 @@
       <span>توضیحات فاکتور (اختیاری؛ در چاپ هم می‌آید)</span>
       <textarea name="description" rows="2" class="rounded-field border-[1.5px] border-[#CBD5E1] p-2.5 text-[14px] text-ink bg-surface resize-none">{{ form_values.description }}</textarea>
     </label>
+    <div x-data="{ remind: {% if form_values.remind_date %}true{% else %}false{% endif %} }" class="flex flex-col gap-2">
+      <button type="button" @click="remind = !remind" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600" x-text="remind ? '− بستن قرار تسویه' : '+ قرار تسویه و یادآوری (اختیاری)'"></button>
+      <div x-show="remind" x-cloak class="flex flex-col gap-2">
+        <span class="text-[12.5px] text-ink-muted">مثلاً مشتری گفته ۱۵ روز دیگر تسویه می‌کند. از چند روز قبل تا وقتی تسویه نشده، در صفحهٔ اصلی یادآوری می‌شود. خالی بماند، یادآوری‌ای ساخته نمی‌شود.</span>
+        <div class="grid grid-cols-2 gap-2.5">
+          {% include "components/field_jdate.html" with value=form_values.remind_date input_id="remind-date" label="تاریخ تسویه" name="remind_date" optional=True %}
+          <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>چند روز قبل یادآوری شود</span><input type="text" inputmode="numeric" name="remind_days" value="{{ form_values.remind_days|default:'2' }}" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface"></label>
+        </div>
+        <input type="text" name="remind_note" value="{{ form_values.remind_note }}" maxlength="200" placeholder="یادداشت (اختیاری)" aria-label="یادداشت یادآوری" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+      </div>
+    </div>
     <div x-data="{ ship: {% if form_values.ship_driver_name or form_values.ship_driver_phone or form_values.ship_vehicle or form_values.ship_plate or form_values.ship_destination or form_values.ship_note %}true{% else %}false{% endif %} }" class="flex flex-col gap-2.5">
       <button type="button" @click="ship = !ship" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600" x-text="ship ? '− بستن اطلاعات حمل بار' : '+ اطلاعات حمل بار (اختیاری)'"></button>
       <div x-show="ship" x-cloak class="grid grid-cols-2 gap-2.5">

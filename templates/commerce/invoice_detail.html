@@ -75,6 +75,27 @@
   {% endif %}
 
   {% if invoice.status != 'draft' %}{% include "components/attachments.html" with doc_type="invoice" doc_id=invoice.id %}{% endif %}
+  {% if invoice.status == 'posted' and invoice.invoice_type in 'sales,purchase' and "post_document" in user_permissions %}
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2" x-data="{ edit: false }">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[15px] font-extrabold text-ink">قرار تسویه و یادآوری</span>
+      <button type="button" x-show="!edit" @click="edit = true" class="min-h-[40px] px-3 text-[13px] font-bold text-brand-700">{% if reminder %}تغییر{% else %}+ افزودن{% endif %}</button>
+    </div>
+    {% if reminder %}<span class="text-[13.5px] {% if reminder.is_active %}text-ink{% else %}text-ink-muted line-through{% endif %}">تسویه تا {{ reminder.due_date|fa_jalali }} — یادآوری {{ reminder.days_before|fa_digits }} روز قبل{% if reminder.note %} · {{ reminder.note }}{% endif %}{% if not reminder.is_active %} (خاموش){% endif %}</span>{% endif %}
+    <form x-show="edit" x-cloak method="post" action="{% url 'core:reminder_set' %}" class="flex flex-col gap-2">
+      {% csrf_token %}
+      <input type="hidden" name="doc_type" value="invoice"><input type="hidden" name="doc_id" value="{{ invoice.id }}"><input type="hidden" name="next" value="{{ request.path }}">
+      <div class="grid grid-cols-2 gap-2.5">
+        {% if reminder %}{% include "components/field_jdate.html" with value=reminder.due_date|fa_jalali input_id="rem-date" label="تاریخ تسویه" name="due_date_jalali" optional=True %}{% else %}{% include "components/field_jdate.html" with value="" input_id="rem-date" label="تاریخ تسویه" name="due_date_jalali" optional=True %}{% endif %}
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>چند روز قبل</span><input type="text" inputmode="numeric" name="days_before" value="{{ reminder.days_before|default:'2' }}" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface"></label>
+      </div>
+      <input type="text" name="note" value="{{ reminder.note|default:'' }}" maxlength="200" placeholder="یادداشت (اختیاری)" aria-label="یادداشت" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+      <label class="flex items-center gap-2 min-h-[44px] text-[14px] text-ink"><input type="checkbox" name="is_active" class="w-5 h-5" {% if not reminder or reminder.is_active %}checked{% endif %}> یادآوری روشن باشد</label>
+      <button type="submit" class="self-start min-h-[44px] px-5 rounded-field bg-brand-600 text-white text-[14px] font-bold">ذخیره</button>
+    </form>
+  </section>
+  {% endif %}
+
 
   {% if invoice.status == 'draft' and "post_document" in user_permissions %}
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">

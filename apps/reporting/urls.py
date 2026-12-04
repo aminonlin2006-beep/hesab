@@ -17,6 +17,7 @@ urlpatterns = [
     path("management/", views.management_reports_view, name="management"),
     path("reconciliation/", views.reconciliation_report_view, name="reconciliation"),
     path("imports/", views.import_workflow_view, name="imports"),
+    path("imports/template/", views.import_template_view, name="import_template"),
     path("export/", views.portable_export_view, name="portable_export"),
     path("fiscal-years/<int:fy_id>/close/", views.fiscal_year_close_view, name="fiscal_year_close"),
 ]

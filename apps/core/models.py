@@ -454,3 +454,31 @@ class Attachment(models.Model):
         verbose_name = "پیوست"
         verbose_name_plural = "پیوست‌ها"
         ordering = ["id"]
+
+
+class Reminder(models.Model):
+    """Batch 5: «یادآوری» on a document — e.g. the customer promised to pay on a date.
+
+    Separate from the document so it can be changed or switched off after posting (posted rows
+    are immutable). Generic doc_type/doc_id like Attachment: invoices now, cheques and CRM later.
+    """
+
+    business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="reminders")
+    doc_type = models.CharField("نوع سند", max_length=32, db_index=True)
+    doc_id = models.PositiveBigIntegerField("شناسهٔ سند", db_index=True)
+    due_date = models.DateField("تاریخ موعد", db_index=True)
+    days_before = models.PositiveSmallIntegerField("چند روز قبل یادآوری شود", default=2)
+    note = models.CharField("یادداشت", max_length=200, blank=True, default="")
+    is_active = models.BooleanField("روشن", default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "یادآوری"
+        verbose_name_plural = "یادآوری‌ها"
+        ordering = ["due_date", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["business", "doc_type", "doc_id"], name="uq_reminder_doc"),
+        ]

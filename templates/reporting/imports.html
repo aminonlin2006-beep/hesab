@@ -12,6 +12,12 @@
 
 <div class="report-box">
   <h2 class="mb-2 text-[15px] font-extrabold text-ink">مرحله ۱: بارگذاری و پیش‌نمایش فایل (بدون تغییر در داده‌های مالی)</h2>
+  <div class="mb-3 flex flex-wrap items-center gap-2 text-[13px]">
+    <span class="font-bold text-ink-soft">فایل نمونه را بگیرید، پر کنید و همین‌جا بارگذاری کنید:</span>
+    <a href="{% url 'reporting:import_template' %}?type=parties" class="min-h-[40px] px-3 rounded-field border border-line bg-surface font-bold text-brand-700 flex items-center">نمونهٔ اشخاص</a>
+    <a href="{% url 'reporting:import_template' %}?type=items" class="min-h-[40px] px-3 rounded-field border border-line bg-surface font-bold text-brand-700 flex items-center">نمونهٔ کالا و خدمات</a>
+    {% if can_opening %}<a href="{% url 'reporting:import_template' %}?type=opening_balance" class="min-h-[40px] px-3 rounded-field border border-line bg-surface font-bold text-brand-700 flex items-center">نمونهٔ اول دوره</a>{% endif %}
+  </div>
   <form method="post" enctype="multipart/form-data" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
     {% csrf_token %}
     <input type="hidden" name="action" value="stage">

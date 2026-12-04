@@ -258,6 +258,11 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
     dash_data = get_dashboard_data(business, request.user, perms) if business is not None else {}
     if business is not None and "view_reports" in perms:
         dash_data["top_debtors"] = _top_debtors(business)
+    if business is not None and "post_document" in perms:
+        from apps.core.reminders import due_reminders
+        from apps.core.types import today_tehran
+
+        dash_data["due_reminders"] = due_reminders(business, today_tehran())
     return render(
         request,
         "core/dashboard.html",

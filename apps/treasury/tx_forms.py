@@ -38,7 +38,7 @@ GROUPS: dict[str, dict] = {
     "expense": {
         "title": "ثبت هزینه",
         "types": [(T.TX_EXPENSE_CASH, "پرداخت‌شده"), (T.TX_EXPENSE_ACCRUED, "پرداخت‌نشده")],
-        "section": "treasury",
+        "section": "purchase",
     },
     "transfer": {"title": "انتقال وجه", "types": [(T.TX_TRANSFER, "انتقال")], "section": "treasury"},
     "owner": {

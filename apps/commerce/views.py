@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.commerce.models import Invoice, InvoiceLine, Party
 from apps.commerce.previews import invoice_party_balances, invoice_share_text
 from apps.inventory.services import next_item_code
+from apps.core.reminders import reminder_for
 from apps.commerce.services import (
     InvoiceLineInput,
     create_draft_invoice,
@@ -518,6 +519,24 @@ def _render_invoice_review(
     )
 
 
+def _save_form_reminder(request: HttpRequest, business, inv) -> None:
+    """Batch 5: «قرار تسویه» typed in the invoice form becomes a reminder (optional)."""
+    raw = (request.POST.get("remind_date") or "").strip()
+    if not raw or inv is None or inv.status != Invoice.STATUS_POSTED:
+        return
+    from apps.core.reminders import set_reminder
+
+    try:
+        days = request.POST.get("remind_days") or "2"
+        set_reminder(
+            business=business, doc_type="invoice", doc_id=inv.id, due_date=parse_form_date(raw, label="تاریخ تسویه"),
+            days_before=int(normalize_digits(days)) if normalize_digits(days).isdigit() else 2,
+            note=(request.POST.get("remind_note") or "")[:200], is_active=True, actor=request.user,
+        )
+    except (ValueError, ValidationError):
+        messages.warning(request, "فاکتور ثبت شد، ولی تاریخ یادآوری نامعتبر بود؛ از صفحهٔ فاکتور دوباره بزنید.")
+
+
 def _after_post(inv, then_print: bool) -> HttpResponse:
     """After «ثبت»: the invoice page; after «ثبت و چاپ»: the print page."""
     if then_print:
@@ -556,6 +575,9 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
         "sale_mode": request.POST.get("sale_mode", request.GET.get("mode", SALE_CREDIT)),
         "financial_account_id": request.POST.get("financial_account_id", ""),
         "replaces_id": request.POST.get("replaces_id", ""),
+        "remind_date": request.POST.get("remind_date", ""),
+        "remind_days": request.POST.get("remind_days", "2"),
+        "remind_note": request.POST.get("remind_note", ""),
     }
     for key, _label, _kind in SHIP_FIELDS:
         form_values[f"ship_{key}"] = request.POST.get(f"ship_{key}", "")
@@ -650,6 +672,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                 messages.success(
                     request, f"فاکتور شماره {inv.number} ثبت شد و جای فاکتور شماره {original.number} را گرفت."
                 )
+                _save_form_reminder(request, business, inv)
                 return _after_post(inv, then_print)
             elif action == "draft":
                 if original is not None:
@@ -708,6 +731,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     shipping=shipping,
                 )
                 messages.success(request, f"فاکتور شماره {inv.number} ثبت قطعی شد.")
+                _save_form_reminder(request, business, inv)
                 return _after_post(inv, then_print)
             else:  # "review": read-only preflight, nothing is saved
                 if not line_inputs:
@@ -930,6 +954,7 @@ def invoice_detail_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
         and has_business_permission(request.user, business, PERM_REVERSE_DOCUMENT),
         "replaced_by": inv.replaced_by.order_by("id").first(),
         "status_label": "پیش‌فاکتور" if inv.status == Invoice.STATUS_DRAFT else inv.get_status_display(),
+        "reminder": reminder_for(business, "invoice", inv.id),
         "share_text": invoice_share_text(inv, business.display_currency) if inv.status != Invoice.STATUS_REVERSED else "",
     }
     for hook in _INVOICE_DETAIL_CONTEXT_HOOKS:

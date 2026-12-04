@@ -831,3 +831,95 @@ def _balance_share(business, party) -> str:
     from apps.commerce.previews import party_balance_share_text
 
     return party_balance_share_text(business, party, business.display_currency)
+
+
+# ---------------------------------------------------------------- batch 5: sample Excel files
+IMPORT_TEMPLATES = {
+    "parties": {
+        "title": "اشخاص",
+        "columns": ["نام", "تلفن", "مشتری", "تأمین‌کننده", "گروه", "شرایط پرداخت"],
+        "samples": [["مشتری نمونه", "09121234567", "بله", "خیر", "خریداران عمده", "۳۰ روزه"],
+                    ["تأمین‌کنندهٔ نمونه", "06142223344", "خیر", "بله", "", ""]],
+        "help": [
+            ("نام", "الزامی؛ نام شخص یا شرکت."),
+            ("تلفن", "اختیاری."),
+            ("مشتری / تأمین‌کننده", "بله یا خیر؛ اگر خالی بماند خودکار از اولین سند معلوم می‌شود."),
+            ("گروه، شرایط پرداخت", "اختیاری."),
+        ],
+    },
+    "items": {
+        "title": "کالا و خدمات",
+        "columns": ["نوع", "کد", "نام", "واحد", "قیمت فروش", "بارکد", "واحد فرعی", "ضریب تبدیل", "فقط صحیح"],
+        "samples": [["goods", "101", "کالای نمونه", "عدد", "250000", "", "کارتن", "12", "بله"],
+                    ["service", "201", "خدمت نمونه", "بار", "500000", "", "", "", "بله"]],
+        "help": [
+            ("نوع", "goods برای کالا، service برای خدمت."),
+            ("کد", "یکتا؛ برای هر ردیف یک کد بنویسید."),
+            ("نام، واحد", "الزامی؛ واحد مثل عدد، کیلوگرم، جعبه."),
+            ("قیمت فروش", "به ریال، بدون جداکننده."),
+            ("واحد فرعی، ضریب تبدیل", "اختیاری؛ مثلاً کارتن و ۱۲ یعنی هر کارتن ۱۲ عدد."),
+            ("فقط صحیح", "بله اگر تعداد اعشاری ندارد."),
+        ],
+    },
+    "opening_balance": {
+        "title": "اطلاعات اول دوره",
+        "columns": ["تاریخ", "نوع ردیف", "مرجع", "ماهیت", "مبلغ", "تعداد", "کد حساب", "شرح"],
+        "samples": [["1405/01/01", "صندوق", "صندوق اصلی", "بدهکار", "50000000", "", "", "موجودی صندوق"],
+                    ["1405/01/01", "طرف حساب", "مشتری نمونه", "بدهکار", "12000000", "", "", "طلب از مشتری"],
+                    ["1405/01/01", "کالا", "101", "بدهکار", "30000000", "120", "", "موجودی اول دوره"]],
+        "help": [
+            ("تاریخ", "شمسی، مثل ۱۴۰۵/۰۱/۰۱."),
+            ("نوع ردیف", "صندوق، بانک، طرف حساب، کالا یا حساب."),
+            ("مرجع", "نام صندوق/بانک، نام شخص، کد کالا یا نام حساب."),
+            ("ماهیت", "بدهکار یا بستانکار (طلب از کسی = بدهکار، بدهی به کسی = بستانکار)."),
+            ("مبلغ", "به ریال، بدون جداکننده."),
+            ("تعداد", "فقط برای کالا."),
+            ("کد حساب", "فقط برای نوع «حساب»."),
+        ],
+    },
+}
+
+
+@login_required
+@require_GET
+def import_template_view(request: HttpRequest) -> HttpResponse:
+    """«دانلود فایل نمونه»: an .xlsx with the right headers, sample rows and a help sheet."""
+    import io
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+    spec = IMPORT_TEMPLATES.get(request.GET.get("type", ""))
+    if spec is None:
+        return redirect("reporting:imports")
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "داده‌ها"
+    ws.sheet_view.rightToLeft = True
+    ws.append(spec["columns"])
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+        cell.fill = PatternFill("solid", fgColor="DBEAFE")
+    for row in spec["samples"]:
+        ws.append(row)
+    for idx in range(1, len(spec["columns"]) + 1):
+        ws.column_dimensions[ws.cell(row=1, column=idx).column_letter].width = 18
+    guide = wb.create_sheet("راهنما")
+    guide.sheet_view.rightToLeft = True
+    guide.append(["ستون", "توضیح"])
+    for cell in guide[1]:
+        cell.font = Font(bold=True)
+    for name, text in spec["help"]:
+        guide.append([name, text])
+    guide.append([])
+    guide.append(["نکته", "ردیف‌های نمونه را پاک کنید و داده‌های خودتان را بنویسید؛ نام ستون‌ها را تغییر ندهید."])
+    guide.column_dimensions["A"].width = 24
+    guide.column_dimensions["B"].width = 80
+    buf = io.BytesIO()
+    wb.save(buf)
+    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp["Content-Disposition"] = f'attachment; filename="hesabb-sample-{request.GET.get("type")}.xlsx"'
+    return resp

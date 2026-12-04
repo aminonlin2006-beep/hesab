@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from apps.core import attachments, views
+from apps.core import attachments, reminders, views
 
 app_name = "core"
 
@@ -14,6 +14,7 @@ urlpatterns = [
     path("sessions/security/", views.session_security_view, name="session_security"),
     path("users/new/", views.member_create_view, name="member_create"),
     path("attachments/new/", attachments.attachment_upload_view, name="attachment_upload"),
+    path("reminders/set/", reminders.reminder_set_view, name="reminder_set"),
     path("attachments/<int:attachment_id>/", attachments.attachment_file_view, name="attachment_file"),
     path("attachments/<int:attachment_id>/delete/", attachments.attachment_delete_view, name="attachment_delete"),
     path("users/<int:membership_id>/", views.member_update_view, name="member_update"),

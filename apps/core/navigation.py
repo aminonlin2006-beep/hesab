@@ -26,13 +26,14 @@ NAV_SECTIONS: list[dict[str, Any]] = [
     },
     {
         "id": "purchase",
-        "label": "خرید",
+        "label": "خرید و هزینه",
         "color": "#EA580C",
         "tint": "#FFEDD5",
         "dark": "#C2410C",
         "icon": "cart",
         "items": [
             {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "doc"},
+            {"label": "ثبت هزینه", "url_name": "treasury:tx_create", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc"},
             {"label": "برگشت از خرید", "url_name": "commerce:invoice_list", "query": "type=purchase&pick=return", "perm": "post_document", "icon": "ret"},
             {"label": "فهرست فاکتورهای خرید", "url_name": "commerce:invoice_list", "query": "type=purchase", "perm": "view_reports", "icon": "list"},
             {"label": "بستانکاران", "url_name": "commerce:party_list", "query": "balance=creditor", "perm": "view_reports", "icon": "users"},
@@ -49,7 +50,6 @@ NAV_SECTIONS: list[dict[str, Any]] = [
         "items": [
             {"label": "دریافت", "url_name": "treasury:tx_create", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow"},
             {"label": "پرداخت", "url_name": "treasury:tx_create", "query": "tx_type=payment", "perm": "post_document", "icon": "outArrow"},
-            {"label": "ثبت هزینه", "url_name": "treasury:tx_create", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc"},
             {"label": "انتقال وجه", "url_name": "treasury:tx_create", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap"},
             {"label": "برداشت و آوردهٔ مالک", "url_name": "treasury:tx_create", "query": "tx_type=owner_draw", "perm": "owner_equity", "icon": "users"},
             {"label": "سایر دریافت و پرداخت", "url_name": "treasury:tx_create", "query": "tx_type=free_cash_entry", "perm": "manual_journal", "icon": "doc", "advanced": True},
