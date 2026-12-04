@@ -12,9 +12,14 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
 from apps.core.context_processors import get_request_business
-from apps.core.permissions import PERM_ADD_ACCOUNT, PERM_POST_STOCK_COUNT, PERM_VIEW_REPORTS
+from apps.core.permissions import (
+    PERM_ADD_ACCOUNT,
+    PERM_CHANGE_NEGATIVE_POLICY,
+    PERM_POST_STOCK_COUNT,
+    PERM_VIEW_REPORTS,
+)
 from apps.core.services import extract_client_ip, require_business_permission
-from apps.core.types import format_jalali, parse_qty_milli, parse_rial, today_tehran
+from apps.core.types import format_jalali, parse_qty_milli, today_tehran
 from apps.inventory.models import (
     Item,
     StockBalance,
@@ -36,6 +41,8 @@ from apps.ledger.models import Account
 @login_required
 @require_http_methods(["GET", "POST"])
 def item_list_view(request: HttpRequest) -> HttpResponse:
+    from apps.core.form_inputs import form_error_message, parse_form_amount
+
     business, _ = get_request_business(request)
     if business is None:
         return redirect("core:business_select")
@@ -79,13 +86,16 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                 item = get_object_or_404(Item, pk=request.POST.get("item_id"), business=business)
                 item.name = (request.POST.get("name") or item.name).strip()
                 item.barcode = (request.POST.get("barcode") or "").strip()
-                item.default_sale_price = parse_rial(request.POST.get("default_sale_price", "0") or "0")
+                item.default_sale_price = parse_form_amount(
+                    request.POST.get("default_sale_price"), business.display_currency, label="قیمت فروش"
+                )
                 item.is_active = request.POST.get("is_active", "on") == "on"
                 item.save()
                 messages.success(request, f"مشخصات «{item.name}» ویرایش شد.")
             else:
-                sale_raw = (request.POST.get("default_sale_price") or "0").strip()
-                sale_price = parse_rial(sale_raw) if sale_raw else 0
+                sale_price = parse_form_amount(
+                    request.POST.get("default_sale_price"), business.display_currency, label="قیمت فروش"
+                )
                 rev_code = (request.POST.get("revenue_account_code") or "").strip() or None
                 unit_name = (request.POST.get("alt_unit_name") or "").strip()
                 alt_factor_raw = (request.POST.get("alt_unit_factor") or "").strip()
@@ -111,7 +121,15 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                 messages.success(request, f"«{item.name}» با کد {item.code} ثبت شد.")
             return redirect("inventory:item_list")
         except (ValueError, ValidationError) as exc:
-            messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
+            messages.error(request, form_error_message(exc))
+
+    from django.db.models import Q
+    from django.urls import reverse
+
+    from apps.commerce.previews import amount_input_text
+    from apps.core.listing import chips, fa_money, fa_number, section
+    from apps.core.services import has_business_permission
+    from apps.core.types import format_qty_milli, normalize_digits, to_persian_digits
 
     items = (
         Item.objects.filter(business=business)
@@ -120,13 +138,58 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
         .order_by("code")
     )
     pick_kardex = request.GET.get("pick") == "kardex"
+    kind = request.GET.get("kind", "")
     if pick_kardex:
         items = items.filter(item_type=Item.TYPE_GOODS)
+    elif kind in (Item.TYPE_GOODS, Item.TYPE_SERVICE):
+        items = items.filter(item_type=kind)
+    else:
+        kind = ""
+    query = (request.GET.get("q") or "").strip()[:150]
+    if query:
+        code = normalize_digits(query)
+        items = items.filter(Q(name__icontains=query) | Q(code__icontains=code) | Q(barcode=code))
+    items = list(items[:300])
     revenue_accounts = Account.objects.filter(
         business=business,
         is_postable=True,
         is_active=True,
     ).filter(code__regex=r"^4[12]").order_by("code")
+
+    unit = business.display_currency
+    can_edit = has_business_permission(request.user, business, PERM_ADD_ACCOUNT)
+    can_policy = has_business_permission(request.user, business, PERM_CHANGE_NEGATIVE_POLICY)
+    base = reverse("inventory:item_list")
+    records = []
+    for it in items:
+        goods = it.item_type == Item.TYPE_GOODS
+        stock = sum(b.qty_milli for b in it.stock_balances.all())
+        stock_text = (
+            to_persian_digits(format_qty_milli(stock)).translate({ord(","): "٬", ord("."): "٫"}) + " " + it.base_unit
+            if goods
+            else "خدمت"
+        )
+        kardex = reverse("inventory:item_kardex", args=[it.id]) if goods else ""
+        links = []
+        if goods and not pick_kardex:
+            links.append(("کاردکس", kardex))
+        if (can_edit or can_policy) and not pick_kardex:
+            links.append(("ویرایش", f"{base}?edit={it.id}"))
+        price = fa_money(it.default_sale_price, unit) if it.default_sale_price else "—"
+        records.append(
+            {
+                "title": it.name,
+                "url": kardex if pick_kardex else "",
+                "meta": f"کد {fa_number(it.code)} · " + ("موجودی: " + stock_text if goods else "خدمت"),
+                "amount": ("قیمت فروش: " + price) if it.default_sale_price else "",
+                "badge": None if it.is_active else ("reversed", "غیرفعال"),
+                "cells": [fa_number(it.code), it.name, f"{it.get_item_type_display()} ({it.base_unit})", stock_text, price],
+                "links": links,
+            }
+        )
+    editing = None
+    if (can_edit or can_policy) and request.GET.get("edit", "").isdigit():
+        editing = Item.objects.filter(business=business, pk=int(request.GET["edit"])).prefetch_related("unit_conversions").first()
 
     return render(
         request,
@@ -136,6 +199,18 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
             "items": items,
             "pick_kardex": pick_kardex,
             "revenue_accounts": revenue_accounts,
+            "records": records,
+            "query": query,
+            "editing": editing,
+            "editing_price": amount_input_text(editing.default_sale_price, unit) if editing and editing.default_sale_price else "",
+            "can_edit": can_edit,
+            "can_policy": can_policy,
+            "form_open": request.method == "POST",
+            "kind_chips": [] if pick_kardex else chips(base, "kind", [("", "همه"), (Item.TYPE_GOODS, "کالا"), (Item.TYPE_SERVICE, "خدمت")], kind, keep={"q": query}),
+            "filter_hidden": [("kind", kind), ("pick", "kardex" if pick_kardex else "")],
+            "list_columns": ["کد", "نام", "نوع و واحد", "موجودی", "قیمت فروش"],
+            "unit_label": "تومان" if unit == "toman" else "ریال",
+            "section": section("stock"),
         },
     )
 

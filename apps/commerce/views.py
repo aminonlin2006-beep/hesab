@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q, Sum
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.commerce.models import Invoice, InvoiceLine, Party
@@ -126,16 +127,64 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
         except ValidationError as exc:
             messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
 
+    from apps.commerce.previews import balance_text, party_balances
+    from apps.core.listing import chips, fa_number, section
+
     parties = Party.objects.filter(business=business).order_by("-is_system", "name")
     role = request.GET.get("role", "")
     if role == "customer":
         parties = parties.filter(is_customer=True)
     elif role == "vendor":
         parties = parties.filter(is_vendor=True)
+    else:
+        role = ""
+    query = (request.GET.get("q") or "").strip()[:150]
+    if query:
+        parties = parties.filter(Q(name__icontains=query) | Q(phone__icontains=normalize_digits(query)))
+    parties = list(parties[:300])
+    balances = party_balances(business, [p.id for p in parties])
+    unit = business.display_currency
+    from apps.core.permissions import PERM_ADD_ACCOUNT
+    from apps.core.services import has_business_permission
+
+    can_edit = has_business_permission(request.user, business, PERM_ADD_ACCOUNT)
+    base = reverse("commerce:party_list")
+    records = []
+    for party in parties:
+        roles = "، ".join(r for r, on in (("مشتری", party.is_customer), ("تأمین‌کننده", party.is_vendor)) if on) or "—"
+        bal = balance_text(balances.get(party.id, 0), unit)
+        links = [("صورت‌حساب", reverse("reporting:parties") + f"?section=statement&party_id={party.id}")]
+        if can_edit and not party.is_system:
+            links.append(("ویرایش", f"{base}?edit={party.id}" + (f"&role={role}" if role else "")))
+        records.append(
+            {
+                "title": party.name + (" (سیستمی)" if party.is_system else ""),
+                "meta": roles + (" · " + fa_number(party.phone) if party.phone else ""),
+                "amount": "مانده: " + bal,
+                "badge": None if party.is_active else ("reversed", "غیرفعال"),
+                "cells": [party.name, roles, fa_number(party.phone) if party.phone else "—", party.payment_terms or "—", bal],
+                "links": links,
+            }
+        )
+    editing = None
+    if can_edit and request.GET.get("edit", "").isdigit():
+        editing = Party.objects.filter(business=business, pk=int(request.GET["edit"]), is_system=False).first()
     return render(
         request,
         "commerce/parties.html",
-        {"business": business, "parties": parties, "party_role": role},
+        {
+            "business": business,
+            "parties": parties,
+            "party_role": role,
+            "records": records,
+            "query": query,
+            "editing": editing,
+            "form_open": request.method == "POST",
+            "role_chips": chips(base, "role", [("", "همه"), ("customer", "مشتریان"), ("vendor", "تأمین‌کنندگان")], role, keep={"q": query}),
+            "list_columns": ["نام", "نقش", "تلفن", "شرایط پرداخت", "مانده"],
+            "role_hidden": [("role", role)],
+            "section": section("people"),
+        },
     )
 
 
@@ -176,12 +225,56 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
         if normalized.isascii() and normalized.isdecimal() and len(normalized) <= 18:
             matches |= Q(number=int(normalized))
         invoices = invoices.filter(matches)
-    invoices = invoices.order_by("-effective_date", "-id")[:100]
+    invoices = list(invoices.order_by("-effective_date", "-id")[:100])
 
+    from apps.core.listing import chips, fa_date, fa_money, fa_number, section, status_badge
+
+    unit = business.display_currency
+    records = []
+    for inv in invoices:
+        number = fa_number(inv.number) if inv.number else "پیش‌نویس"
+        url = (
+            reverse("commerce:invoice_return", args=[inv.id])
+            if pick_return
+            else reverse("commerce:invoice_detail", args=[inv.id])
+        )
+        records.append(
+            {
+                "title": f"{inv.get_invoice_type_display()} {number if inv.number else ''}".strip(),
+                "url": url,
+                "meta": inv.party.name,
+                "date": fa_date(inv.effective_date),
+                "amount": fa_money(inv.net_total_rial, unit),
+                "badge": status_badge(inv.status, inv.get_status_display()),
+                "cells": [number, inv.get_invoice_type_display(), inv.party.name, fa_date(inv.effective_date), fa_money(inv.net_total_rial, unit)],
+            }
+        )
+    base = reverse("commerce:invoice_list")
+    type_chips = [] if pick_return else chips(
+        base,
+        "type",
+        [("", "همه"), (Invoice.TYPE_SALES, "فروش"), (Invoice.TYPE_PURCHASE, "خرید"),
+         (Invoice.TYPE_SALES_RETURN, "برگشت از فروش"), (Invoice.TYPE_PURCHASE_RETURN, "برگشت از خرید")],
+        inv_type,
+        keep={"q": query},
+    )
+    is_purchase = inv_type in (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN)
     return render(
         request,
         "commerce/invoice_list.html",
-        {"business": business, "invoices": invoices, "inv_type": inv_type, "pick_return": pick_return, "query": query},
+        {
+            "business": business,
+            "invoices": invoices,
+            "inv_type": inv_type,
+            "pick_return": pick_return,
+            "query": query,
+            "records": records,
+            "type_chips": type_chips,
+            "section": section("purchase" if is_purchase else "sales"),
+            "filter_hidden": [("type", inv_type), ("pick", "return" if pick_return else "")],
+            "list_columns": ["شماره", "نوع", "شخص", "تاریخ", "مبلغ"],
+            "empty_subtitle": "عبارت جست‌وجو را تغییر دهید." if query else ("فقط فاکتورهای قطعی قابل برگشت‌اند." if pick_return else "هنوز فاکتوری ثبت نشده است."),
+        },
     )
 
 

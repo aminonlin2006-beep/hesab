@@ -763,8 +763,10 @@ def test_stage5_rtl_ui_views(client, business, s5_env, manager_user, accountant_
         reverse("treasury:tx_list"),
         reverse("treasury:tx_detail", args=[tx.id]),
         reverse("treasury:account_turnover", args=[cash.id]),
-        reverse("treasury:cash_sale"),
     ):
         resp = client.get(url)
         assert resp.status_code == 200
         assert 'dir="rtl"' in resp.content.decode("utf-8")
+    # Phase 5c: the old quick cash sale page now opens the invoice form in cash mode.
+    resp = client.get(reverse("treasury:cash_sale"))
+    assert resp.status_code == 302 and resp["Location"].endswith("?type=sales&mode=cash")

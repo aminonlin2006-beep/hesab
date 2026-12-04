@@ -52,6 +52,31 @@ def party_ledger_balance(business, party_id: int) -> int:
     return int(totals["d"] or 0) - int(totals["c"] or 0)
 
 
+def party_balances(business, party_ids) -> dict[int, int]:
+    """party_ledger_balance for many parties in one query."""
+    from apps.ledger.models import Account, JournalEntry, JournalLine
+
+    rows = (
+        JournalLine.objects.filter(
+            journal_entry__business=business,
+            journal_entry__status__in=(JournalEntry.STATUS_POSTED, JournalEntry.STATUS_REVERSED),
+            account__code__in=("1104", "2101"),
+            dimension_type=Account.DIM_PARTY,
+            dimension_id__in=list(party_ids),
+        )
+        .exclude(journal_entry__rule_code="P-20")
+        .values("dimension_id")
+        .annotate(d=Sum("debit"), c=Sum("credit"))
+    )
+    return {row["dimension_id"]: int(row["d"] or 0) - int(row["c"] or 0) for row in rows}
+
+
+def balance_text(balance: int, unit: str) -> str:
+    if balance == 0:
+        return "تسویه"
+    return f"{money_text(abs(balance), unit)} {'بدهکار' if balance > 0 else 'بستانکار'}"
+
+
 def party_balance_text(business, party_id: int, unit: str) -> str:
     balance = party_ledger_balance(business, party_id)
     if balance == 0:

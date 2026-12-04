@@ -325,6 +325,38 @@ def _pick_first_js(input_selector: str, index: int = 0) -> str:
 }})()"""
 
 
+# --------------------------------------------------------------------------- phase 5c: lists, details, reports
+LIST_PAGES_5C = (
+    ("/commerce/invoices/?type=sales", "invoice_list"),
+    ("/treasury/transactions/", "tx_list"),
+    ("/commerce/parties/?role=customer", "party_list"),
+    ("/inventory/items/", "item_list"),
+    ("/treasury/accounts/", "account_list"),
+    ("/ledger/entries/", "entry_list"),
+    ("/audit/", "audit_list"),
+)
+
+
+def shots_5c(b: "Browser", base: str, shot) -> None:
+    for width, height, suffix in ((390, 844, "390"), (1280, 1000, "1280")):
+        b.viewport(width, height, remember=True)
+        for path, name in LIST_PAGES_5C:
+            print(f"== {suffix} {path}")
+            b.goto(base + path)
+            b.wait_true("window.Alpine && document.querySelector('main')", f"{path} ready")
+            if "/login" in (b.js("location.pathname") or ""):
+                raise CheckFailed("redirected to login")
+            overflow = b.js("document.documentElement.scrollWidth - window.innerWidth")
+            if overflow and overflow > 1:
+                raise CheckFailed(f"{path} at {suffix}px scrolls sideways by {overflow}px")
+            small = b.js(
+                "[...document.querySelectorAll('main a, main button')].filter(e => { const r = e.getBoundingClientRect();"
+                " return r.width && r.height && getComputedStyle(e).display !== 'inline' && r.height < 36; }).length"
+            )
+            print(f"OK  {path}: no sideways scroll, small tap targets: {small}")
+            shot(f"{name}_{suffix}.png", full_page=False)
+
+
 def shots_5b(b: "Browser", base: str, shot) -> None:
     form_url = base + "/commerce/invoices/new/?type=sales"
     for width, height, suffix in ((390, 844, "390"), (1280, 1000, "1280")):
@@ -580,6 +612,8 @@ def run(args: argparse.Namespace) -> int:
 
         if args.set == "5b":
             shots_5b(b, base, shot)
+        elif args.set == "5c":
+            shots_5c(b, base, shot)
         else:
             dashboard = base + "/"
 
@@ -705,7 +739,7 @@ def main() -> int:
     parser.add_argument("--user", default="hesabb_demo_manager", help="user to log in as (no password needed)")
     parser.add_argument("--cookie", help="name=value session cookie instead of creating one via Django")
     parser.add_argument("--chrome", help="path to Chromium/Chrome")
-    parser.add_argument("--set", choices=("5a", "5b"), default="5a", help="which screenshot set to take")
+    parser.add_argument("--set", choices=("5a", "5b", "5c"), default="5a", help="which screenshot set to take")
     parser.add_argument("--out", default=None, help="output directory (default docs/screenshots/phase<set>)")
     return run(parser.parse_args())
 

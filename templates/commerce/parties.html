@@ -1,96 +1,65 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}اشخاص — حساب{% endblock %}
+{% block title %}{{ active_nav_item_label|default:"اشخاص" }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
-  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <h1 class="mb-1 text-lg font-bold text-slate-900">{% if party_role == 'customer' %}مشتریان{% elif party_role == 'vendor' %}تأمین‌کنندگان{% else %}اشخاص (مشتریان و تأمین‌کنندگان){% endif %}</h1>
-    <p class="mb-4 text-xs text-slate-500">شخص سیستمی «مشتری متفرقه» به‌صورت خودکار ایجاد می‌شود و قابل حذف نیست.</p>
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4" x-data="{ adding: {{ form_open|yesno:'true,false' }} }">
+  {% if party_role == "customer" %}
+    {% include "components/page_header.html" with title="مشتریان" subtitle="مانده: بدهکار یعنی شخص به شما بدهکار است" dark_bg=section.dark %}
+  {% elif party_role == "vendor" %}
+    {% include "components/page_header.html" with title="تأمین‌کنندگان" subtitle="مانده: بستانکار یعنی شما به شخص بدهکارید" dark_bg=section.dark %}
+  {% else %}
+    {% include "components/page_header.html" with title="اشخاص" subtitle="مشتریان و تأمین‌کنندگان" dark_bg=section.dark %}
+  {% endif %}
 
-    {% if "add_account" in user_permissions %}
-    <form method="post" class="mb-6 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
+  {% if editing %}
+    <form method="post" class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 border-2" style="border-color: {{ section.color }}">
       {% csrf_token %}
-      <input type="hidden" name="action" value="create">
-      <div>
-        <label class="mb-1 block text-xs font-medium">نام شخص</label>
-        <input type="text" name="name" required class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+      <input type="hidden" name="action" value="edit">
+      <input type="hidden" name="party_id" value="{{ editing.id }}">
+      <span class="text-[15px] font-extrabold text-ink">ویرایش «{{ editing.name }}»</span>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>نام</span><input type="text" name="name" value="{{ editing.name }}" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>تلفن</span><input type="tel" name="phone" value="{{ editing.phone }}" dir="ltr" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface text-right"></label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>شرایط پرداخت</span><input type="text" name="payment_terms" value="{{ editing.payment_terms }}" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>گروه</span><input type="text" name="group_name" value="{{ editing.group_name }}" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
       </div>
-      <div>
-        <label class="mb-1 block text-xs font-medium">تلفن</label>
-        <input type="text" name="phone" dir="ltr" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+      <div class="flex flex-wrap gap-4 text-[14px] text-ink">
+        <label class="flex items-center gap-2 min-h-[44px]"><input type="checkbox" name="is_customer" class="w-5 h-5" {% if editing.is_customer %}checked{% endif %}> مشتری</label>
+        <label class="flex items-center gap-2 min-h-[44px]"><input type="checkbox" name="is_vendor" class="w-5 h-5" {% if editing.is_vendor %}checked{% endif %}> تأمین‌کننده</label>
+        <label class="flex items-center gap-2 min-h-[44px]"><input type="hidden" name="is_active" value="off"><input type="checkbox" name="is_active" class="w-5 h-5" {% if editing.is_active %}checked{% endif %}> فعال</label>
       </div>
-      <div>
-        <label class="mb-1 block text-xs font-medium">شرایط پرداخت / گروه</label>
-        <input type="text" name="payment_terms" placeholder="مثلاً ۱۵ روزه" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
-      </div>
-      <div class="flex flex-col justify-between gap-2">
-        <div class="flex items-center gap-4 pt-4 text-xs">
-          <label class="flex items-center gap-1"><input type="checkbox" name="is_customer" checked> مشتری</label>
-          <label class="flex items-center gap-1"><input type="checkbox" name="is_vendor"> تأمین‌کننده</label>
-        </div>
-        <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
-          افزودن شخص
-        </button>
+      <div class="grid grid-cols-2 gap-2.5">
+        <a href="{% url 'commerce:party_list' %}{% if party_role %}?role={{ party_role }}{% endif %}" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155] flex items-center justify-center">انصراف</a>
+        <button type="submit" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">ذخیره</button>
       </div>
     </form>
-    {% endif %}
+  {% elif "add_account" in user_permissions %}
+    <button type="button" @click="adding = !adding" x-show="!adding" class="min-h-[44px] rounded-field text-white text-[14px] font-bold" style="background-color: {{ section.dark }}">+ شخص جدید</button>
+    <form method="post" x-show="adding" x-cloak class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create">
+      <span class="text-[15px] font-extrabold text-ink">شخص جدید</span>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>نام</span><input type="text" name="name" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>تلفن</span><input type="tel" name="phone" dir="ltr" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface text-right"></label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155] sm:col-span-2"><span>شرایط پرداخت</span><input type="text" name="payment_terms" placeholder="مثلاً ۱۵ روزه" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+      </div>
+      <div class="flex flex-wrap gap-4 text-[14px] text-ink">
+        <label class="flex items-center gap-2 min-h-[44px]"><input type="checkbox" name="is_customer" class="w-5 h-5" {% if party_role != "vendor" %}checked{% endif %}> مشتری</label>
+        <label class="flex items-center gap-2 min-h-[44px]"><input type="checkbox" name="is_vendor" class="w-5 h-5" {% if party_role == "vendor" %}checked{% endif %}> تأمین‌کننده</label>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" @click="adding = false" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155]">انصراف</button>
+        <button type="submit" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">افزودن</button>
+      </div>
+    </form>
+  {% endif %}
 
-    <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
-        <thead class="bg-slate-50 text-xs text-slate-600">
-          <tr>
-            <th class="px-3 py-2">نام</th>
-            <th class="px-3 py-2">نقش</th>
-            <th class="px-3 py-2">تلفن</th>
-            <th class="px-3 py-2">شرایط پرداخت</th>
-            <th class="px-3 py-2">وضعیت</th>
-            <th class="px-3 py-2">ویرایش</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          {% for party in parties %}
-          <tr>
-            <td class="px-3 py-2 font-medium">
-              {{ party.name }}
-              {% if party.is_system %}<span class="mr-1 rounded bg-slate-200 px-1.5 py-0.5 text-xs">سیستمی</span>{% endif %}
-            </td>
-            <td class="px-3 py-2 text-xs">
-              {% if party.is_customer %}<span class="rounded-full bg-teal-100 px-2 py-0.5 text-teal-800">مشتری</span>{% endif %}
-              {% if party.is_vendor %}<span class="rounded-full bg-indigo-100 px-2 py-0.5 text-indigo-800">تأمین‌کننده</span>{% endif %}
-            </td>
-            <td class="px-3 py-2 text-xs font-mono" dir="ltr">{{ party.phone|default:"—"|fa_digits }}</td>
-            <td class="px-3 py-2 text-xs">{{ party.payment_terms|default:"—" }}</td>
-            <td class="px-3 py-2 text-xs">
-              {% if party.is_active %}<span class="text-emerald-700">فعال</span>{% else %}<span class="text-slate-500">غیرفعال</span>{% endif %}
-            </td>
-            <td class="px-3 py-2 text-xs">
-              {% if not party.is_system and "add_account" in user_permissions %}
-              <details>
-                <summary class="cursor-pointer text-teal-700 hover:underline">ویرایش</summary>
-                <form method="post" class="mt-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="edit">
-                  <input type="hidden" name="party_id" value="{{ party.id }}">
-                  <input type="text" name="name" value="{{ party.name }}" class="w-full rounded border px-2 py-1 text-xs">
-                  <input type="text" name="phone" value="{{ party.phone }}" dir="ltr" class="w-full rounded border px-2 py-1 text-xs">
-                  <div class="flex gap-3 text-xs">
-                    <label><input type="checkbox" name="is_customer" {% if party.is_customer %}checked{% endif %}> مشتری</label>
-                    <label><input type="checkbox" name="is_vendor" {% if party.is_vendor %}checked{% endif %}> تأمین‌کننده</label>
-                    <label><input type="checkbox" name="is_active" {% if party.is_active %}checked{% endif %}> فعال</label>
-                  </div>
-                  <button type="submit" class="rounded bg-teal-700 px-3 py-1 text-xs text-white">ذخیره</button>
-                </form>
-              </details>
-              {% else %}
-              —
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
+  {% include "components/list_filters.html" with hidden=role_hidden search_placeholder="جست‌وجو با نام یا تلفن" query=query chips=role_chips %}
+
+  {% include "components/record_list.html" with records=records columns=list_columns show_badge=True show_links=True empty_title="شخصی پیدا نشد" %}
 </div>
 {% endblock %}

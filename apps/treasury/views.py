@@ -2,22 +2,20 @@
 
 from __future__ import annotations
 
-import uuid
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import HttpRequest, HttpResponse
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from apps.commerce.models import Invoice, OpeningPartyBalance, Party
-from apps.commerce.services import InvoiceLineInput, ensure_walkin_party
+from apps.commerce.models import Invoice, OpeningPartyBalance
 from apps.core.context_processors import get_request_business
 from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
-    PERM_MANUAL_JOURNAL,
-    PERM_POST_DOCUMENT,
+    PERM_CHANGE_NEGATIVE_POLICY,
     PERM_VIEW_PROFIT_COST,
     PERM_VIEW_REPORTS,
 )
@@ -29,13 +27,9 @@ from apps.core.services import (
 from apps.core.types import (
     format_jalali,
     jalali_to_gregorian,
-    parse_qty_milli,
+    normalize_digits,
     parse_rial,
-    today_tehran,
 )
-from apps.inventory.models import Item
-from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
-from apps.ledger.models import Account
 from apps.treasury.allocations import (
     get_accrued_expense_open_amount,
     get_source_remaining_capacity,
@@ -55,9 +49,6 @@ from apps.treasury.services import (
     get_party_unused_credit_1104,
     get_party_unused_debit_2101,
     get_source_remaining_capacity,
-    post_cash_sale_invoice,
-    post_cash_transaction,
-    preflight_cash_transaction,
     release_allocation,
     reverse_cash_transaction,
     suggest_fifo_allocations,
@@ -134,10 +125,53 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
         }
         for acc in accounts
     ]
+    from apps.core.listing import chips, fa_money, section
+
+    unit = business.display_currency
+    can_edit = has_business_permission(request.user, business, PERM_ADD_ACCOUNT)
+    can_policy = has_business_permission(request.user, business, PERM_CHANGE_NEGATIVE_POLICY)
+    base = reverse("treasury:account_list")
+    records = []
+    for row in account_rows:
+        acc = row["obj"]
+        turnover = reverse("treasury:account_turnover", args=[acc.id])
+        links = [] if pick_turnover else [("گردش", turnover)]
+        if (can_edit or can_policy) and not pick_turnover:
+            links.append(("ویرایش", f"{base}?edit={acc.id}" + (f"&type={account_type}" if account_type else "")))
+        in_transit = fa_money(row["in_transit_balance"], unit) if row["in_transit_balance"] else ""
+        records.append(
+            {
+                "title": acc.name,
+                "url": turnover if pick_turnover else "",
+                "meta": acc.get_account_type_display() + (f" · {row['display_number']}" if acc.account_number else ""),
+                "amount": "مانده: " + fa_money(row["settled_balance"], unit) + (f" · در راه: {in_transit}" if in_transit else ""),
+                "badge": None if acc.is_active else ("reversed", "غیرفعال"),
+                "cells": [acc.name, acc.get_account_type_display(), row["display_number"] or "—",
+                          fa_money(row["settled_balance"], unit), in_transit or "—"],
+                "links": links,
+            }
+        )
+    editing = None
+    if (can_edit or can_policy) and request.GET.get("edit", "").isdigit():
+        editing = FinancialAccount.objects.filter(business=business, pk=int(request.GET["edit"])).first()
+    sec = section("bank")
     return render(
         request,
         "treasury/accounts.html",
-        {"business": business, "account_rows": account_rows, "account_type": account_type, "pick_turnover": pick_turnover},
+        {
+            "business": business,
+            "account_rows": account_rows,
+            "account_type": account_type,
+            "pick_turnover": pick_turnover,
+            "records": records,
+            "editing": editing,
+            "can_edit": can_edit,
+            "can_policy": can_policy,
+            "form_open": request.method == "POST",
+            "type_chips": [] if pick_turnover else chips(base, "type", [("", "همه"), ("cash", "صندوق‌ها"), ("bank", "حساب‌های بانکی")], account_type),
+            "list_columns": ["عنوان", "نوع", "شماره حساب", "مانده", "در راه"],
+            "section": sec,
+        },
     )
 
 
@@ -183,135 +217,87 @@ def financial_account_turnover_view(request: HttpRequest, account_id: int) -> Ht
     )
 
 
-def _extract_cashtx_params(data) -> dict:
-    eff_date = jalali_to_gregorian(data.get("effective_date_jalali", ""))
-    fa_raw = data.get("financial_account_id") or ""
-    dest_raw = data.get("destination_financial_account_id") or ""
-    party_raw = data.get("party_id") or ""
-    contra_raw = (data.get("contra_account_code") or "").strip()
-    return {
-        "tx_type": data.get("tx_type", CashTransaction.TX_RECEIPT),
-        "effective_date": eff_date,
-        "amount_rial": parse_rial(data.get("amount_rial") or "0"),
-        "fee_rial": parse_rial(data.get("fee_rial") or "0"),
-        "method": data.get("method", CashTransaction.METHOD_CASH),
-        "free_direction": data.get("free_direction", ""),
-        "financial_account": int(fa_raw) if str(fa_raw).isdigit() else None,
-        "destination_financial_account": int(dest_raw) if str(dest_raw).isdigit() else None,
-        "party": int(party_raw) if str(party_raw).isdigit() else None,
-        "contra_account": contra_raw or None,
-    }
+TX_FILTERS = [
+    ("", "همه"),
+    ("receipt", "دریافت"),
+    ("payment", "پرداخت"),
+    ("expense", "هزینه"),
+    ("transfer", "انتقال"),
+    ("other", "سایر"),
+]
+TX_FILTER_TYPES = {
+    "receipt": {CashTransaction.TX_RECEIPT, CashTransaction.TX_VENDOR_REFUND},
+    "payment": {CashTransaction.TX_PAYMENT, CashTransaction.TX_CUSTOMER_REFUND},
+    "expense": {CashTransaction.TX_EXPENSE_CASH, CashTransaction.TX_EXPENSE_ACCRUED},
+    "transfer": {CashTransaction.TX_TRANSFER, CashTransaction.TX_POS_SETTLEMENT},
+    "other": {CashTransaction.TX_OWNER_DRAW, CashTransaction.TX_OWNER_CONTRIBUTION, CashTransaction.TX_FREE_CASH_ENTRY},
+}
 
 
 @login_required
-@require_http_methods(["GET", "POST"])
+@require_GET
 def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
+    """«فهرست دریافت و پرداخت» (5c). New documents are made in treasury:tx_create."""
+    from apps.core.listing import chips, fa_date, fa_money, fa_number, section, status_badge
+
     business, _ = get_request_business(request)
     if business is None:
         return redirect("core:business_select")
 
-    ip_addr = extract_client_ip(request)
     require_business_permission(
-        request.user, business, PERM_VIEW_REPORTS, resource_type="CashTransaction", ip_address=ip_addr
+        request.user, business, PERM_VIEW_REPORTS, resource_type="CashTransaction", ip_address=extract_client_ip(request)
     )
-
-    preflight = None
-    error_message = ""
-    default_date = format_jalali(today_tehran(), persian_digits=False)
-    form_values = {
-        "tx_type": request.POST.get("tx_type", request.GET.get("tx_type", CashTransaction.TX_RECEIPT)),
-        "effective_date_jalali": request.POST.get("effective_date_jalali", default_date),
-        "amount_rial": request.POST.get("amount_rial", ""),
-        "fee_rial": request.POST.get("fee_rial", "0"),
-        "method": request.POST.get("method", CashTransaction.METHOD_CASH),
-        "free_direction": request.POST.get("free_direction", CashTransaction.FREE_OUT),
-        "financial_account_id": request.POST.get("financial_account_id", ""),
-        "destination_financial_account_id": request.POST.get("destination_financial_account_id", ""),
-        "party_id": request.POST.get("party_id", ""),
-        "contra_account_code": request.POST.get("contra_account_code", ""),
-        "description": request.POST.get("description", ""),
-        "idempotency_key": request.POST.get("idempotency_key", str(uuid.uuid4())),
-    }
-
-    if request.method == "POST":
-        action = request.POST.get("action", "post")
-        try:
-            params = _extract_cashtx_params(request.POST)
-            if action == "preflight":
-                preflight = preflight_cash_transaction(business=business, **params)
-            else:
-                tx = post_cash_transaction(
-                    business=business,
-                    **params,
-                    description=form_values["description"],
-                    idempotency_key=form_values["idempotency_key"],
-                    confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
-                    actor=request.user,
-                    ip_address=ip_addr,
-                )
-                messages.success(request, f"سند دریافت و پرداخت شماره {tx.number} قطعی شد.")
-                return redirect("treasury:tx_detail", tx_id=tx.pk)
-        except (ValueError, ValidationError) as exc:
-            error_message = exc.message if hasattr(exc, "message") else str(exc)
-
-    tx_filter = (request.GET.get("tx_type") or "").strip()
+    group = (request.GET.get("group") or "").strip()
+    query = (request.GET.get("q") or "").strip()[:150]
     transactions = CashTransaction.objects.filter(business=business).select_related(
         "financial_account", "destination_financial_account", "party", "contra_account"
     )
-    if tx_filter:
-        transactions = transactions.filter(tx_type=tx_filter)
-    transactions = transactions.order_by("-effective_date", "-id")[:100]
+    if group in TX_FILTER_TYPES:
+        transactions = transactions.filter(tx_type__in=TX_FILTER_TYPES[group])
+    else:
+        group = ""
+    if query:
+        normalized = normalize_digits(query)
+        matches = Q(party__name__icontains=query) | Q(description__icontains=query)
+        if normalized.isascii() and normalized.isdecimal() and len(normalized) <= 18:
+            matches |= Q(number=int(normalized))
+        transactions = transactions.filter(matches)
+    transactions = list(transactions.order_by("-effective_date", "-id")[:100])
 
-    contra_accounts = Account.objects.filter(
-        business=business,
-        is_postable=True,
-        is_active=True,
-        control_dimension_type=Account.DIM_NONE,
-    ).exclude(code__in=CONTROL_ACCOUNT_CODES | CLOSING_ONLY_ACCOUNT_CODES).order_by("code")
-
+    unit = business.display_currency
+    records = []
+    for t in transactions:
+        counterpart = t.party.name if t.party else (t.contra_account.name if t.contra_account else "")
+        if t.tx_type == CashTransaction.TX_TRANSFER and t.destination_financial_account:
+            counterpart = f"به {t.destination_financial_account.name}"
+        account = t.financial_account.name if t.financial_account else "—"
+        number = fa_number(t.number) if t.number else "پیش‌نویس"
+        records.append(
+            {
+                "title": f"{t.get_tx_type_display()} {number if t.number else ''}".strip(),
+                "url": reverse("treasury:tx_detail", args=[t.id]),
+                "meta": " · ".join(x for x in (counterpart, account if account != "—" else "") if x),
+                "date": fa_date(t.effective_date),
+                "amount": fa_money(t.amount_rial, unit),
+                "badge": status_badge(t.status, t.get_status_display()),
+                "cells": [number, t.get_tx_type_display(), counterpart or "—", account, fa_date(t.effective_date), fa_money(t.amount_rial, unit)],
+            }
+        )
     return render(
         request,
         "treasury/transactions.html",
         {
             "business": business,
             "transactions": transactions,
-            "tx_filter": tx_filter,
-            "tx_type_choices": CashTransaction.TX_TYPE_CHOICES,
-            "form_values": form_values,
-            "preflight": preflight,
-            "error_message": error_message,
-            "financial_accounts": FinancialAccount.objects.filter(business=business, is_active=True),
-            "parties": Party.objects.filter(business=business, is_active=True).order_by("-is_system", "name"),
-            "contra_accounts": contra_accounts,
+            "records": records,
+            "query": query,
+            "group": group,
+            "group_chips": chips(reverse("treasury:tx_list"), "group", TX_FILTERS, group, keep={"q": query}),
+            "filter_hidden": [("group", group)],
+            "list_columns": ["شماره", "نوع", "شخص یا حساب", "صندوق یا بانک", "تاریخ", "مبلغ"],
+            "section": section("treasury"),
         },
     )
-
-
-@login_required
-@require_GET
-def cash_tx_preflight_view(request: HttpRequest) -> HttpResponse:
-    business, _ = get_request_business(request)
-    if business is None:
-        return JsonResponse({"error": "no active business"}, status=400)
-
-    require_business_permission(
-        request.user, business, PERM_POST_DOCUMENT, resource_type="CashTransaction", ip_address=extract_client_ip(request)
-    )
-    try:
-        params = _extract_cashtx_params(request.GET)
-        result = preflight_cash_transaction(business=business, **params)
-    except (ValueError, ValidationError) as exc:
-        result = {
-            "can_post": False,
-            "requires_confirm": False,
-            "warnings": [],
-            "blocking_errors": [exc.message if hasattr(exc, "message") else str(exc)],
-        }
-    if getattr(request, "htmx", False):
-        return render(
-            request, "treasury/partials/tx_preflight_box.html", {"preflight": result}
-        )
-    return JsonResponse(result)
 
 
 @login_required
@@ -583,109 +569,9 @@ def cash_tx_reverse_view(request: HttpRequest, tx_id: int) -> HttpResponse:
 
 
 @login_required
-@require_http_methods(["GET", "POST"])
-def cash_sale_create_view(request: HttpRequest) -> HttpResponse:
-    """P-03: Quick Cash/POS sale posting invoice + receipt + full allocation atomically."""
-    business, _ = get_request_business(request)
-    if business is None:
-        return redirect("core:business_select")
-
-    ip_addr = extract_client_ip(request)
-    require_business_permission(
-        request.user, business, PERM_POST_DOCUMENT, resource_type="Invoice", ip_address=ip_addr
-    )
-    ensure_walkin_party(business)
-
-    error_message = ""
-    default_date = format_jalali(today_tehran(), persian_digits=False)
-    idempotency_key = request.POST.get("idempotency_key", str(uuid.uuid4()))
-
-    if request.method == "POST":
-        try:
-            eff_date = jalali_to_gregorian(request.POST.get("effective_date_jalali", default_date))
-            party_id = int(request.POST.get("party_id"))
-            fa_id = int(request.POST.get("financial_account_id"))
-            method = request.POST.get("method", CashTransaction.METHOD_CASH)
-            inv_disc = parse_rial(request.POST.get("invoice_discount_rial") or "0")
-
-            line_inputs = []
-            for it_ref, q_raw, p_raw, d_raw in zip(
-                request.POST.getlist("line_item"),
-                request.POST.getlist("line_qty"),
-                request.POST.getlist("line_price"),
-                request.POST.getlist("line_discount"),
-            ):
-                if not it_ref:
-                    continue
-                line_inputs.append(
-                    InvoiceLineInput(
-                        item=int(it_ref),
-                        qty_milli=parse_qty_milli(q_raw or "0"),
-                        unit_price_rial=parse_rial(p_raw or "0"),
-                        line_discount_rial=parse_rial(d_raw or "0"),
-                    )
-                )
-
-            inv, rcpt, _ = post_cash_sale_invoice(
-                business=business,
-                effective_date=eff_date,
-                party=party_id,
-                lines=line_inputs,
-                financial_account=fa_id,
-                method=method,
-                invoice_discount_rial=inv_disc,
-                description=request.POST.get("description", ""),
-                idempotency_key=idempotency_key,
-                confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
-                actor=request.user,
-                ip_address=ip_addr,
-            )
-            messages.success(
-                request,
-                f"فروش نقدی/کارتی: فاکتور {inv.number} و دریافت {rcpt.number} با تسویه کامل ثبت شد.",
-            )
-            return redirect("commerce:invoice_detail", invoice_id=inv.pk)
-        except (ValueError, ValidationError) as exc:
-            error_message = exc.message if hasattr(exc, "message") else str(exc)
-
-    return render(
-        request,
-        "treasury/cash_sale_form.html",
-        {
-            "business": business,
-            "default_date": default_date,
-            "idempotency_key": idempotency_key,
-            "error_message": error_message,
-            "parties": Party.objects.filter(business=business, is_customer=True, is_active=True).order_by("-is_system", "name"),
-            "items": Item.objects.filter(business=business, is_active=True).order_by("code"),
-            "financial_accounts": FinancialAccount.objects.filter(business=business, is_active=True),
-        },
-    )
-
-
-@login_required
 @require_GET
-def party_adjustment_list_view(request: HttpRequest) -> HttpResponse:
-    from apps.treasury.models import PartyAdjustment
+def cash_sale_create_view(request: HttpRequest) -> HttpResponse:
+    """Old quick cash sale page: cash sales are made in the invoice form now (5b-3)."""
+    return redirect(reverse("commerce:invoice_create") + "?type=sales&mode=cash")
 
-    business, _ = get_request_business(request)
-    if business is None:
-        return redirect("core:business_select")
 
-    require_business_permission(
-        request.user,
-        business,
-        PERM_MANUAL_JOURNAL,
-        resource_type="PartyAdjustment",
-        ip_address=extract_client_ip(request),
-    )
-    adjustments = (
-        PartyAdjustment.objects.filter(business=business)
-        .select_related("party", "contra_account")
-        .order_by("-effective_date", "-id")
-    )
-    return render(
-        request,
-        "treasury/party_adjustments.html",
-        {"business": business, "adjustments": adjustments},
-    )

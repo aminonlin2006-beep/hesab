@@ -198,15 +198,55 @@ def journal_entry_list_view(request: HttpRequest) -> HttpResponse:
         ip_address=extract_client_ip(request),
     )
 
-    entries = (
-        JournalEntry.objects.filter(business=business)
-        .select_related("fiscal_year", "created_by")
-        .order_by("-effective_date", "-id")[:100]
-    )
+    from django.db.models import Q, Sum
+    from django.urls import reverse
+
+    from apps.core.listing import chips, fa_date, fa_money, fa_number, section, status_badge
+    from apps.core.types import normalize_digits
+
+    entries = JournalEntry.objects.filter(business=business).select_related("fiscal_year", "created_by")
+    status = request.GET.get("status", "")
+    if status in (JournalEntry.STATUS_POSTED, JournalEntry.STATUS_DRAFT, JournalEntry.STATUS_REVERSED):
+        entries = entries.filter(status=status)
+    else:
+        status = ""
+    query = (request.GET.get("q") or "").strip()[:150]
+    if query:
+        normalized = normalize_digits(query)
+        matches = Q(description__icontains=query)
+        if normalized.isascii() and normalized.isdecimal() and len(normalized) <= 18:
+            matches |= Q(number=int(normalized))
+        entries = entries.filter(matches)
+    entries = list(entries.annotate(total_debit=Sum("lines__debit")).order_by("-effective_date", "-id")[:100])
+    unit = business.display_currency
+    records = []
+    for e in entries:
+        number = fa_number(e.number) if e.number else "پیش‌نویس"
+        records.append(
+            {
+                "title": f"سند {number}" if e.number else "سند پیش‌نویس",
+                "url": reverse("ledger:entry_detail", args=[e.id]),
+                "meta": e.description[:80] or e.get_entry_role_display(),
+                "date": fa_date(e.effective_date),
+                "amount": fa_money(e.total_debit or 0, unit),
+                "badge": status_badge(e.status, e.get_status_display()),
+                "cells": [number, fa_date(e.effective_date), e.description[:80] or "—", e.get_entry_role_display(), fa_money(e.total_debit or 0, unit)],
+            }
+        )
+    base = reverse("ledger:entry_list")
     return render(
         request,
         "ledger/entry_list.html",
-        {"business": business, "entries": entries},
+        {
+            "business": business,
+            "entries": entries,
+            "records": records,
+            "query": query,
+            "status_chips": chips(base, "status", [("", "همه"), ("posted", "قطعی"), ("draft", "پیش‌نویس"), ("reversed", "معکوس‌شده")], status, keep={"q": query}),
+            "filter_hidden": [("status", status)],
+            "list_columns": ["شماره", "تاریخ", "شرح", "نوع سند", "مبلغ"],
+            "section": section("accounting"),
+        },
     )
 
 

@@ -1,0 +1,17 @@
+{% comment %}Search box + filter chips for list pages. hidden: [(name, value)], chips: [{label, url, active}].{% endcomment %}
+<form method="get" class="bg-surface rounded-card p-3 flex flex-col gap-2.5">
+  {% for name, value in hidden %}{% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}{% endfor %}
+  {% if search_placeholder %}
+    <div class="flex gap-2">
+      <input type="search" name="q" value="{{ query }}" placeholder="{{ search_placeholder }}" aria-label="{{ search_placeholder }}" class="flex-1 min-w-0 h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+      <button type="submit" class="min-h-[44px] px-4 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[13.5px] font-bold">جست‌وجو</button>
+    </div>
+  {% endif %}
+  {% if chips %}
+    <div class="flex gap-2 overflow-x-auto pb-0.5">
+      {% for c in chips %}
+        <a href="{{ c.url }}" class="shrink-0 min-h-[36px] px-3.5 rounded-pill text-[13px] font-bold flex items-center {% if c.active %}bg-brand-600 text-white{% else %}bg-bg text-ink-soft{% endif %}"{% if c.active %} aria-current="page"{% endif %}>{{ c.label }}</a>
+      {% endfor %}
+    </div>
+  {% endif %}
+</form>

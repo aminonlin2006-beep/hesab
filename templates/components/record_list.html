@@ -1,0 +1,57 @@
+{% comment %}
+List of records: cards below lg, a table (scrolling inside its box) from lg up.
+records: dicts with title, url, meta, date, amount, badge (status, label), cells (desktop), links [(label, url)].
+columns: desktop header labels for cells. show_badge / show_links add the trailing columns.
+{% endcomment %}
+{% if records %}
+  <div class="lg:hidden flex flex-col gap-2.5">
+    {% for r in records %}
+      <div class="bg-surface rounded-card border border-line">
+        {% if r.url %}<a href="{{ r.url }}" class="block p-3.5 min-h-[44px]">{% else %}<div class="p-3.5">{% endif %}
+          <div class="flex items-start justify-between gap-2">
+            <span class="text-[14.5px] font-bold text-ink min-w-0 break-words">{{ r.title }}</span>
+            {% if r.badge %}{% include "components/badge_status.html" with status=r.badge.0 label=r.badge.1 %}{% endif %}
+          </div>
+          {% if r.meta or r.date %}
+            <div class="mt-1.5 flex items-center justify-between gap-3 text-[12.5px] text-ink-soft">
+              <span class="min-w-0 break-words">{{ r.meta }}</span>
+              <span class="whitespace-nowrap">{{ r.date }}</span>
+            </div>
+          {% endif %}
+          {% if r.amount %}<div class="mt-1.5 text-[15px] font-extrabold {% if r.badge.0 == 'reversed' %}line-through text-ink-muted{% else %}text-ink{% endif %}">{{ r.amount }}</div>{% endif %}
+        {% if r.url %}</a>{% else %}</div>{% endif %}
+        {% if r.links %}
+          <div class="flex flex-wrap gap-2 border-t border-line px-3.5 py-2">
+            {% for label, link in r.links %}<a href="{{ link }}" class="min-h-[40px] px-3 rounded-field bg-bg text-[13px] font-bold text-brand-700 flex items-center">{{ label }}</a>{% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  <div class="hidden lg:block bg-surface rounded-card border border-line overflow-x-auto">
+    <table class="w-full min-w-[720px] border-collapse text-[13.5px]">
+      <thead>
+        <tr class="bg-[#F8FAFC] text-right text-ink-muted">
+          {% for c in columns %}<th class="p-2.5 font-medium whitespace-nowrap">{{ c }}</th>{% endfor %}
+          {% if show_badge %}<th class="p-2.5 font-medium">وضعیت</th>{% endif %}
+          {% if show_links %}<th class="p-2.5 font-medium"><span class="sr-only">عملیات</span></th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+          <tr class="border-t border-line hover:bg-[#F8FAFC]">
+            {% for cell in r.cells %}
+              <td class="p-2.5 {% if forloop.first %}whitespace-nowrap{% endif %}">{% if forloop.first and r.url %}<a href="{{ r.url }}" class="font-bold text-brand-700 hover:underline">{{ cell }}</a>{% else %}{{ cell }}{% endif %}</td>
+            {% endfor %}
+            {% if show_badge %}<td class="p-2.5">{% if r.badge %}{% include "components/badge_status.html" with status=r.badge.0 label=r.badge.1 %}{% endif %}</td>{% endif %}
+            {% if show_links %}<td class="p-2.5 whitespace-nowrap">{% for label, link in r.links %}<a href="{{ link }}" class="ml-3 font-bold text-brand-700 hover:underline">{{ label }}</a>{% endfor %}</td>{% endif %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="bg-surface rounded-card border border-line">
+    {% include "components/empty_state.html" with title=empty_title|default:"موردی پیدا نشد" subtitle=empty_subtitle %}
+  </div>
+{% endif %}

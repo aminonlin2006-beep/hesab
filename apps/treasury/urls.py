@@ -10,7 +10,6 @@ urlpatterns = [
     path("opening/", opening_views.opening_balance_view, name="opening_balance"),
     path("transactions/", views.cash_tx_list_view, name="tx_list"),
     path("transactions/new/", tx_forms.cash_tx_create_view, name="tx_create"),
-    path("transactions/preflight/", views.cash_tx_preflight_view, name="tx_preflight"),
     path("transactions/<int:tx_id>/", views.cash_tx_detail_view, name="tx_detail"),
     path("transactions/<int:tx_id>/allocate/", views.cash_tx_allocate_view, name="tx_allocate"),
     path("transactions/<int:tx_id>/reverse/", views.cash_tx_reverse_view, name="tx_reverse"),

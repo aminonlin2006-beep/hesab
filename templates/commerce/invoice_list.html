@@ -1,69 +1,31 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}فاکتورها و برگشت‌ها — حساب{% endblock %}
+{% block title %}{{ active_nav_item_label|default:"فاکتورها" }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 
 {% block content %}
-<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <h1 class="text-lg font-bold text-slate-900">{% if pick_return %}انتخاب فاکتور مرجع{% else %}فهرست فاکتورها و برگشت‌ها{% endif %}</h1>
-      {% if pick_return %}<p class="mt-1 text-sm text-slate-600">فاکتوری را که می‌خواهید برگشت بزنید انتخاب کنید.</p>{% endif %}
-      <form method="get" class="mt-3 flex flex-wrap gap-2">
-        {% if inv_type %}<input type="hidden" name="type" value="{{ inv_type }}">{% endif %}
-        {% if pick_return %}<input type="hidden" name="pick" value="return">{% endif %}
-        <input type="search" name="q" value="{{ query }}" aria-label="جست‌وجوی فاکتور" placeholder="جست‌وجوی فاکتور با شماره یا نام شخص" class="rounded-lg border px-3 py-2 text-sm">
-        <button class="rounded-lg border px-3 py-2 text-sm">جست‌وجو</button>
-      </form>
-      {% if not pick_return %}
-      <div class="mt-2 flex flex-wrap gap-2 text-xs">
-        <a href="{% url 'commerce:invoice_list' %}" class="rounded-full px-3 py-1 {% if not inv_type %}bg-teal-700 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">همه</a>
-        <a href="?type=sales" class="rounded-full px-3 py-1 {% if inv_type == 'sales' %}bg-teal-700 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">فروش</a>
-        <a href="?type=purchase" class="rounded-full px-3 py-1 {% if inv_type == 'purchase' %}bg-teal-700 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">خرید</a>
-        <a href="?type=sales_return" class="rounded-full px-3 py-1 {% if inv_type == 'sales_return' %}bg-teal-700 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">برگشت فروش</a>
-        <a href="?type=purchase_return" class="rounded-full px-3 py-1 {% if inv_type == 'purchase_return' %}bg-teal-700 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">برگشت خرید</a>
-      </div>
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
+  {% if pick_return %}
+    {% include "components/page_header.html" with title="انتخاب فاکتور مرجع" subtitle="فاکتوری را که می‌خواهید برگشت بزنید انتخاب کنید." dark_bg=section.dark %}
+  {% else %}
+    {% include "components/page_header.html" with title=active_nav_item_label|default:"فاکتورها و برگشت‌ها" subtitle="ضربه روی هر فاکتور، جزئیات آن را باز می‌کند" dark_bg=section.dark %}
+  {% endif %}
+
+  {% if not pick_return and "post_document" in user_permissions %}
+    <div class="grid grid-cols-2 sm:flex gap-2">
+      {% if inv_type != "purchase" and inv_type != "purchase_return" %}
+        <a href="{% url 'commerce:invoice_create' %}?type=sales" class="min-h-[44px] px-4 rounded-field text-white text-[14px] font-bold flex items-center justify-center" style="background-color: {{ section.dark }}">+ فاکتور فروش</a>
+        <a href="{% url 'commerce:invoice_create' %}?type=sales&mode=cash" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center">+ فروش نقدی</a>
+      {% endif %}
+      {% if inv_type != "sales" and inv_type != "sales_return" %}
+        <a href="{% url 'commerce:invoice_create' %}?type=purchase" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center">+ فاکتور خرید</a>
       {% endif %}
     </div>
-    {% if not pick_return and "post_document" in user_permissions %}
-    <div class="flex flex-wrap gap-2">
-      <a href="{% url 'commerce:invoice_create' %}?type=sales&mode=cash" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800">+ فروش نقدی/کارتی</a>
-      <a href="{% url 'commerce:invoice_create' %}?type=sales" class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800">+ فاکتور فروش</a>
-      <a href="{% url 'commerce:invoice_create' %}?type=purchase" class="rounded-lg border border-teal-700 px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50">+ فاکتور خرید</a>
-    </div>
-    {% endif %}
-  </div>
+  {% endif %}
 
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-slate-200 text-right text-sm">
-      <thead class="bg-slate-50 text-xs text-slate-600">
-        <tr>
-          <th class="px-3 py-2">نوع</th>
-          <th class="px-3 py-2">شماره</th>
-          <th class="px-3 py-2">تاریخ</th>
-          <th class="px-3 py-2">شخص</th>
-          <th class="px-3 py-2">جمع خالص</th>
-          <th class="px-3 py-2">وضعیت</th>
-          <th class="px-3 py-2">عملیات</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        {% for inv in invoices %}
-        <tr>
-          <td class="px-3 py-2 text-xs">{{ inv.get_invoice_type_display }}</td>
-          <td class="px-3 py-2 font-mono text-xs">{% if inv.number %}{{ inv.number|fa_digits }}{% else %}پیش‌نویس{% endif %}</td>
-          <td class="px-3 py-2 text-xs">{{ inv.effective_date|fa_jalali }}</td>
-          <td class="px-3 py-2">{{ inv.party.name }}</td>
-          <td class="px-3 py-2 text-xs font-medium">{{ inv.net_total_rial|fa_money:business.display_currency }}</td>
-          <td class="px-3 py-2 text-xs">{{ inv.get_status_display }}</td>
-          <td class="px-3 py-2 text-xs">
-            {% if pick_return %}<a href="{% url 'commerce:invoice_return' inv.id %}" class="text-teal-700 hover:underline">ثبت برگشت</a>{% else %}<a href="{% url 'commerce:invoice_detail' inv.id %}" class="text-teal-700 hover:underline">مشاهده</a>{% endif %}
-          </td>
-        </tr>
-        {% empty %}
-        <tr><td colspan="7" class="px-3 py-6 text-center text-slate-500">{% if query or pick_return %}فاکتور منطبقی پیدا نشد.{% else %}فاکتوری ثبت نشده است.{% endif %}</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="جست‌وجو با شماره، نام یا تلفن شخص" query=query chips=type_chips %}
+
+  {% include "components/record_list.html" with records=records columns=list_columns show_badge=True empty_title="فاکتوری پیدا نشد" empty_subtitle=empty_subtitle %}
 </div>
 {% endblock %}

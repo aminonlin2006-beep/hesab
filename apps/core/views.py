@@ -263,12 +263,27 @@ def audit_list_view(request: HttpRequest) -> HttpResponse:
     if event_type_filter:
         events = events.filter(event_type__icontains=event_type_filter)
 
-    events = events[:100]
+    from apps.core.listing import audit_event_label, fa_date, section, status_badge
+
+    events = list(events[:100])
+    records = [
+        {
+            "title": audit_event_label(ev.event_type),
+            "meta": " · ".join(x for x in (str(ev.actor) if ev.actor else "", ev.event_type) if x),
+            "date": fa_date(ev.created_at),
+            "badge": status_badge("negative", "رد شد") if ev.status == AuditEvent.STATUS_REJECTED else status_badge("posted", "انجام شد"),
+            "cells": [fa_date(ev.created_at), str(ev.actor) if ev.actor else "—", audit_event_label(ev.event_type), ev.event_type],
+        }
+        for ev in events
+    ]
     context = {
         "business": business,
         "events": events,
+        "records": records,
+        "list_columns": ["تاریخ", "کاربر", "رویداد", "کد رویداد"],
         "status_filter": status_filter,
         "event_type_filter": event_type_filter,
+        "section": section("settings"),
     }
     if getattr(request, "htmx", False):
         return render(request, "core/partials/audit_table.html", context)
