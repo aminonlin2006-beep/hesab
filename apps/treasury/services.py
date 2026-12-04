@@ -2012,6 +2012,7 @@ def post_cash_sale_invoice(
     idempotency_key: str | None = None,
     confirm_warnings: bool = False,
     ip_address: str | None = None,
+    shipping: dict | None = None,
 ) -> tuple[Invoice, CashTransaction, Allocation]:
     """P-03: In a single atomic transaction, post sales Invoice + P-08 Receipt + full Allocation."""
     fa = _resolve_fa(business, financial_account)
@@ -2081,6 +2082,7 @@ def post_cash_sale_invoice(
             lines=line_list,
             invoice_discount_rial=invoice_discount_rial,
             description=description,
+            shipping=shipping,
             idempotency_key=None,
             confirm_warnings=confirm_warnings,
             actor=actor,

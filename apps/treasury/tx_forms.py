@@ -15,6 +15,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
+from apps.commerce.editing import cash_tx_edit_block_reason, cash_tx_form_prefill, replace_cash_tx
 from apps.commerce.models import Party
 from apps.commerce.previews import money_text, party_balance_text
 from apps.core.context_processors import get_request_business
@@ -87,6 +88,7 @@ def _form_values(request: HttpRequest, tx_type: str) -> dict[str, str]:
         "contra_account_code": data.get("contra_account_code", ""),
         "description": data.get("description", ""),
         "idempotency_key": data.get("idempotency_key", str(uuid.uuid4())),
+        "replaces_id": request.POST.get("replaces_id", "") if request.method == "POST" else "",
     }
 
 
@@ -185,7 +187,18 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(request.user, business, PERM_POST_DOCUMENT, resource_type="CashTransaction", ip_address=ip_addr)
 
     data = request.POST if request.method == "POST" else request.GET
-    tx_type = data.get("tx_type") or request.GET.get("tx_type") or T.TX_RECEIPT
+    # Section 12-B: «ویرایش» opens this form filled with the document; saving replaces it.
+    original = None
+    edit_id = request.POST.get("replaces_id") if request.method == "POST" else request.GET.get("edit", "")
+    if str(edit_id or "").isdigit():
+        original = T.objects.filter(business=business, pk=int(edit_id)).first()
+        if original is None or original.tx_type not in TYPE_TO_GROUP:
+            return redirect("treasury:tx_list")
+        block = cash_tx_edit_block_reason(original)
+        if block and request.method == "GET":
+            messages.error(request, block)
+            return redirect("treasury:tx_detail", tx_id=original.pk)
+    tx_type = data.get("tx_type") or request.GET.get("tx_type") or (original.tx_type if original else "") or T.TX_RECEIPT
     if tx_type not in TYPE_TO_GROUP:
         tx_type = T.TX_RECEIPT
     group_key = TYPE_TO_GROUP[tx_type]
@@ -196,6 +209,10 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
     section = _section(group["section"])
     unit = business.display_currency
     fv = _form_values(request, tx_type)
+    if original is not None:
+        if request.method == "GET":
+            fv.update(cash_tx_form_prefill(original, unit))
+        fv["replaces_id"] = str(original.pk)
     error_message = ""
 
     if request.method == "POST":
@@ -203,15 +220,29 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
         try:
             params = _service_params(business, fv, unit)
             if action == "post":
-                tx = post_cash_transaction(
-                    business=business,
-                    **params,
-                    description=fv["description"],
-                    idempotency_key=fv["idempotency_key"],
-                    confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
-                    actor=request.user,
-                    ip_address=ip_addr,
-                )
+                def post_new():
+                    return post_cash_transaction(
+                        business=business,
+                        **params,
+                        description=fv["description"],
+                        idempotency_key=fv["idempotency_key"],
+                        confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
+                        actor=request.user,
+                        ip_address=ip_addr,
+                    )
+
+                if original is not None:
+                    done = T.objects.filter(
+                        business=business, idempotency_key=fv["idempotency_key"], status=T.STATUS_POSTED
+                    ).first()
+                    if done is not None:  # the same form sent twice
+                        return redirect("treasury:tx_detail", tx_id=done.pk)
+                    tx = replace_cash_tx(original=original, post_new=post_new, actor=request.user, ip_address=ip_addr)
+                    messages.success(
+                        request, f"سند شماره {tx.number} ثبت شد و جای سند شماره {original.number} را گرفت."
+                    )
+                    return redirect("treasury:tx_detail", tx_id=tx.pk)
+                tx = post_new()
                 messages.success(request, f"سند دریافت و پرداخت شماره {tx.number} ثبت قطعی شد.")
                 return redirect("treasury:tx_detail", tx_id=tx.pk)
             if action == "review":
@@ -246,5 +277,6 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
             "selected_party": selected_party,
             "methods": METHODS,
             "types_party_role": PARTY_ROLE,
+            "editing_tx": original,
         },
     )

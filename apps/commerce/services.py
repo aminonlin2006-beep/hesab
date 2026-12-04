@@ -804,6 +804,7 @@ def create_draft_invoice(
     direct_cost_rial: int = 0,
     refunded_direct_cost_rial: int = 0,
     description: str = "",
+    shipping: dict | None = None,
     ip_address: str | None = None,
 ) -> Invoice:
     """Create a draft Invoice (no number, no stock mutation, no idempotency consumption)."""
@@ -862,6 +863,7 @@ def create_draft_invoice(
             gross_total_rial=plan["gross_total_rial"],
             net_total_rial=plan["net_total_rial"],
             description=(description or "").strip(),
+            shipping=dict(shipping or {}),
             created_by=actor,
         )
         InvoiceLine.objects.bulk_create(
@@ -1081,8 +1083,14 @@ def post_invoice(
     idempotency_key: str | None = None,
     confirm_warnings: bool = False,
     ip_address: str | None = None,
+    shipping: dict | None = None,
+    replaces: Invoice | None = None,
 ) -> Invoice:
-    """Validate, lock stock/counters in global order, post Invoice + StockMovements + JournalEntry."""
+    """Validate, lock stock/counters in global order, post Invoice + StockMovements + JournalEntry.
+
+    shipping (driver, vehicle, destination…) and replaces (the invoice this one corrects, see
+    apps/commerce/editing.py) are informational and never affect amounts or postings.
+    """
     require_business_permission(
         actor,
         business,
@@ -1295,6 +1303,8 @@ def post_invoice(
                     gross_total_rial=plan["gross_total_rial"],
                     net_total_rial=plan["net_total_rial"],
                     description=(description or "").strip(),
+                    shipping=dict(shipping or {}),
+                    replaces=replaces,
                     idempotency_key=clean_idem,
                     payload_hash=payload_hash,
                     created_by=actor,

@@ -36,11 +36,12 @@ def register_invoice_detail_context_hook(fn) -> None:
         _INVOICE_DETAIL_CONTEXT_HOOKS.append(fn)
 from apps.core.context_processors import get_request_business
 from apps.core.permissions import (
+    PERM_ADD_ACCOUNT,
     PERM_POST_DOCUMENT,
     PERM_REVERSE_DOCUMENT,
     PERM_VIEW_REPORTS,
 )
-from apps.core.services import extract_client_ip, require_business_permission
+from apps.core.services import extract_client_ip, has_business_permission, require_business_permission
 from apps.core.form_inputs import (
     FormInputError,
     form_error_message,
@@ -66,6 +67,14 @@ from apps.inventory.models import Item
 from apps.treasury.models import CashMovement, CashTransaction, FinancialAccount
 from apps.treasury.services import post_cash_sale_invoice
 from apps.ledger.models import Account
+from apps.commerce.editing import (
+    SHIP_FIELDS,
+    shipping_rows,
+    invoice_edit_block_reason,
+    invoice_form_prefill,
+    replace_invoice,
+    shipping_from_values,
+)
 
 
 @login_required
@@ -142,8 +151,6 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
         parties = [p for p in parties if balances.get(p.id, 0) == 0]
     parties = parties[:300]
     unit = business.display_currency
-    from apps.core.permissions import PERM_ADD_ACCOUNT
-    from apps.core.services import has_business_permission
 
     can_edit = has_business_permission(request.user, business, PERM_ADD_ACCOUNT)
     base = reverse("commerce:party_list")
@@ -526,16 +533,43 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
         "idempotency_key": request.POST.get("idempotency_key", str(uuid.uuid4())),
         "sale_mode": request.POST.get("sale_mode", request.GET.get("mode", SALE_CREDIT)),
         "financial_account_id": request.POST.get("financial_account_id", ""),
+        "replaces_id": request.POST.get("replaces_id", ""),
     }
+    for key, _label, _kind in SHIP_FIELDS:
+        form_values[f"ship_{key}"] = request.POST.get(f"ship_{key}", "")
     rows = _invoice_rows_from_post(request.POST) if request.method == "POST" else []
+
+    # Section 12-B: «ویرایش» opens this form filled with the invoice; saving replaces it.
+    original = None
+    edit_id = request.POST.get("replaces_id") or (request.GET.get("edit", "") if request.method == "GET" else "")
+    if str(edit_id).isdigit():
+        original = Invoice.objects.filter(business=business, pk=int(edit_id)).first()
+        if original is None:
+            return redirect("commerce:invoice_list")
+        block = invoice_edit_block_reason(original)
+        if block and request.method == "GET":
+            messages.error(request, block)
+            return redirect("commerce:invoice_detail", invoice_id=original.pk)
+        if request.method == "GET":
+            prefill, rows = invoice_form_prefill(original, business.display_currency)
+            form_values.update(prefill)
+        form_values["replaces_id"] = str(original.pk)
+        default_type = original.invoice_type
     if not rows:
         rows = [_EMPTY_INVOICE_ROW.copy()]
 
     if form_values["invoice_type"] not in (Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE):
         form_values["invoice_type"] = default_type
-    if form_values["invoice_type"] != Invoice.TYPE_SALES or form_values["sale_mode"] not in SALE_MODES:
+    if original is not None:
+        form_values["invoice_type"] = original.invoice_type
+    if (
+        form_values["invoice_type"] != Invoice.TYPE_SALES
+        or form_values["sale_mode"] not in SALE_MODES
+        or original is not None  # an edit keeps the old receipt; no second cash receipt
+    ):
         form_values["sale_mode"] = SALE_CREDIT
     sale_mode = form_values["sale_mode"]
+    shipping = shipping_from_values(form_values)
 
     if request.method == "POST":
         action = request.POST.get("action", "draft")
@@ -550,7 +584,40 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
 
             if action == "edit":
                 pass  # back from the review page: show the form again with the same values
+            elif action == "post" and original is not None:
+                done = Invoice.objects.filter(
+                    business=business, idempotency_key=form_values["idempotency_key"], status=Invoice.STATUS_POSTED
+                ).first()
+                if done is not None:  # the same form sent twice
+                    return redirect("commerce:invoice_detail", invoice_id=done.pk)
+                confirm = request.POST.get("confirm_warnings") in ("true", "on", "1")
+
+                def post_new():
+                    return post_invoice(
+                        business=business,
+                        invoice_type=inv_type,
+                        effective_date=eff_date,
+                        party=party_id,
+                        lines=line_inputs,
+                        actor=request.user,
+                        invoice_discount_rial=inv_disc,
+                        direct_cost_rial=direct_cost,
+                        description=form_values["description"],
+                        idempotency_key=form_values["idempotency_key"],
+                        confirm_warnings=confirm,
+                        ip_address=ip_addr,
+                        shipping=shipping,
+                        replaces=original,
+                    )
+
+                inv = replace_invoice(original=original, post_new=post_new, actor=request.user, ip_address=ip_addr)
+                messages.success(
+                    request, f"فاکتور شماره {inv.number} ثبت شد و جای فاکتور شماره {original.number} را گرفت."
+                )
+                return redirect("commerce:invoice_detail", invoice_id=inv.pk)
             elif action == "draft":
+                if original is not None:
+                    raise FormInputError("برای ویرایش فاکتور، «بازبینی» و سپس ثبت قطعی را بزنید.")
                 if sale_mode != SALE_CREDIT:
                     raise FormInputError(
                         "پیش‌نویس فقط برای فروش نسیه ذخیره می‌شود؛ فروش نقدی و کارت‌خوان پس از بازبینی مستقیم ثبت می‌شوند."
@@ -565,6 +632,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     invoice_discount_rial=inv_disc,
                     direct_cost_rial=direct_cost,
                     description=form_values["description"],
+                    shipping=shipping,
                     ip_address=ip_addr,
                 )
                 messages.success(request, "پیش‌نویس فاکتور ذخیره شد.")
@@ -583,6 +651,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
                     actor=request.user,
                     ip_address=ip_addr,
+                    shipping=shipping,
                 )
                 messages.success(request, f"فاکتور شماره {inv.number} و دریافت شماره {receipt.number} ثبت قطعی شد.")
                 return redirect("commerce:invoice_detail", invoice_id=inv.pk)
@@ -600,6 +669,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     idempotency_key=form_values["idempotency_key"],
                     confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
                     ip_address=ip_addr,
+                    shipping=shipping,
                 )
                 messages.success(request, f"فاکتور شماره {inv.number} ثبت قطعی شد.")
                 return redirect("commerce:invoice_detail", invoice_id=inv.pk)
@@ -657,6 +727,9 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             else None,
             "walkin_party": ensure_walkin_party(business),
             "sale_modes": ((SALE_CREDIT, "نسیه"), (SALE_CASH, "نقدی"), (SALE_POS, "کارت‌خوان")),
+            "ship_fields": SHIP_FIELDS,
+            "editing_invoice": original,
+            "can_add_party": has_business_permission(request.user, business, PERM_ADD_ACCOUNT),
             "cash_accounts": FinancialAccount.objects.filter(
                 business=business, is_active=True, account_type=FinancialAccount.TYPE_CASH
             ).order_by("name"),
@@ -715,6 +788,72 @@ def item_search_view(request: HttpRequest) -> HttpResponse:
     )
 
 
+def _quick_create_guard(request: HttpRequest):
+    business, _ = get_request_business(request)
+    if business is None:
+        return None, JsonResponse({"error": "کسب‌وکار فعال انتخاب نشده است."}, status=400)
+    if not has_business_permission(request.user, business, PERM_ADD_ACCOUNT):
+        return None, JsonResponse({"error": "اجازهٔ تعریف شخص یا کالای جدید را ندارید."}, status=403)
+    return business, None
+
+
+@login_required
+@require_POST
+def party_quick_create_view(request: HttpRequest) -> HttpResponse:
+    """Section 12-B: define a new person from inside a form; returns the picker row."""
+    business, err = _quick_create_guard(request)
+    if err is not None:
+        return err
+    try:
+        party = create_party(
+            business=business,
+            name=(request.POST.get("name") or "")[:150],
+            phone=(request.POST.get("phone") or "")[:32],
+            actor=request.user,
+            ip_address=extract_client_ip(request),
+        )
+    except ValidationError as exc:
+        return JsonResponse({"error": form_error_message(exc)}, status=400)
+    return JsonResponse({"id": party.id, "name": party.name, "phone": party.phone})
+
+
+def next_item_code(business) -> str:
+    """Next free numeric item code (1, 2, 3…), skipping codes already used."""
+    used = set(Item.objects.filter(business=business).values_list("code", flat=True))
+    numbers = [int(c) for c in used if c.isdigit()]
+    n = (max(numbers) if numbers else 0) + 1
+    while str(n) in used:
+        n += 1
+    return str(n)
+
+
+@login_required
+@require_POST
+def item_quick_create_view(request: HttpRequest) -> HttpResponse:
+    """Section 12-B: define a new goods item (unit «عدد») from inside the invoice form."""
+    from apps.commerce.previews import search_items
+    from apps.inventory.services import create_item
+
+    business, err = _quick_create_guard(request)
+    if err is not None:
+        return err
+    name = (request.POST.get("name") or "").strip()[:150]
+    try:
+        item = create_item(
+            business=business,
+            item_type=Item.TYPE_GOODS,
+            code=next_item_code(business),
+            name=name,
+            actor=request.user,
+            ip_address=extract_client_ip(request),
+        )
+    except ValidationError as exc:
+        return JsonResponse({"error": form_error_message(exc)}, status=400)
+    for_sale = request.POST.get("type", "sales") != "purchase"
+    rows = [r for r in search_items(business, item.code, business.display_currency, for_sale=for_sale) if r["id"] == item.id]
+    return JsonResponse(rows[0] if rows else {"id": item.id, "name": item.name, "code": item.code, "unit": item.base_unit, "stock": "", "price": "", "units": []})
+
+
 @login_required
 @require_GET
 def invoice_detail_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
@@ -758,6 +897,12 @@ def invoice_detail_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
         "net_total_words": amount_in_words(inv.net_total_rial, business.display_currency),
         "unit_label": "تومان" if business.display_currency == "toman" else "ریال",
         "settlement_rows": None,
+        "shipping_rows": shipping_rows(inv.shipping),
+        "can_edit_invoice": inv.status == Invoice.STATUS_POSTED
+        and not invoice_edit_block_reason(inv)
+        and has_business_permission(request.user, business, PERM_POST_DOCUMENT)
+        and has_business_permission(request.user, business, PERM_REVERSE_DOCUMENT),
+        "replaced_by": inv.replaced_by.order_by("id").first(),
     }
     for hook in _INVOICE_DETAIL_CONTEXT_HOOKS:
         ctx.update(hook(business, inv))
@@ -1057,5 +1202,6 @@ def invoice_print_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
             "invoice": inv,
             "lines": lines,
             "net_total_words": amount_in_words(inv.net_total_rial, business.display_currency),
+            "shipping_rows": shipping_rows(inv.shipping),
         },
     )

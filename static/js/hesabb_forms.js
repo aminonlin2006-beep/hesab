@@ -194,6 +194,38 @@
         row.qty = fa(Math.max(0, Math.round((v + d) * 1000) / 1000));
         var self = this; this.$nextTick(function () { self.refresh(); });
       },
+      // ---- quick add (section 12-B): define a missing person or item without leaving the invoice
+      quickError: '',
+      async quickPost(url, data) {
+        var body = new FormData();
+        Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
+        var token = this.$refs.form.querySelector('[name=csrfmiddlewaretoken]');
+        var resp = await fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': token ? token.value : '' } });
+        var json = {};
+        try { json = await resp.json(); } catch (e) { /* not json */ }
+        if (!resp.ok) throw new Error(json.error || 'ثبت انجام نشد.');
+        return json;
+      },
+      canQuickParty() {
+        var q = (this.party.q || '').trim();
+        if (!cfg.quickPartyUrl || this.party.id || q.length < 2) return false;
+        return !this.party.results.some(function (p) { return p.name === q; });
+      },
+      async quickParty() {
+        this.quickError = '';
+        try { this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: this.party.q.trim() })); }
+        catch (e) { this.quickError = e.message; }
+      },
+      canQuickItem(row) {
+        var q = (row.q || '').trim();
+        if (!cfg.quickItemUrl || row.item || q.length < 2) return false;
+        return !(row.results || []).some(function (it) { return it.name === q; });
+      },
+      async quickItem(row) {
+        this.quickError = '';
+        try { this.pickItem(row, await this.quickPost(cfg.quickItemUrl, { name: row.q.trim(), type: this.isPurchase ? 'purchase' : 'sales' })); }
+        catch (e) { this.quickError = e.message; }
+      },
       units(row) { var m = row.item && this.meta[row.item]; return (m && m.units) || []; },
       unitLabel(row) { var m = row.item && this.meta[row.item]; return m ? (row.unit || m.unit) : ''; },
       count() { return fa(this.rows.length); },

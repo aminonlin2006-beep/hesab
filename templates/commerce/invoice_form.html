@@ -21,14 +21,23 @@
         finAccount: '{{ form_values.financial_account_id|escapejs }}',
         previewUrl: '{% url "commerce:invoice_form_preview" %}',
         partyUrl: '{% url "commerce:party_search" %}',
-        itemUrl: '{% url "commerce:item_search" %}'
+        itemUrl: '{% url "commerce:item_search" %}',
+        quickPartyUrl: '{% if can_add_party %}{% url "commerce:party_quick_create" %}{% endif %}',
+        quickItemUrl: '{% if can_add_party %}{% url "commerce:item_quick_create" %}{% endif %}'
       })">
   {% csrf_token %}
   <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
   <input type="hidden" name="invoice_type" value="{{ form_values.invoice_type }}">
+  <input type="hidden" name="replaces_id" value="{{ form_values.replaces_id }}">
 
   {% url "commerce:invoice_list" as list_url %}
-  {% if form_values.invoice_type == "purchase" %}
+  {% if editing_invoice %}
+    {% url "commerce:invoice_detail" editing_invoice.id as edit_back %}
+    {% with number=editing_invoice.number|fa_digits %}
+      {% include "components/page_header.html" with title="ویرایش فاکتور "|add:number dark_bg=section.dark back_url=edit_back %}
+    {% endwith %}
+    <div class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-[13.5px] text-[#92400E]">با ثبت، فاکتور قبلی با همان تاریخ معکوس و این فاکتور با شمارهٔ تازه جایگزین آن می‌شود. دریافت یا پرداخت‌هایی که روی فاکتور قبلی تسویه شده بودند، روی فاکتور تازه تسویه می‌شوند.</div>
+  {% elif form_values.invoice_type == "purchase" %}
     {% include "components/page_header.html" with title="فاکتور خرید جدید" dark_bg=section.dark status="draft" back_url=list_url %}
   {% else %}
     {% include "components/page_header.html" with title="فاکتور فروش جدید" dark_bg=section.dark status="draft" back_url=list_url %}
@@ -60,6 +69,8 @@
         </ul>
         <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted">شخصی پیدا نشد.</div>
       </div>
+      <button type="button" x-show="canQuickParty()" x-cloak @click="quickParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600" x-text="'+ تعریف «' + party.q.trim() + '» به‌عنوان شخص جدید'"></button>
+      <span class="text-[12px] font-medium text-[#B91C1C]" x-show="quickError" x-text="quickError"></span>
       <span class="text-[12px] font-medium text-[#BE185D]" x-show="preview.party_balance" x-text="preview.party_balance"></span>
     </label>
     <div class="grid grid-cols-2 gap-2.5">
@@ -69,7 +80,7 @@
         <span class="h-12 rounded-field border-[1.5px] border-dashed border-[#CBD5E1] px-3 flex items-center text-[13px] font-medium text-ink-muted">پس از ثبت قطعی</span>
       </div>
     </div>
-    {% if form_values.invoice_type == "sales" %}
+    {% if form_values.invoice_type == "sales" and not editing_invoice %}
       <div role="radiogroup" aria-label="نوع فروش" class="grid grid-cols-3 gap-1 bg-[#F1F5F9] rounded-field p-1">
         {% for value, label in sale_modes %}
           <label class="h-10 rounded-[9px] flex items-center justify-center text-[14px] cursor-pointer"
@@ -125,7 +136,9 @@
               </ul>
               <div x-show="row.open && !row.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted">کالایی پیدا نشد.</div>
             </div>
+            <button type="button" x-show="canQuickItem(row)" x-cloak @click="quickItem(row)" class="self-start min-h-[44px] text-[13px] font-bold text-brand-600" x-text="'+ تعریف «' + row.q.trim() + '» به‌عنوان کالای جدید'"></button>
             <span class="text-[12px] text-ink-muted" x-show="row.item && meta[row.item]">کد <bdi dir="ltr" x-text="meta[row.item]?.code"></bdi> · موجودی: <span x-text="meta[row.item]?.stock"></span></span>
+            <input type="text" name="line_description" x-model="row.description" maxlength="200" :aria-label="'توضیح ردیف ' + fa(idx + 1)" placeholder="توضیح این قلم (اختیاری)، مثلاً رنگ، جعبهٔ زرد، اندازه" class="h-11 w-full rounded-field border border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
             <select name="line_expense_account" x-model="row.expense" x-show="isPurchase" :disabled="!isPurchase" aria-label="یا حساب هزینه" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
               <option value="">یا حساب هزینه / دارایی (بدون کالا)</option>
               {% for acc in expense_accounts %}<option value="{{ acc.code }}">{{ acc.code|fa_digits }} — {{ acc.name }}</option>{% endfor %}
@@ -158,7 +171,7 @@
         </div>
         <div class="bg-[#F8FAFC] rounded-[10px] px-2.5 py-1.5 flex flex-col gap-2">
           <div class="flex items-center justify-between gap-2">
-            <button type="button" @click="row.more = !row.more" class="min-h-[36px] text-[13px] font-bold text-brand-600" x-text="row.more ? '− بستن تخفیف و شرح' : '+ تخفیف و شرح این قلم'"></button>
+            <button type="button" @click="row.more = !row.more" class="min-h-[36px] text-[13px] font-bold text-brand-600" x-text="row.more ? '− بستن تخفیف' : '+ تخفیف این قلم'"></button>
             <span class="text-[14px] font-extrabold text-ink" x-show="preview.lines[idx] && preview.lines[idx].net" x-text="preview.lines[idx] ? preview.lines[idx].net : ''"></span>
           </div>
           <span class="text-[12px] font-medium text-[#B91C1C]" x-show="preview.lines[idx] && preview.lines[idx].error" x-text="preview.lines[idx] ? preview.lines[idx].error : ''"></span>
@@ -166,10 +179,6 @@
             <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
               <span>تخفیف این قلم ({{ unit_label }})</span>
               <input type="text" inputmode="decimal" name="line_discount" x-model="row.discount" placeholder="۰" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] text-ink bg-surface">
-            </label>
-            <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
-              <span>شرح</span>
-              <input type="text" name="line_description" x-model="row.description" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[14px] text-ink bg-surface">
             </label>
           </div>
         </div>
@@ -209,14 +218,25 @@
     </div>
     <template x-for="err in preview.errors"><div class="text-[12px] font-medium text-[#B91C1C]" x-text="err"></div></template>
     <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
-      <span>توضیحات (اختیاری)</span>
+      <span>توضیحات فاکتور (اختیاری؛ در چاپ هم می‌آید)</span>
       <textarea name="description" rows="2" class="rounded-field border-[1.5px] border-[#CBD5E1] p-2.5 text-[14px] text-ink bg-surface resize-none">{{ form_values.description }}</textarea>
     </label>
+    <div x-data="{ ship: {% if form_values.ship_driver_name or form_values.ship_driver_phone or form_values.ship_vehicle or form_values.ship_plate or form_values.ship_destination or form_values.ship_note %}true{% else %}false{% endif %} }" class="flex flex-col gap-2.5">
+      <button type="button" @click="ship = !ship" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600" x-text="ship ? '− بستن اطلاعات حمل بار' : '+ اطلاعات حمل بار (اختیاری)'"></button>
+      <div x-show="ship" x-cloak class="grid grid-cols-2 gap-2.5">
+        {% for key, label, kind in ship_fields %}
+          <label class="flex flex-col gap-1 text-[12.5px] font-bold text-[#334155]">
+            <span>{{ label }}</span>
+            <input type="{{ kind }}" name="ship_{{ key }}" value="{% if key == 'driver_name' %}{{ form_values.ship_driver_name }}{% elif key == 'driver_phone' %}{{ form_values.ship_driver_phone }}{% elif key == 'vehicle' %}{{ form_values.ship_vehicle }}{% elif key == 'plate' %}{{ form_values.ship_plate }}{% elif key == 'destination' %}{{ form_values.ship_destination }}{% else %}{{ form_values.ship_note }}{% endif %}" maxlength="120" {% if kind == 'tel' %}dir="ltr" inputmode="tel"{% endif %} class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[14px] font-normal text-ink bg-surface">
+          </label>
+        {% endfor %}
+      </div>
+    </div>
   </section>
 
   <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
-    <button type="submit" name="action" value="draft" x-show="saleMode === 'credit'" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">ذخیرهٔ پیش‌نویس</button>
-    <button type="submit" name="action" value="review" :class="saleMode === 'credit' ? '' : 'col-span-2'" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+    <button type="submit" name="action" value="draft" x-show="saleMode === 'credit'{% if editing_invoice %} && false{% endif %}" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">ذخیرهٔ پیش‌نویس</button>
+    <button type="submit" name="action" value="review" :class="saleMode === 'credit'{% if editing_invoice %} && false{% endif %} ? '' : 'col-span-2'" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
       <span>ادامه و بازبینی</span>
       {% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
     </button>

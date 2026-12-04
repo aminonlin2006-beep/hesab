@@ -486,6 +486,7 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
             "unit_label": "تومان" if business.display_currency == "toman" else "ریال",
             "section": listing_section("treasury"),
             "amount_words": amount_in_words(tx.amount_rial, business.display_currency),
+            "can_edit_tx": _can_edit_tx(request, business, tx),
         },
     )
 
@@ -662,3 +663,18 @@ def cash_sale_create_view(request: HttpRequest) -> HttpResponse:
     return redirect(reverse("commerce:invoice_create") + "?type=sales&mode=cash")
 
 
+
+
+def _can_edit_tx(request, business, tx) -> bool:
+    """Section 12-B: «ویرایش» shown for posted documents the form can rebuild."""
+    from apps.commerce.editing import cash_tx_edit_block_reason
+    from apps.core.permissions import PERM_POST_DOCUMENT, PERM_REVERSE_DOCUMENT
+    from apps.treasury.tx_forms import TYPE_TO_GROUP
+
+    return (
+        tx.status == CashTransaction.STATUS_POSTED
+        and tx.tx_type in TYPE_TO_GROUP
+        and not cash_tx_edit_block_reason(tx)
+        and has_business_permission(request.user, business, PERM_POST_DOCUMENT)
+        and has_business_permission(request.user, business, PERM_REVERSE_DOCUMENT)
+    )

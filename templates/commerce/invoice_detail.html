@@ -14,6 +14,9 @@
 
   <div class="grid grid-cols-2 sm:flex gap-2">
     <a href="{% url 'commerce:invoice_print' invoice.id %}" target="_blank" rel="noopener" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
+    {% if can_edit_invoice %}
+      <a href="{% url 'commerce:invoice_create' %}?type={{ invoice.invoice_type }}&amp;edit={{ invoice.id }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="edit" size="18" %}<span>ویرایش</span></a>
+    {% endif %}
     {% if invoice.status == 'posted' and invoice.invoice_type in 'sales,purchase' and "post_document" in user_permissions %}
       <a href="{% url 'commerce:invoice_return' invoice.id %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="ret" size="18" %}<span>ثبت برگشت</span></a>
     {% endif %}
@@ -24,7 +27,10 @@
     <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شخص</span><span class="font-bold text-ink">{{ invoice.party.name }}</span></div>
     {% if invoice.reference_invoice %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">فاکتور مرجع</span><a href="{% url 'commerce:invoice_detail' invoice.reference_invoice_id %}" class="font-bold text-brand-700 hover:underline">شمارهٔ {{ invoice.reference_invoice.number|fa_digits }}</a></div>{% endif %}
     {% include "components/doc_trail.html" with entry=invoice.journal_entry extra=trail_extra %}
-    {% if invoice.description %}<div class="flex flex-col gap-0.5 col-span-2"><span class="text-[12px] text-ink-muted">توضیحات</span><span class="text-ink">{{ invoice.description }}</span></div>{% endif %}
+    {% if invoice.replaces_id %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">اصلاح‌شدهٔ فاکتور</span><a href="{% url 'commerce:invoice_detail' invoice.replaces_id %}" class="font-bold text-brand-700 hover:underline">شمارهٔ {{ invoice.replaces.number|fa_digits }}</a></div>{% endif %}
+    {% if replaced_by %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">ویرایش‌شده در</span><a href="{% url 'commerce:invoice_detail' replaced_by.id %}" class="font-bold text-brand-700 hover:underline">فاکتور شمارهٔ {{ replaced_by.number|fa_digits }}</a></div>{% endif %}
+    {% if invoice.description %}<div class="flex flex-col gap-0.5 col-span-2"><span class="text-[12px] text-ink-muted">توضیحات</span><span class="text-ink whitespace-pre-line">{{ invoice.description }}</span></div>{% endif %}
+    {% if shipping_rows %}<div class="flex flex-col gap-1 col-span-2 border-t border-line pt-2"><span class="text-[12px] text-ink-muted">حمل بار</span><span class="flex flex-wrap gap-x-4 gap-y-1 text-ink">{% for label, value in shipping_rows %}<span>{{ label }}: <b>{{ value }}</b></span>{% endfor %}</span></div>{% endif %}
   </section>
 
   <section class="bg-surface rounded-card p-3.5 flex flex-col">

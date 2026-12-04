@@ -16,8 +16,17 @@
       })">
   {% csrf_token %}
   <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+  <input type="hidden" name="replaces_id" value="{{ form_values.replaces_id }}">
   {% url "treasury:tx_list" as list_url %}
-  {% include "components/page_header.html" with title=group.title dark_bg=section.dark back_url=list_url %}
+  {% if editing_tx %}
+    {% url "treasury:tx_detail" editing_tx.id as edit_back %}
+    {% with number=editing_tx.number|fa_digits %}
+      {% include "components/page_header.html" with title="ویرایش سند "|add:number dark_bg=section.dark back_url=edit_back %}
+    {% endwith %}
+    <div class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-[13.5px] text-[#92400E]">با ثبت، سند قبلی با همان تاریخ معکوس و این سند با شمارهٔ تازه جایگزین آن می‌شود. فاکتورهایی که با سند قبلی تسویه شده بودند، دوباره با همین سند تسویه می‌شوند.</div>
+  {% else %}
+    {% include "components/page_header.html" with title=group.title dark_bg=section.dark back_url=list_url %}
+  {% endif %}
 
   {% if error_message %}
     <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>

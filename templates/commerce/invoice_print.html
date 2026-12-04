@@ -28,6 +28,11 @@
       {% if invoice.party.phone %}<span>تلفن: <b>{{ invoice.party.phone|fa_digits }}</b></span>{% endif %}
       {% if invoice.reference_invoice %}<span>فاکتور مرجع: <b>{{ invoice.reference_invoice.number|fa_digits }}</b></span>{% endif %}
     </section>
+    {% if shipping_rows %}
+    <section class="mb-3 border border-[#94A3B8] rounded-[6px] px-3 py-2 text-[12.5px] flex flex-wrap gap-x-5 gap-y-1">
+      <b>حمل بار:</b>{% for label, value in shipping_rows %}<span>{{ label }}: <b>{{ value }}</b></span>{% endfor %}
+    </section>
+    {% endif %}
     <table class="w-full border-collapse text-[13px]">
       <thead>
         <tr class="bg-[#F1F5F9]">
@@ -59,6 +64,7 @@
       <div class="flex gap-6 border-t-2 border-ink pt-1.5 mt-1 text-[16px]"><span class="font-extrabold">مبلغ قابل پرداخت</span><b class="font-extrabold">{{ invoice.net_total_rial|fa_money:business.display_currency }}</b></div>
       <div class="text-[12px]">به حروف: {{ net_total_words }}</div>
     </section>
+    {% if invoice.description %}<section class="mt-3 text-[12.5px] whitespace-pre-line"><b>توضیحات:</b> {{ invoice.description }}</section>{% endif %}
     <footer class="mt-10 grid grid-cols-2 gap-6 text-[12.5px] text-center">
       <div class="border-t border-[#94A3B8] pt-2">امضای فروشگاه</div>
       <div class="border-t border-[#94A3B8] pt-2">امضای {% if invoice.invoice_type in 'purchase,purchase_return' %}تأمین‌کننده{% else %}خریدار{% endif %}</div>

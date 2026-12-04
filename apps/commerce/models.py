@@ -203,6 +203,15 @@ class Invoice(models.Model):
     total_cost_rial = models.BigIntegerField("جمع بهای تمام‌شده (ریال)", default=0)
     is_provisional_cost = models.BooleanField("دارای بهای موقت", default=False)
     description = models.TextField("شرح", blank=True, default="")
+    shipping = models.JSONField("اطلاعات حمل بار", default=dict, blank=True)
+    replaces = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="replaced_by",
+        verbose_name="جایگزینِ فاکتور",
+    )
     journal_entry = models.ForeignKey(
         JournalEntry,
         null=True,
