@@ -387,6 +387,33 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
     print("OK  receipt form -> review (۲۵۰٬۰۰۰ تومان)")
     shot("receipt_review_390.png", full_page=True)
 
+    print("== 390 party adjustment form and review")
+    b.viewport(390, 844, remember=True)
+    b.goto(base + "/treasury/party-adjustments/new/")
+    b.wait_true("window.Alpine && document.querySelector('input[name=party_id]')", "adjustment form ready")
+    if b.js(_pick_first_js("input[role=combobox]")) != "ok":
+        raise CheckFailed("party picker on adjustment form returned no result")
+    ok = b.js(
+        """(() => {
+          const fire = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); };
+          const contra = document.querySelector('select[name=contra_account_code]');
+          const opt = [...contra.options].find(o => o.value.startsWith('61')) || [...contra.options].find(o => o.value);
+          if (!opt) return 'no contra account';
+          fire(contra, opt.value); fire(document.querySelector('input[name=amount]'), '۱۰۰٬۰۰۰');
+          return 'ok';
+        })()"""
+    )
+    if ok != "ok":
+        raise CheckFailed(f"adjustment form: {ok}")
+    time.sleep(0.3)
+    shot("party_adjustment_form_390.png", full_page=True)
+    b.events.clear()
+    b.js("document.querySelector('button[value=review]').click()")
+    b.wait_event("Page.loadEventFired", timeout=40)
+    b.wait_true("document.body.innerText.includes('بازبینی اصلاح حساب')", "adjustment review shown")
+    print("OK  party adjustment form -> review")
+    shot("party_adjustment_review_390.png", full_page=True)
+
     print("== 390 date picker and item search open")
     b.viewport(390, 844, remember=True)
     b.goto(form_url)

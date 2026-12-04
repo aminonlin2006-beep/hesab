@@ -166,14 +166,27 @@ def search_parties(business, query: str, role: str) -> list[dict[str, Any]]:
     from apps.core.types import normalize_digits
 
     qs = Party.objects.filter(business=business, is_active=True)
-    qs = qs.filter(is_vendor=True) if role == "vendor" else qs.filter(is_customer=True)
+    if role == "vendor":
+        qs = qs.filter(is_vendor=True)
+    elif role == "customer":
+        qs = qs.filter(is_customer=True)
+    else:  # "all": every person (used by «اصلاح حساب اشخاص»); never the walk-in customer
+        qs = qs.filter(is_system=False)
     text = (query or "").strip()
     if text:
         digits = normalize_digits(text)
         qs = qs.filter(Q(name__icontains=text) | Q(phone__icontains=digits))
     rows = []
     for party in qs.order_by("-is_system", "name")[:PICKER_LIMIT]:
-        rows.append({"id": party.id, "name": party.name, "phone": party.phone})
+        rows.append(
+            {
+                "id": party.id,
+                "name": party.name,
+                "phone": party.phone,
+                "is_customer": party.is_customer,
+                "is_vendor": party.is_vendor,
+            }
+        )
     return rows
 
 

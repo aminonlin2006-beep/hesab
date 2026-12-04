@@ -228,4 +228,26 @@
       fa: fa
     };
   };
+
+  // ------------------------------------------------------------------ «اصلاح حساب اشخاص»
+  window.hesabbAdjForm = function (cfg) {
+    var base = window.hesabbTxForm({ txType: 'adj', roles: { adj: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl });
+    base.side = cfg.side || '1104';
+    base.direction = cfg.direction || 'decrease';
+    base.both = !!(cfg.party && cfg.party.isCustomer && cfg.party.isVendor);
+    var pick = base.pickParty;
+    base.pickParty = function (p) {
+      if (!p) return;
+      pick.call(this, p);
+      this.both = !!(p.is_customer && p.is_vendor);
+      if (p.is_customer && !p.is_vendor) this.side = '1104';
+      if (p.is_vendor && !p.is_customer) this.side = '2101';
+    };
+    base.labels = function () {
+      return this.side === '2101'
+        ? { increase: 'افزایش بدهی به تأمین‌کننده', decrease: 'کاهش بدهی به تأمین‌کننده' }
+        : { increase: 'افزایش طلب از مشتری', decrease: 'کاهش طلب از مشتری' };
+    };
+    return base;
+  };
 })();

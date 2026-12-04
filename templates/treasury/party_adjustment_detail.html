@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}اصلاح حساب شمارهٔ {{ adj.number|default:"—"|fa_digits }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
+  {% url "treasury:party_adjustment_list" as list_url %}
+  {% include "components/page_header.html" with title="اصلاح حساب اشخاص" subtitle=adj.party.name dark_bg=section.dark status=adj.status status_label=adj.get_status_display back_url=list_url %}
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">شماره</span><span class="font-bold text-ink">{{ adj.number|default:"—"|fa_digits }}</span></div>
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">شخص</span><span class="font-bold text-ink">{{ adj.party.name }}</span></div>
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">نوع اصلاح</span><span class="font-bold text-ink">{{ direction_label }}</span></div>
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">حساب مقابل</span><span class="font-bold text-ink">{{ adj.contra_account.code|fa_digits }} — {{ adj.contra_account.name }}</span></div>
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ adj.effective_date|fa_jalali }}</span></div>
+    {% if adj.reversal_date %}<div class="flex justify-between gap-3"><span class="text-ink-muted">تاریخ معکوس</span><span class="font-bold text-ink">{{ adj.reversal_date|fa_jalali }}</span></div>{% endif %}
+    {% if adj.description %}<div class="flex justify-between gap-3"><span class="text-ink-muted">توضیحات</span><span class="text-ink">{{ adj.description }}</span></div>{% endif %}
+    <div class="h-px bg-line my-1"></div>
+    <div class="flex justify-between items-baseline"><span class="text-[15px] font-extrabold text-ink">مبلغ</span><span class="text-[20px] font-extrabold text-ink">{% include "components/money.html" with amount=adj.amount_rial unit=business.display_currency status=adj.status %}</span></div>
+    {% if adj.journal_entry_id and "view_profit_cost" in user_permissions %}
+      <a href="{% url 'ledger:entry_detail' adj.journal_entry_id %}" class="min-h-[44px] flex items-center text-[13.5px] font-bold text-brand-600">مشاهدهٔ سند حسابداری</a>
+    {% endif %}
+  </section>
+  {% if can_reverse %}
+    <form method="post" action="{% url 'treasury:party_adjustment_reverse' adj.id %}" x-data="{ sure: false }" class="bg-surface rounded-card p-3.5 flex flex-col gap-3 border border-[#FECACA]">
+      {% csrf_token %}
+      <span class="text-[15px] font-extrabold text-[#991B1B]">معکوس کردن این سند</span>
+      {% include "components/field_jdate.html" with value=default_date input_id="rev-date" label="تاریخ معکوس" %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>دلیل</span><input type="text" name="reason" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface"></label>
+      <label class="flex items-start gap-2 min-h-[44px] text-[13.5px] text-[#991B1B]"><input type="checkbox" x-model="sure" class="mt-1 w-5 h-5 shrink-0"><span>می‌دانم که با معکوس کردن، اثر این سند روی ماندهٔ {{ adj.party.name }} برمی‌گردد.</span></label>
+      <button type="submit" :disabled="!sure" class="min-h-[48px] rounded-cta bg-[#B91C1C] text-white text-[15px] font-extrabold px-4 disabled:opacity-40">معکوس کن</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

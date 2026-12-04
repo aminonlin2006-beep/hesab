@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}بازبینی اصلاح حساب — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+{% block content %}
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
+  {% csrf_token %}
+  {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  {% include "components/page_header.html" with title="بازبینی اصلاح حساب" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">شخص</span><span class="font-bold text-ink">{{ party.name }}</span></div>
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">نوع اصلاح</span><span class="font-bold text-ink">{{ direction_label }}</span></div>
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">حساب مقابل</span><span class="font-bold text-ink">{{ contra.code|fa_digits }} — {{ contra.name }}</span></div>
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ effective_date|fa_jalali }}</span></div>
+    {% if form_values.description %}<div class="flex justify-between gap-3"><span class="text-ink-muted">توضیحات</span><span class="text-ink">{{ form_values.description }}</span></div>{% endif %}
+    <div class="h-px bg-line my-1"></div>
+    <div class="flex justify-between items-baseline"><span class="text-[15px] font-extrabold text-ink">مبلغ</span><span class="text-[20px] font-extrabold" style="color: {{ section.dark }}">{{ amount_text }}</span></div>
+    <div class="text-[12px] text-ink-muted">به حروف: {{ amount_words }}</div>
+  </section>
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
+    <span class="text-[15px] font-extrabold text-ink">اثر این سند</span>
+    <div class="flex justify-between gap-3"><span class="text-ink-soft">ماندهٔ {{ party.name }}</span><span class="font-bold text-ink">{{ balance_before }} ← {{ balance_after }}</span></div>
+  </section>
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
+    <button type="submit" name="action" value="edit" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">بازگشت و ویرایش</button>
+    <button type="submit" name="action" value="post" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4" style="background-color: {{ section.dark }}">ثبت قطعی</button>
+  </div>
+</form>
+{% endblock %}

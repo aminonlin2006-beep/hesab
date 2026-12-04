@@ -591,7 +591,7 @@ def party_search_view(request: HttpRequest) -> HttpResponse:
     if business is None:
         return JsonResponse({"error": "no active business"}, status=400)
     require_business_permission(request.user, business, PERM_POST_DOCUMENT, resource_type="Party")
-    role = "vendor" if request.GET.get("role") == "vendor" else "customer"
+    role = request.GET.get("role") if request.GET.get("role") in ("vendor", "all") else "customer"
     return JsonResponse({"results": search_parties(business, request.GET.get("q", "")[:100], role)})
 
 

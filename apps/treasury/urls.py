@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.treasury import tx_forms, views
+from apps.treasury import party_adjustment_views, tx_forms, views
 
 app_name = "treasury"
 
@@ -17,5 +17,8 @@ urlpatterns = [
     path("allocations/<int:alloc_id>/release/", views.allocation_release_view, name="allocation_release"),
     path("return-credit/<int:invoice_id>/allocate/", views.return_allocate_view, name="return_allocate"),
     path("cash-sale/", views.cash_sale_create_view, name="cash_sale"),
-    path("party-adjustments/", views.party_adjustment_list_view, name="party_adjustment_list"),
+    path("party-adjustments/", party_adjustment_views.party_adjustment_list_view, name="party_adjustment_list"),
+    path("party-adjustments/new/", party_adjustment_views.party_adjustment_create_view, name="party_adjustment_create"),
+    path("party-adjustments/<int:adj_id>/", party_adjustment_views.party_adjustment_detail_view, name="party_adjustment_detail"),
+    path("party-adjustments/<int:adj_id>/reverse/", party_adjustment_views.party_adjustment_reverse_view, name="party_adjustment_reverse"),
 ]

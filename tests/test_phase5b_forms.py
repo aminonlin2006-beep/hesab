@@ -507,3 +507,63 @@ def test_owner_forms_need_owner_permission(client, operator_user):
     client.force_login(operator_user)
     assert client.get(reverse("treasury:tx_create"), {"tx_type": "owner_draw"}).status_code == 403
     assert client.get(reverse("treasury:tx_create"), {"tx_type": "receipt"}).status_code in (200, 302)
+
+
+# --------------------------------------------------------------------------- «اصلاح حساب اشخاص»
+def _adj_env(manager_user):
+    from apps.commerce.services import InvoiceLineInput, post_invoice
+    from apps.core.types import jalali_to_gregorian
+    from apps.ledger.models import Account
+
+    biz, customer, service, cash, bank = _cash_env(manager_user)
+    post_invoice(
+        business=biz, invoice_type="sales", effective_date=jalali_to_gregorian("1405/09/01"), party=customer,
+        lines=[InvoiceLineInput(item=service, qty_milli=1_000, unit_price_rial=5_000_000)], actor=manager_user,
+    )
+    contra = Account.objects.filter(business=biz, code__startswith="61", is_postable=True, is_active=True).order_by("code").first()
+    return biz, customer, contra
+
+
+def _adj_post(client, customer, contra, action, amount="۱۰۰٬۰۰۰"):
+    return client.post(
+        reverse("treasury:party_adjustment_create"),
+        {
+            "party_id": str(customer.id), "account_code": "1104", "direction": "decrease", "amount": amount,
+            "contra_account_code": contra.code, "effective_date_jalali": "1405/09/12", "description": "سوخت مطالبه", "action": action,
+        },
+    )
+
+
+@pytest.mark.django_db
+def test_party_adjustment_review_post_and_reverse(client, manager_user):
+    from apps.commerce.previews import party_ledger_balance
+    from apps.treasury.models import PartyAdjustment
+
+    biz, customer, contra = _adj_env(manager_user)
+    client.force_login(manager_user)
+    html = _adj_post(client, customer, contra, "review").content.decode()
+    assert "کاهش طلب از مشتری" in html and "۵۰۰٬۰۰۰ تومان بدهکار ← ۴۰۰٬۰۰۰ تومان بدهکار" in html
+    assert not PartyAdjustment.objects.filter(business=biz).exists()
+    resp = _adj_post(client, customer, contra, "post")
+    assert resp.status_code == 302
+    adj = PartyAdjustment.objects.get(business=biz)
+    assert adj.status == PartyAdjustment.STATUS_POSTED and adj.amount_rial == 1_000_000
+    assert party_ledger_balance(biz, customer.id) == 4_000_000
+    detail = client.get(reverse("treasury:party_adjustment_detail", args=[adj.id])).content.decode()
+    assert "معکوس کردن این سند" in detail
+    resp = client.post(
+        reverse("treasury:party_adjustment_reverse", args=[adj.id]),
+        {"effective_date_jalali": "1405/09/13", "reason": "اشتباه"},
+    )
+    assert resp.status_code == 302
+    adj.refresh_from_db()
+    assert adj.status == PartyAdjustment.STATUS_REVERSED
+    assert party_ledger_balance(biz, customer.id) == 5_000_000
+    assert "اصلاح حساب جدید" in client.get(reverse("treasury:party_adjustment_list")).content.decode()
+
+
+@pytest.mark.django_db
+def test_party_adjustment_operator_forbidden(client, operator_user):
+    client.force_login(operator_user)
+    assert client.get(reverse("treasury:party_adjustment_create")).status_code == 403
+    assert client.get(reverse("treasury:party_adjustment_list")).status_code == 403
