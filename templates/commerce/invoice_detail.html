@@ -9,10 +9,11 @@
 <div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
   {% url "commerce:invoice_list" as list_url %}
   {% with number=invoice.number|fa_digits %}
-    {% include "components/page_header.html" with title=invoice.get_invoice_type_display|add:" "|add:number subtitle=invoice.party.name dark_bg=section.dark back_url=list_url|add:"?type="|add:invoice.invoice_type status=invoice.status status_label=invoice.get_status_display %}
+    {% include "components/page_header.html" with title=invoice.get_invoice_type_display|add:" "|add:number subtitle=invoice.party.name dark_bg=section.dark back_url=list_url|add:"?type="|add:invoice.invoice_type status=invoice.status status_label=status_label %}
   {% endwith %}
 
   <div class="grid grid-cols-2 sm:flex gap-2">
+    {% if share_text %}<button type="button" onclick="hesabbShare(this)" data-share-title="{{ invoice.get_invoice_type_display }}" data-share-text="{{ share_text }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="outArrow" size="18" %}<span>ارسال</span></button>{% endif %}
     <a href="{% url 'commerce:invoice_print' invoice.id %}" target="_blank" rel="noopener" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
     {% if can_edit_invoice %}
       <a href="{% url 'commerce:invoice_create' %}?type={{ invoice.invoice_type }}&amp;edit={{ invoice.id }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="edit" size="18" %}<span>ویرایش</span></a>
@@ -73,10 +74,12 @@
   </section>
   {% endif %}
 
+  {% if invoice.status != 'draft' %}{% include "components/attachments.html" with doc_type="invoice" doc_id=invoice.id %}{% endif %}
+
   {% if invoice.status == 'draft' and "post_document" in user_permissions %}
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
     <div class="flex items-center justify-between gap-3">
-      <span class="text-[15px] font-extrabold text-ink">بازبینی پیش از ثبت</span>
+      <span class="text-[15px] font-extrabold text-ink">تبدیل پیش‌فاکتور به فاکتور قطعی</span>
       <button type="button" hx-get="{% url 'commerce:invoice_preflight' invoice.id %}" hx-target="#preflight-box" class="min-h-[40px] px-3 rounded-field border border-[#CBD5E1] text-[13px] font-bold text-ink">بررسی دوباره</button>
     </div>
     <div id="preflight-box">{% include "commerce/partials/preflight_box.html" %}</div>

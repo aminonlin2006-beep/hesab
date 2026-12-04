@@ -331,3 +331,37 @@ def search_items(business, query: str, unit: str, *, for_sale: bool) -> list[dic
             }
         )
     return rows
+
+
+def invoice_share_text(inv, unit: str) -> str:
+    """Batch 4: plain text of an invoice for the phone's share sheet (WhatsApp, Bale, SMS…)."""
+    from apps.core.listing import fa_money
+    from apps.core.types import format_jalali, format_qty_milli, to_persian_digits
+
+    kind = "پیش‌فاکتور" if inv.status == Invoice.STATUS_DRAFT else inv.get_invoice_type_display()
+    head = f"{kind} {to_persian_digits(inv.number)}" if inv.number else kind
+    rows = [f"{inv.business.name}", head, f"تاریخ: {format_jalali(inv.effective_date, persian_digits=True)}"]
+    if inv.party_id and not getattr(inv.party, "is_system", False):
+        rows.append(f"برای: {inv.party.name}")
+    for ln in inv.lines.select_related("item", "expense_account").order_by("line_no", "id"):
+        name = ln.item.name if ln.item_id else (ln.expense_account.name if ln.expense_account_id else "")
+        unit_name = ln.display_unit if ln.item_id else ""
+        qty = to_persian_digits(format_qty_milli(ln.display_qty_milli, persian_digits=False))
+        extra = f" ({ln.description})" if ln.description else ""
+        rows.append(f"• {name}{extra}: {qty} {unit_name} = {fa_money(ln.net_amount_rial, unit)}")
+    rows.append(f"مبلغ قابل پرداخت: {fa_money(inv.net_total_rial, unit)}")
+    balances = invoice_party_balances(inv)
+    if balances:
+        rows.append(f"ماندهٔ حساب: {fa_money(balances['after'], unit)} ({balances['after_side']})")
+    if inv.description:
+        rows.append(inv.description)
+    return "\n".join(rows)
+
+
+def party_balance_share_text(business, party, unit: str) -> str:
+    """Batch 4: «ارسال مانده» text for one person."""
+    from apps.core.listing import fa_money
+
+    bal = party_ledger_balance(business, party.id)
+    side = "بدهکار" if bal > 0 else "بستانکار" if bal < 0 else "تسویه"
+    return f"{business.name}\n{party.name} عزیز، ماندهٔ حساب شما: {fa_money(abs(bal), unit)} ({side})"

@@ -433,7 +433,7 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
             raise CheckFailed("«ادامه و بازبینی» button missing")
         if b.js("document.body.innerText.includes('ثبت قطعی مستقیم')"):
             raise CheckFailed("direct post button still present")
-        print("OK  action bar: ذخیرهٔ پیش‌نویس / ادامه و بازبینی")
+        print("OK  action bar: ذخیره به‌عنوان پیش‌فاکتور / ادامه و بازبینی")
         shot(f"invoice_form_empty_{suffix}.png", full_page=suffix == "390")
 
     print("== 390 cash sale mode")

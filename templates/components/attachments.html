@@ -1,0 +1,36 @@
+{% comment %}Batch 4: photos / PDFs of a document. doc_type ("invoice", "cash_tx", "party_adjustment"), doc_id.
+Photos are shrunk on the phone before upload (static/js/hesabb_forms.js → hesabbShrinkUpload).{% endcomment %}
+{% load hesabb_tags %}{% attachments_list doc_type doc_id as atts %}
+{% if atts or "post_document" in user_permissions %}
+<section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
+  <span class="text-[15px] font-extrabold text-ink">پیوست‌ها{% if atts %} ({{ atts|length|fa_digits }}){% endif %}</span>
+  {% if atts %}
+  <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+    {% for a in atts %}
+    <div class="flex flex-col gap-1">
+      <a href="{% url 'core:attachment_file' a.id %}" target="_blank" rel="noopener" class="block rounded-field border border-line overflow-hidden aspect-square bg-bg flex items-center justify-center text-[12px] font-bold text-brand-700">
+        {% if a.is_image %}<img src="{% url 'core:attachment_file' a.id %}" alt="{{ a.name }}" loading="lazy" class="w-full h-full object-cover">{% else %}PDF{% endif %}
+      </a>
+      {% if "post_document" in user_permissions %}
+      <form method="post" action="{% url 'core:attachment_delete' a.id %}" onsubmit="return confirm('این پیوست حذف شود؟')">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+        <button type="submit" class="w-full min-h-[40px] text-[12px] font-bold text-[#B91C1C]">حذف</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if "post_document" in user_permissions %}
+  <form method="post" action="{% url 'core:attachment_upload' %}" enctype="multipart/form-data" class="flex flex-col gap-2">
+    {% csrf_token %}
+    <input type="hidden" name="doc_type" value="{{ doc_type }}"><input type="hidden" name="doc_id" value="{{ doc_id }}">
+    <input type="hidden" name="next" value="{{ request.path }}">
+    <label class="min-h-[44px] px-4 rounded-field border border-dashed border-[#94A3B8] text-[14px] font-bold text-ink-soft flex items-center justify-center gap-1.5 cursor-pointer">
+      <span>+ افزودن عکس یا PDF</span>
+      <input type="file" name="file" accept="image/*,application/pdf" class="sr-only" onchange="hesabbShrinkUpload(this)">
+    </label>
+  </form>
+  {% endif %}
+</section>
+{% endif %}

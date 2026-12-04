@@ -92,5 +92,16 @@
       {% include "components/data_list.html" with docs=recent_docs unit=active_business.display_currency %}
     </section>
   {% endif %}
+  {% if top_debtors %}
+    <section class="bg-surface rounded-card p-4 shadow-[0_2px_8px_rgba(30,27,75,0.05)]">
+      {% url "commerce:party_list" as debtors_url %}
+      {% include "components/section_header.html" with title="بیشترین طلب از اشخاص" action_url=debtors_url|add:"?balance=debtor" action_label="همهٔ بدهکاران" %}
+      <div class="flex flex-col">
+        {% for d in top_debtors %}{% party_statement_url d.id as st_url %}
+        <a href="{{ st_url }}" class="min-h-[44px] flex items-center justify-between gap-3 border-b border-line last:border-0 text-[14px]"><span class="font-bold text-ink">{{ d.name }}</span><span class="text-ink-soft whitespace-nowrap">{{ d.amount }}</span></a>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
 </div>
 {% endblock %}

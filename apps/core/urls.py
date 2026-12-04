@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from apps.core import views
+from apps.core import attachments, views
 
 app_name = "core"
 
@@ -13,6 +13,9 @@ urlpatterns = [
     path("sessions/revoke/", views.revoke_sessions_view, name="revoke_sessions"),
     path("sessions/security/", views.session_security_view, name="session_security"),
     path("users/new/", views.member_create_view, name="member_create"),
+    path("attachments/new/", attachments.attachment_upload_view, name="attachment_upload"),
+    path("attachments/<int:attachment_id>/", attachments.attachment_file_view, name="attachment_file"),
+    path("attachments/<int:attachment_id>/delete/", attachments.attachment_delete_view, name="attachment_delete"),
     path("users/<int:membership_id>/", views.member_update_view, name="member_update"),
     path("businesses/", views.business_select_view, name="business_select"),
     path("settings/", views.business_settings_view, name="settings"),

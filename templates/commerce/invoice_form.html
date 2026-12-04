@@ -252,7 +252,7 @@
   </section>
 
   <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
-    <button type="submit" name="action" value="draft" x-show="saleMode === 'credit'{% if editing_invoice %} && false{% endif %}" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">ذخیرهٔ پیش‌نویس</button>
+    <button type="submit" name="action" value="draft" x-show="saleMode === 'credit'{% if editing_invoice %} && false{% endif %}" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">ذخیره به‌عنوان پیش‌فاکتور</button>
     <button type="submit" name="action" value="review" :class="saleMode === 'credit'{% if editing_invoice %} && false{% endif %} ? '' : 'col-span-2'" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
       <span>ادامه و بازبینی</span>
       {% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}

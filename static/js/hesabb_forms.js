@@ -309,3 +309,41 @@
     window.location.href = tr.getAttribute('data-href');
   }) || true;
 })();
+
+// ------------------------------------------------------------------ batch 4: attachments + sharing
+// Photos are resized on the phone (longest side 1600px, JPEG) before upload, then the form is sent.
+window.hesabbShrinkUpload = function (input) {
+  var file = input.files && input.files[0];
+  if (!file) return;
+  var form = input.form;
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || typeof DataTransfer === 'undefined') { form.submit(); return; }
+  var img = new Image();
+  var url = URL.createObjectURL(file);
+  img.onload = function () {
+    var scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(function (blob) {
+      if (blob && blob.size < file.size) {
+        var dt = new DataTransfer();
+        dt.items.add(new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }));
+        input.files = dt.files;
+      }
+      form.submit();
+    }, 'image/jpeg', 0.8);
+  };
+  img.onerror = function () { URL.revokeObjectURL(url); form.submit(); };
+  img.src = url;
+};
+
+// «ارسال»: the phone's share sheet (WhatsApp, Bale, Telegram, SMS…); on desktop the text is copied.
+window.hesabbShare = function (button) {
+  var text = button.getAttribute('data-share-text') || '';
+  var title = button.getAttribute('data-share-title') || '';
+  if (navigator.share) { navigator.share({ title: title, text: text }).catch(function () {}); return; }
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(function () { alert('متن کپی شد؛ در پیام‌رسان بچسبانید.'); });
+  } else { window.prompt('این متن را کپی کنید:', text); }
+};

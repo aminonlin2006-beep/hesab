@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.commerce.models import Invoice, InvoiceLine, Party
-from apps.commerce.previews import invoice_party_balances
+from apps.commerce.previews import invoice_party_balances, invoice_share_text
 from apps.inventory.services import next_item_code
 from apps.commerce.services import (
     InvoiceLineInput,
@@ -252,7 +252,7 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
     unit = business.display_currency
     records = []
     for inv in invoices:
-        number = fa_number(inv.number) if inv.number else "پیش‌نویس"
+        number = fa_number(inv.number) if inv.number else "پیش‌فاکتور"
         url = (
             reverse("commerce:invoice_return", args=[inv.id])
             if pick_return
@@ -265,7 +265,7 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
                 "meta": inv.party.name,
                 "date": fa_date(inv.effective_date),
                 "amount": fa_money(inv.net_total_rial, unit),
-                "badge": status_badge(inv.status, inv.get_status_display()),
+                "badge": status_badge(inv.status, "پیش‌فاکتور" if inv.status == Invoice.STATUS_DRAFT else inv.get_status_display()),
                 "cells": [number, inv.get_invoice_type_display(), inv.party.name, fa_date(inv.effective_date), fa_money(inv.net_total_rial, unit)],
             }
         )
@@ -671,7 +671,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     shipping=shipping,
                     ip_address=ip_addr,
                 )
-                messages.success(request, "پیش‌نویس فاکتور ذخیره شد.")
+                messages.success(request, "پیش‌فاکتور ذخیره شد. از صفحهٔ آن چاپ یا ارسال کنید و هر وقت قطعی شد، «ثبت قطعی» را بزنید.")
                 return redirect("commerce:invoice_detail", invoice_id=inv.pk)
             elif action == "post" and fin_account is not None:
                 inv, receipt, _ = post_cash_sale_invoice(
@@ -929,6 +929,8 @@ def invoice_detail_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
         and has_business_permission(request.user, business, PERM_POST_DOCUMENT)
         and has_business_permission(request.user, business, PERM_REVERSE_DOCUMENT),
         "replaced_by": inv.replaced_by.order_by("id").first(),
+        "status_label": "پیش‌فاکتور" if inv.status == Invoice.STATUS_DRAFT else inv.get_status_display(),
+        "share_text": invoice_share_text(inv, business.display_currency) if inv.status != Invoice.STATUS_REVERSED else "",
     }
     for hook in _INVOICE_DETAIL_CONTEXT_HOOKS:
         ctx.update(hook(business, inv))

@@ -59,6 +59,8 @@
   </section>
   {% endif %}
 
+  {% include "components/attachments.html" with doc_type="cash_tx" doc_id=tx.id %}
+
   {% if tx.status == 'posted' and "reverse_document" in user_permissions %}
     {% url "treasury:tx_reverse" tx.id as reverse_url %}
     {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="حذف این سند" %}

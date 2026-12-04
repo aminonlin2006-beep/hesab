@@ -16,7 +16,7 @@
     <header class="flex items-start justify-between gap-4 border-b-2 border-ink pb-3">
       <div class="flex flex-col gap-1">
         <h1 class="text-[20px] font-extrabold">{{ business.name }}</h1>
-        <span class="text-[13px]">{{ invoice.get_invoice_type_display }} {% if invoice.number %}شمارهٔ {{ invoice.number|fa_digits }}{% else %}(پیش‌نویس){% endif %}</span>
+        <span class="text-[13px]">{{ invoice.get_invoice_type_display }} {% if invoice.number %}شمارهٔ {{ invoice.number|fa_digits }}{% else %}— پیش‌فاکتور{% endif %}</span>
       </div>
       <div class="flex flex-col items-end gap-1.5">
         {% include "components/badge_status.html" with status="internal" label="صورتحساب داخلی — غیرمالیاتی" %}

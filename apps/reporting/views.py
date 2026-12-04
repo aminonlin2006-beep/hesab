@@ -214,6 +214,7 @@ def party_reports_view(request: HttpRequest) -> HttpResponse:
             "section_hidden": [("section", request.GET.get("section", "")), ("detail", request.GET.get("detail", ""))],
             "balances": balances,
             "statement": statement,
+            "balance_share_text": _balance_share(business, selected_party) if statement else "",
             "open_invs": open_invs,
             "advances": advances,
             "aging": aging,
@@ -821,3 +822,12 @@ def party_statement_print_view(request: HttpRequest, party_id: int) -> HttpRespo
             "back_url": reverse("reporting:parties") + "?" + urlencode(params),
         },
     )
+
+
+def _balance_share(business, party) -> str:
+    """Batch 4: «ارسال مانده» text for the person whose statement is open."""
+    if party is None or getattr(party, "is_system", False):
+        return ""
+    from apps.commerce.previews import party_balance_share_text
+
+    return party_balance_share_text(business, party, business.display_currency)

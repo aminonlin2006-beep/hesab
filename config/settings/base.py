@@ -109,6 +109,9 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Batch 4: document attachments (served only through a permission-checked view, not by nginx).
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
 APP_VERSION = "5.0.0-alpha1"
 

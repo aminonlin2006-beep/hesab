@@ -421,3 +421,36 @@ class IdempotencyKey(models.Model):
 
     def __str__(self) -> str:
         return f"{self.business_id}:{self.key} -> {self.result_type}#{self.result_id}"
+
+
+def _attachment_path(instance, filename: str) -> str:
+    import uuid as _uuid
+    from pathlib import Path as _Path
+
+    ext = _Path(filename).suffix.lower()[:8]
+    return f"attachments/{instance.business_id}/{instance.doc_type}/{_uuid.uuid4().hex}{ext}"
+
+
+class Attachment(models.Model):
+    """Batch 4: a photo or PDF attached to any document (invoice, receipt, future module docs).
+
+    doc_type uses the same prefixes as apps.core.doclinks ("invoice", "cash_tx", …). Files are
+    served only through a permission-checked view, never as public media.
+    """
+
+    business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="attachments")
+    doc_type = models.CharField("نوع سند", max_length=32, db_index=True)
+    doc_id = models.PositiveBigIntegerField("شناسهٔ سند", db_index=True)
+    file = models.FileField("فایل", upload_to=_attachment_path, max_length=255)
+    original_name = models.CharField("نام فایل", max_length=200, blank=True, default="")
+    content_type = models.CharField("نوع فایل", max_length=100, blank=True, default="")
+    size = models.PositiveIntegerField("اندازه (بایت)", default=0)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "پیوست"
+        verbose_name_plural = "پیوست‌ها"
+        ordering = ["id"]

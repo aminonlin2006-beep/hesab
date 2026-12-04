@@ -234,6 +234,18 @@ def revoke_sessions_view(request: HttpRequest) -> HttpResponse:
     return redirect("core:session_security")
 
 
+def _top_debtors(business, limit: int = 5) -> list[dict]:
+    """Batch 4: the people who owe the business most (single person balance, see previews)."""
+    from apps.commerce.models import Party
+    from apps.commerce.previews import party_balances
+    from apps.core.listing import fa_money
+
+    parties = {p.id: p for p in Party.objects.filter(business=business, is_system=False)}
+    bal = party_balances(business, list(parties))
+    rows = sorted(((v, pid) for pid, v in bal.items() if v > 0), reverse=True)[:limit]
+    return [{"id": pid, "name": parties[pid].name, "amount": fa_money(v, business.display_currency)} for v, pid in rows]
+
+
 @login_required
 @require_GET
 def dashboard_view(request: HttpRequest) -> HttpResponse:
@@ -244,6 +256,8 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
 
         perms = set(ALL_PERMISSIONS)
     dash_data = get_dashboard_data(business, request.user, perms) if business is not None else {}
+    if business is not None and "view_reports" in perms:
+        dash_data["top_debtors"] = _top_debtors(business)
     return render(
         request,
         "core/dashboard.html",

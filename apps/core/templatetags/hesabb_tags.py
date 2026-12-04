@@ -209,3 +209,15 @@ def statement_print_url(context, party_id) -> str:
 def split_csv(value) -> list[str]:
     """"a,b,c" → ["a", "b", "c"] (fixed option lists in templates)."""
     return [x.strip() for x in str(value or "").split(",") if x.strip()]
+
+
+@register.simple_tag(takes_context=True)
+def attachments_list(context, doc_type, doc_id) -> list:
+    """Batch 4: [{id, name, is_image}] attached to a document of the active business."""
+    from apps.core.attachments import attachments_for, is_image
+
+    business = context.get("active_business")
+    return [
+        {"id": a.pk, "name": a.original_name or "پیوست", "is_image": is_image(a)}
+        for a in attachments_for(business, doc_type, doc_id)
+    ]
