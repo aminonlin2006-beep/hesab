@@ -773,6 +773,7 @@ def invoice_return_create_view(request: HttpRequest, invoice_id: int) -> HttpRes
         else Invoice.TYPE_PURCHASE_RETURN
     )
 
+    unit = business.display_currency
     ref_lines = []
     for ln in ref_inv.lines.select_related("item", "expense_account").order_by("line_no"):
         prev_ret = int(
@@ -785,41 +786,111 @@ def invoice_return_create_view(request: HttpRequest, invoice_id: int) -> HttpRes
         if rem > 0:
             ref_lines.append({"line": ln, "remaining_qty_milli": rem})
 
+    data = request.POST if request.method == "POST" else {}
+    form_values = {
+        "effective_date_jalali": data.get("effective_date_jalali", format_jalali(today_tehran(), persian_digits=True)),
+        "refunded_direct_cost": data.get("refunded_direct_cost", ""),
+        "description": data.get("description", ""),
+        "idempotency_key": data.get("idempotency_key", str(uuid.uuid4())),
+    }
+    typed = dict(zip(request.POST.getlist("reference_line_id"), request.POST.getlist("return_qty"))) if request.method == "POST" else {}
+    for row in ref_lines:
+        row["qty"] = typed.get(str(row["line"].id), "")[:40]
+        row["remaining_text"] = to_persian_digits(format_qty_milli(row["remaining_qty_milli"])).translate(_FA_SEPARATORS)
+        row["name"] = row["line"].item.name if row["line"].item_id else (
+            row["line"].expense_account.name if row["line"].expense_account_id else "—"
+        )
+        row["unit"] = row["line"].item.base_unit if row["line"].item_id else ""
+    section = _invoice_section(ref_inv.invoice_type)
+    error_message = ""
+
     if request.method == "POST":
+        action = request.POST.get("action", "review")
         try:
-            eff_date = jalali_to_gregorian(request.POST.get("effective_date_jalali", ""))
-            ref_line_ids = request.POST.getlist("reference_line_id")
-            qtys = request.POST.getlist("return_qty")
-            refunded_dc = parse_rial(request.POST.get("refunded_direct_cost_rial") or "0")
-
-            line_inputs: list[InvoiceLineInput] = []
-            for rl_id, q_raw in zip(ref_line_ids, qtys):
-                if not q_raw.strip():
-                    continue
-                q_milli = parse_qty_milli(q_raw)
-                if q_milli <= 0:
-                    continue
-                line_inputs.append(
-                    InvoiceLineInput(reference_line=int(rl_id), qty_milli=q_milli)
-                )
-
-            ret_inv = post_invoice(
-                business=business,
-                invoice_type=return_type,
-                effective_date=eff_date,
-                party=ref_inv.party,
-                lines=line_inputs,
-                reference_invoice=ref_inv,
-                refunded_direct_cost_rial=refunded_dc,
-                description=request.POST.get("description", ""),
-                idempotency_key=request.POST.get("idempotency_key"),
-                actor=request.user,
-                ip_address=ip_addr,
+            eff_date = parse_form_date(form_values["effective_date_jalali"], label="تاریخ برگشت")
+            refunded_dc = (
+                parse_form_amount(form_values["refunded_direct_cost"], unit, label="کرایهٔ بازپرداخت‌شده")
+                if return_type == Invoice.TYPE_PURCHASE_RETURN
+                else 0
             )
-            messages.success(request, f"فاکتور برگشت شماره {ret_inv.number} قطعی شد.")
-            return redirect("commerce:invoice_detail", invoice_id=ret_inv.pk)
-        except (ValueError, ValidationError) as exc:
-            messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
+            line_inputs: list[InvoiceLineInput] = []
+            chosen = []
+            for idx, row in enumerate(ref_lines, start=1):
+                if not normalize_digits(row["qty"]).strip(" 0.٫"):
+                    continue
+                q_milli = parse_form_qty(row["qty"], label="تعداد برگشتی", row=idx)
+                if q_milli > row["remaining_qty_milli"]:
+                    raise FormInputError(f"{row_prefix(idx)}تعداد برگشتی از ماندهٔ قابل برگشت ({row['remaining_text']}) بیشتر است.")
+                line_inputs.append(InvoiceLineInput(reference_line=row["line"].id, qty_milli=q_milli))
+                chosen.append((row, q_milli))
+            if not line_inputs:
+                raise FormInputError("دست‌کم برای یک قلم تعداد برگشتی وارد کنید.")
+
+            if action == "post":
+                ret_inv = post_invoice(
+                    business=business,
+                    invoice_type=return_type,
+                    effective_date=eff_date,
+                    party=ref_inv.party,
+                    lines=line_inputs,
+                    reference_invoice=ref_inv,
+                    refunded_direct_cost_rial=refunded_dc,
+                    description=form_values["description"],
+                    idempotency_key=form_values["idempotency_key"],
+                    confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
+                    actor=request.user,
+                    ip_address=ip_addr,
+                )
+                messages.success(request, f"فاکتور برگشت شماره {ret_inv.number} ثبت قطعی شد.")
+                return redirect("commerce:invoice_detail", invoice_id=ret_inv.pk)
+            if action == "review":
+                preflight = preflight_invoice(
+                    business=business,
+                    invoice_type=return_type,
+                    effective_date=eff_date,
+                    party=ref_inv.party,
+                    lines=line_inputs,
+                    refunded_direct_cost_rial=refunded_dc,
+                    reference_invoice=ref_inv,
+                )
+                from apps.inventory.models import StockBalance
+
+                sign = 1 if return_type == Invoice.TYPE_SALES_RETURN else -1
+                stock_effects = []
+                for row, q_milli in chosen:
+                    item = row["line"].item
+                    if item is None or item.item_type != Item.TYPE_GOODS:
+                        continue
+                    before = int(
+                        StockBalance.objects.filter(business=business, item=item).aggregate(s=Sum("qty_milli"))["s"] or 0
+                    )
+                    stock_effects.append(
+                        {"name": item.name, "unit": item.base_unit, "before": before, "after": before + sign * q_milli,
+                         "negative": before + sign * q_milli < 0}
+                    )
+                net_total = (preflight.get("summary") or {}).get("net_total_rial")
+                return render(
+                    request,
+                    "commerce/invoice_return_review.html",
+                    {
+                        "business": business,
+                        "ref_invoice": ref_inv,
+                        "return_type": return_type,
+                        "section": section,
+                        "form_values": form_values,
+                        "chosen": [{"row": row, "qty_milli": q} for row, q in chosen],
+                        "all_rows": ref_lines,
+                        "stock_effects": stock_effects,
+                        "preflight": preflight,
+                        "unit": unit,
+                        "effective_date": eff_date,
+                        "net_total_rial": net_total,
+                        "net_total_words": amount_in_words(net_total, unit) if net_total is not None else "",
+                        "refunded_dc": refunded_dc,
+                    },
+                )
+        except (ValueError, TypeError, ValidationError) as exc:
+            error_message = form_error_message(exc)
 
     return render(
         request,
@@ -829,8 +900,10 @@ def invoice_return_create_view(request: HttpRequest, invoice_id: int) -> HttpRes
             "ref_invoice": ref_inv,
             "return_type": return_type,
             "ref_lines": ref_lines,
-            "default_date": format_jalali(today_tehran(), persian_digits=False),
-            "idempotency_key": str(uuid.uuid4()),
+            "section": section,
+            "form_values": form_values,
+            "unit_label": "تومان" if unit == "toman" else "ریال",
+            "error_message": error_message,
         },
     )
 

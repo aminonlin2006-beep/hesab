@@ -1,63 +1,75 @@
 {% extends "base.html" %}
-{% load hesabb_tags %}
-{% block title %}ثبت برگشت فاکتور — حساب{% endblock %}
+{% load static hesabb_tags %}
+{% block title %}{% if return_type == 'sales_return' %}برگشت از فروش{% else %}برگشت از خرید{% endif %} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
 
 {% block content %}
-<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-  <h1 class="mb-1 text-lg font-bold text-slate-900">
-    {% if return_type == 'sales_return' %}برگشت از فروش{% else %}برگشت از خرید{% endif %}
-    — مرجع: فاکتور {{ ref_invoice.number|fa_digits }} ({{ ref_invoice.party.name }})
-  </h1>
-  <p class="mb-4 text-xs text-slate-500">مبلغ و بها به‌صورت تجمعی محاسبه می‌شوند تا خطای ۱ ریالی رخ ندهد.</p>
+<script src="{% static 'js/hesabb_forms.js' %}"></script>
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
+  {% csrf_token %}
+  <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+  {% url "commerce:invoice_detail" ref_invoice.id as back_url %}
+  {% if return_type == 'sales_return' %}
+    {% include "components/page_header.html" with title="برگشت از فروش" subtitle=ref_invoice.party.name dark_bg=section.dark status="draft" back_url=back_url %}
+  {% else %}
+    {% include "components/page_header.html" with title="برگشت از خرید" subtitle=ref_invoice.party.name dark_bg=section.dark status="draft" back_url=back_url %}
+  {% endif %}
 
-  <form method="post" class="space-y-4">
-    {% csrf_token %}
-    <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <div>
-        <label class="mb-1 block text-xs font-medium">تاریخ برگشت (شمسی)</label>
-        <input type="text" name="effective_date_jalali" value="{{ default_date }}" dir="ltr" required class="w-full rounded-lg border px-3 py-2 text-sm">
-      </div>
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+    <div class="text-[13px] text-ink-soft">فاکتور مرجع: شمارهٔ {{ ref_invoice.number|fa_digits }} · {{ ref_invoice.effective_date|fa_jalali }} · {% include "components/money.html" with amount=ref_invoice.net_total_rial unit=business.display_currency %}</div>
+    <div class="grid grid-cols-2 gap-2.5">
+      {% include "components/field_jdate.html" with value=form_values.effective_date_jalali input_id="return-date" label="تاریخ برگشت" %}
       {% if return_type == 'purchase_return' %}
-      <div>
-        <label class="mb-1 block text-xs font-medium">کرایهٔ بازپرداخت‌شده توسط تأمین‌کننده (ریال)</label>
-        <input type="text" name="refunded_direct_cost_rial" value="0" dir="ltr" class="w-full rounded-lg border px-3 py-2 text-sm">
-      </div>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+          <span>کرایهٔ پس‌گرفته از تأمین‌کننده ({{ unit_label }})</span>
+          <input type="text" inputmode="decimal" name="refunded_direct_cost" value="{{ form_values.refunded_direct_cost }}" placeholder="۰" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+        </label>
       {% endif %}
-      <div>
-        <label class="mb-1 block text-xs font-medium">شرح</label>
-        <input type="text" name="description" class="w-full rounded-lg border px-3 py-2 text-sm">
-      </div>
     </div>
+  </section>
 
-    <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-slate-200 text-right text-xs">
-        <thead class="bg-slate-50 text-slate-600">
-          <tr>
-            <th class="px-3 py-2">کالا / شرح</th>
-            <th class="px-3 py-2">مانده قابل برگشت</th>
-            <th class="px-3 py-2">تعداد برگشتی</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          {% for row in ref_lines %}
-          <tr>
-            <td class="px-3 py-2">
-              <input type="hidden" name="reference_line_id" value="{{ row.line.id }}">
-              {% if row.line.item %}{{ row.line.item.code|fa_digits }} - {{ row.line.item.name }}{% else %}{{ row.line.expense_account.name }}{% endif %}
-            </td>
-            <td class="px-3 py-2">{{ row.remaining_qty_milli|fa_qty }}</td>
-            <td class="px-3 py-2"><input type="text" name="return_qty" dir="ltr" placeholder="0" class="w-28 rounded border px-2 py-1"></td>
-          </tr>
-          {% empty %}
-          <tr><td colspan="3" class="px-3 py-5 text-center text-slate-500">تمام اقلام این فاکتور برگشت داده شده‌اند.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
+    <span class="text-[15px] font-extrabold text-ink">اقلام قابل برگشت</span>
+    {% for row in ref_lines %}
+      <div class="border border-line rounded-cta p-3 flex flex-col gap-2" x-data="{ q: '{{ row.qty|escapejs }}', max: {{ row.remaining_qty_milli }} / 1000 }">
+        <input type="hidden" name="reference_line_id" value="{{ row.line.id }}">
+        <div class="flex justify-between gap-2">
+          <span class="text-[14.5px] font-bold text-ink">{{ row.name }}</span>
+          <span class="text-[12px] text-ink-muted whitespace-nowrap">قابل برگشت: {{ row.remaining_text }} {{ row.unit }}</span>
+        </div>
+        <div class="text-[12px] text-ink-muted">در فاکتور: {{ row.line.qty_milli|fa_qty }} {{ row.unit }} × {{ row.line.unit_price_rial|fa_money:business.display_currency }}</div>
+        <div class="grid grid-cols-[1fr_auto] gap-2 items-center">
+          <span class="flex items-center justify-between gap-1 rounded-field border-[1.5px] border-[#CBD5E1] h-11 px-1">
+            <button type="button" @click="q = hesabbQtyStep(q, -1, max)" aria-label="کم کردن" class="w-9 h-9 rounded-[9px] bg-[#F1F5F9] text-[18px] text-ink">−</button>
+            <input type="text" inputmode="decimal" name="return_qty" x-model="q" placeholder="۰" aria-label="تعداد برگشتی {{ row.name }}" class="w-full min-w-0 text-center text-[15px] font-bold text-ink bg-transparent border-0 focus:outline-none">
+            <button type="button" @click="q = hesabbQtyStep(q, 1, max)" aria-label="افزودن" class="w-9 h-9 rounded-[9px] text-[18px]" style="background-color: {{ section.tint }}; color: {{ section.dark }}">+</button>
+          </span>
+          <button type="button" @click="q = hesabbQtyStep(0, max, max)" class="min-h-[44px] px-3 rounded-field text-[13px] font-bold" style="background-color: {{ section.tint }}; color: {{ section.dark }}">همه</button>
+        </div>
+      </div>
+    {% empty %}
+      <div class="py-6 text-center text-[14px] text-ink-muted">همهٔ اقلام این فاکتور برگشت داده شده‌اند.</div>
+    {% endfor %}
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5">
+    <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+      <span>توضیحات (اختیاری)</span>
+      <textarea name="description" rows="2" class="rounded-field border-[1.5px] border-[#CBD5E1] p-2.5 text-[14px] text-ink bg-surface resize-none">{{ form_values.description }}</textarea>
+    </label>
+  </section>
+
+  {% if ref_lines %}
+    <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
+      <button type="submit" name="action" value="review" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+        <span>ادامه و بازبینی</span>{% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
+      </button>
     </div>
-    {% if ref_lines %}
-    <button type="submit" class="rounded-lg bg-amber-600 px-5 py-2 text-sm font-semibold text-white hover:bg-amber-700">ثبت قطعی برگشت</button>
-    {% endif %}
-  </form>
-</div>
+  {% endif %}
+</form>
 {% endblock %}

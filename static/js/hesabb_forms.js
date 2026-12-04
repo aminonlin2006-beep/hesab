@@ -250,4 +250,12 @@
     };
     return base;
   };
+
+  // ------------------------------------------------------------------ quantity stepper (returns, stock count)
+  window.hesabbQtyStep = function (value, delta, max) {
+    var n = ascii(value), v = /^\d+(\.\d{1,3})?$/.test(n) ? Number(n) : 0;
+    v = Math.max(0, Math.round((v + delta) * 1000) / 1000);
+    if (typeof max === 'number' && v > max) v = max;
+    return fa(v);
+  };
 })();

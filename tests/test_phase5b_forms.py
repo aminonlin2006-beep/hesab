@@ -567,3 +567,57 @@ def test_party_adjustment_operator_forbidden(client, operator_user):
     client.force_login(operator_user)
     assert client.get(reverse("treasury:party_adjustment_create")).status_code == 403
     assert client.get(reverse("treasury:party_adjustment_list")).status_code == 403
+
+
+# --------------------------------------------------------------------------- returns
+def _return_env(manager_user):
+    from apps.commerce.services import InvoiceLineInput, create_party, post_invoice
+    from apps.core.types import jalali_to_gregorian
+
+    biz, customer, items = _invoice_env(manager_user)
+    vendor = create_party(business=biz, name="تأمین‌کنندهٔ برگشت", is_customer=False, is_vendor=True, actor=manager_user)
+    purch = post_invoice(
+        business=biz, invoice_type="purchase", effective_date=jalali_to_gregorian("1405/09/01"), party=vendor,
+        lines=[InvoiceLineInput(item=items[0], qty_milli=10_000, unit_price_rial=100_000)], actor=manager_user,
+    )
+    return biz, purch, items[0]
+
+
+def _return_post(client, purch, qty, action):
+    line = purch.lines.get()
+    return client.post(
+        reverse("commerce:invoice_return", args=[purch.id]),
+        {"effective_date_jalali": "1405/09/12", "reference_line_id": [str(line.id)], "return_qty": [qty],
+         "refunded_direct_cost": "", "description": "", "action": action},
+    )
+
+
+@pytest.mark.django_db
+def test_purchase_return_review_then_post(client, manager_user):
+    from apps.commerce.models import Invoice
+
+    biz, purch, item = _return_env(manager_user)
+    client.force_login(manager_user)
+    html = _return_post(client, purch, "۴", "review").content.decode()
+    assert "بازبینی برگشت از خرید" in html and "۴۰٬۰۰۰" in html
+    assert "۱۰ ← ۶" in html  # stock 10 -> 6
+    assert not Invoice.objects.filter(business=biz, invoice_type="purchase_return").exists()
+    resp = _return_post(client, purch, "۴", "post")
+    assert resp.status_code == 302
+    ret = Invoice.objects.get(business=biz, invoice_type="purchase_return")
+    assert ret.status == Invoice.STATUS_POSTED and ret.net_total_rial == 400_000
+
+
+@pytest.mark.django_db
+def test_return_form_rejects_too_many_and_comma(client, manager_user):
+    from apps.commerce.models import Invoice
+
+    biz, purch, item = _return_env(manager_user)
+    client.force_login(manager_user)
+    html = _return_post(client, purch, "11", "review").content.decode()
+    assert "از ماندهٔ قابل برگشت" in html and 'x-data="{ q: \'11\'' in html
+    html = _return_post(client, purch, "1,5", "review").content.decode()
+    assert "برای اعشار از ممیز «٫» یا نقطه استفاده کنید" in html
+    html = _return_post(client, purch, "", "review").content.decode()
+    assert "دست‌کم برای یک قلم تعداد برگشتی وارد کنید" in html
+    assert not Invoice.objects.filter(business=biz, invoice_type="purchase_return").exists()

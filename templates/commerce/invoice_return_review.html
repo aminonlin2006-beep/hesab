@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}بازبینی برگشت — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4" x-data="{ need: {{ preflight.warnings|length }}, checked: 0 }">
+  {% csrf_token %}
+  {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  {% for row in all_rows %}<input type="hidden" name="reference_line_id" value="{{ row.line.id }}"><input type="hidden" name="return_qty" value="{{ row.qty }}">{% endfor %}
+  {% if return_type == 'sales_return' %}
+    {% include "components/page_header.html" with title="بازبینی برگشت از فروش" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+  {% else %}
+    {% include "components/page_header.html" with title="بازبینی برگشت از خرید" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شخص</span><span class="font-bold text-ink">{{ ref_invoice.party.name }}</span></div>
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ برگشت</span><span class="font-bold text-ink">{{ effective_date|fa_jalali }}</span></div>
+    <div class="flex flex-col gap-0.5 col-span-2"><span class="text-[12px] text-ink-muted">فاکتور مرجع</span><span class="font-bold text-ink">شمارهٔ {{ ref_invoice.number|fa_digits }} · {{ ref_invoice.effective_date|fa_jalali }}</span></div>
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2">
+    <span class="text-[15px] font-extrabold text-ink">اقلام برگشتی</span>
+    {% for c in chosen %}
+      <div class="border-b border-line last:border-0 py-2 flex justify-between gap-3 text-[13.5px]">
+        <span class="font-bold text-ink">{{ c.row.name }}</span>
+        <span class="text-ink-soft whitespace-nowrap">{{ c.qty_milli|fa_qty }} {{ c.row.unit }} × {{ c.row.line.unit_price_rial|fa_money:unit }}</span>
+      </div>
+    {% endfor %}
+    {% if refunded_dc %}<div class="flex justify-between text-[13.5px] text-ink-soft"><span>کرایهٔ پس‌گرفته</span><span>{{ refunded_dc|fa_money:unit }}</span></div>{% endif %}
+    <div class="h-px bg-line my-1"></div>
+    {% if net_total_rial is not None %}
+      <div class="flex justify-between items-baseline"><span class="text-[15px] font-extrabold text-ink">مبلغ برگشت</span><span class="text-[20px] font-extrabold" style="color: {{ section.dark }}">{% include "components/money.html" with amount=net_total_rial unit=unit %}</span></div>
+      <div class="text-[12px] text-ink-muted">به حروف: {{ net_total_words }}</div>
+    {% else %}
+      <div class="text-[13px] text-ink-muted">به‌دلیل خطاهای زیر، مبلغ برگشت محاسبه نشد.</div>
+    {% endif %}
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
+    <span class="text-[15px] font-extrabold text-ink">اثر این برگشت</span>
+    {% for eff in stock_effects %}
+      <div class="flex justify-between gap-3"><span class="text-ink-soft">موجودی {{ eff.name }}</span><span class="font-bold {% if eff.negative %}text-[#991B1B]{% else %}text-ink{% endif %}">{{ eff.before|fa_qty }} ← {{ eff.after|fa_qty }} {{ eff.unit }}</span></div>
+    {% endfor %}
+    <div class="text-ink-soft">
+      {% if return_type == 'sales_return' %}مبلغ برگشت از بدهی {{ ref_invoice.party.name }} کم می‌شود؛ اگر فاکتور قبلاً تسویه شده باشد، به‌صورت اعتبار برای او می‌ماند.
+      {% else %}مبلغ برگشت از بدهی ما به {{ ref_invoice.party.name }} کم می‌شود؛ اگر فاکتور قبلاً پرداخت شده باشد، به‌صورت طلب از او می‌ماند.{% endif %}
+    </div>
+  </section>
+
+  {% if preflight.blocking_errors %}
+    <section role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#991B1B]">
+      <div class="font-bold mb-1">پیش از ثبت باید این موارد رفع شوند:</div>
+      <ul class="list-disc pr-5 flex flex-col gap-1">{% for err in preflight.blocking_errors %}<li>{{ err }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if preflight.warnings %}
+    <section class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-[13.5px] text-[#92400E] flex flex-col gap-2">
+      <div class="font-bold">هشدارها — هر کدام را خوانده و تأیید کنید:</div>
+      {% for w in preflight.warnings %}<label class="flex items-start gap-2 min-h-[44px]"><input type="checkbox" class="mt-1 w-5 h-5 shrink-0" @change="checked += $event.target.checked ? 1 : -1"><span>{{ w }}</span></label>{% endfor %}
+      <input type="hidden" name="confirm_warnings" value="on">
+    </section>
+  {% endif %}
+
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
+    <button type="submit" name="action" value="edit" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">بازگشت و ویرایش</button>
+    <button type="submit" name="action" value="post" {% if not preflight.can_post %}disabled{% endif %}
+            :disabled="{% if preflight.can_post %}checked < need{% else %}true{% endif %}"
+            class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت قطعی برگشت</button>
+  </div>
+</form>
+{% endblock %}

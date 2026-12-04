@@ -414,6 +414,18 @@ def shots_5b(b: "Browser", base: str, shot) -> None:
     print("OK  party adjustment form -> review")
     shot("party_adjustment_review_390.png", full_page=True)
 
+    print("== 390 return form")
+    b.viewport(390, 844, remember=True)
+    b.goto(base + "/commerce/invoices/?type=sales&pick=return")
+    href = b.js("(() => { const a = [...document.querySelectorAll('a')].find(x => /\\/invoices\\/\\d+\\/return\\//.test(x.getAttribute('href') || '')); return a ? a.getAttribute('href') : null; })()")
+    if href:
+        b.goto(base + href)
+        b.wait_true("window.Alpine && document.querySelector('input[name=return_qty]')", "return form ready")
+        print("OK  return form (from «برگشت از فروش» picker)")
+        shot("return_form_390.png", full_page=True)
+    else:
+        print("NOTE no posted sales invoice in demo data; return form screenshot skipped")
+
     print("== 390 date picker and item search open")
     b.viewport(390, 844, remember=True)
     b.goto(form_url)
