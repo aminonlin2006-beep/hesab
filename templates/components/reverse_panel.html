@@ -1,5 +1,7 @@
-{% comment %}Reversal behind a confirmation step. action_url, default_date, button_label, warning, input_id.{% endcomment %}
-<section x-data="{ open: false }" class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+{% comment %}Rarely used actions behind a small «⋯ بیشتر» link; reversal still needs a confirmation step. action_url, default_date, button_label, warning, input_id.{% endcomment %}
+<section x-data="{ more: false, open: false }" class="flex flex-col gap-2">
+  <button type="button" x-show="!more" @click="more = true" aria-label="کارهای بیشتر" class="self-start min-h-[44px] px-3 rounded-field text-[13.5px] font-bold text-ink-soft hover:bg-surface">⋯ بیشتر</button>
+  <div x-show="more" x-cloak class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
   <button type="button" x-show="!open" @click="open = true" class="min-h-[48px] rounded-cta border-2 border-[#B45309] text-[#B45309] text-[14px] font-bold">{{ button_label|default:"معکوس کردن" }}</button>
   <form x-show="open" x-cloak method="post" action="{{ action_url }}" class="flex flex-col gap-2.5">
     {% csrf_token %}
@@ -12,4 +14,6 @@
       <button type="submit" class="min-h-[48px] rounded-cta bg-[#B45309] text-white text-[14px] font-extrabold">تأیید و معکوس</button>
     </div>
   </form>
+  <button type="button" x-show="!open" @click="more = false" class="min-h-[44px] text-[13px] font-bold text-ink-soft">بستن</button>
+  </div>
 </section>

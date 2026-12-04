@@ -179,6 +179,8 @@ class TrialBalanceRow:
     dimension_type: str = ""
     dimension_id: int | None = None
     dimension_name: str = ""
+    account_id: int | None = None
+    account_level: int | None = None
 
 
 def _p20_q() -> Q:
@@ -415,6 +417,8 @@ def trial_balance_report(
                 dimension_type=dt,
                 dimension_id=did,
                 dimension_name=d_name,
+                account_id=acc.id,
+                account_level=acc.level,
             )
         )
         totals["opening_debit"] += op_d

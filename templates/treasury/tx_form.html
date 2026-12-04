@@ -40,14 +40,14 @@
     {% endif %}
 
     <div class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]" x-show="needsParty()" x-cloak>
-      <span x-text="role() === 'vendor' ? (txType === 'expense_accrued' ? 'تأمین‌کننده (اختیاری)' : 'تأمین‌کننده') : 'مشتری'"></span>
+      <span x-text="txType === 'expense_accrued' ? 'شخص (اختیاری)' : 'شخص'"></span>
       <div class="relative" @click.outside="party.open = false">
         <input type="hidden" name="party_id" :value="needsParty() ? party.id : ''">
         <input type="text" x-model="party.q" @input.debounce.250ms="searchParty()" @focus="searchParty()"
                @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
                @keydown.enter.prevent="pickParty(party.results[party.active])" @keydown.escape="party.open = false"
                role="combobox" :aria-expanded="party.open" aria-autocomplete="list" autocomplete="off"
-               :placeholder="role() === 'vendor' ? 'جست‌وجوی تأمین‌کننده با نام یا تلفن' : 'جست‌وجوی مشتری با نام یا تلفن'"
+               placeholder="جست‌وجوی شخص با نام یا تلفن"
                class="h-12 w-full rounded-field border-[1.5px] px-3 text-[15px] font-medium text-ink bg-surface" style="border-color: {{ section.color }}">
         <ul x-show="party.open && party.results.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
           <template x-for="(p, i) in party.results" :key="p.id">

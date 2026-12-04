@@ -13,7 +13,11 @@ from apps.ledger.models import Account, FiscalYear, JournalEntry
 
 
 class Party(models.Model):
-    """Multi-role party (customer, vendor, or both) plus system walk-in customer."""
+    """A person (one balance, no role to choose) plus the system walk-in customer.
+
+    is_customer / is_vendor are kept for reports and are filled automatically by the first
+    document on each side (mark_party_role); a new person may have neither.
+    """
 
     business = models.ForeignKey(
         Business, on_delete=models.PROTECT, related_name="parties"
@@ -43,10 +47,6 @@ class Party(models.Model):
         verbose_name_plural = "اشخاص"
         ordering = ["-is_system", "name"]
         constraints = [
-            models.CheckConstraint(
-                condition=Q(is_customer=True) | Q(is_vendor=True),
-                name="ck_party_at_least_one_role",
-            ),
             models.UniqueConstraint(
                 fields=["business"],
                 condition=Q(is_system=True),
@@ -58,8 +58,6 @@ class Party(models.Model):
         return self.name
 
     def clean(self) -> None:
-        if not self.is_customer and not self.is_vendor:
-            raise ValidationError("شخص باید دست‌کم یکی از نقش‌های مشتری یا تأمین‌کننده را داشته باشد.")
         if self.merged_into_id is not None:
             if self.merged_into_id == self.pk:
                 raise ValidationError("شخص نمی‌تواند در خودش ادغام شود.")

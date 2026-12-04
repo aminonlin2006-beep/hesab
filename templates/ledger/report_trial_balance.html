@@ -35,9 +35,10 @@
       </thead>
       <tbody>
         {% for row in report.rows %}
-        <tr>
+        {% with_back row.drill_url as href %}
+        <tr{% if href %} data-href="{{ href }}"{% endif %}>
           <td class="px-3 py-2 font-mono text-xs">{{ row.code|fa_digits }}</td>
-          <td class="px-3 py-2">{{ row.name }}</td>
+          <td class="px-3 py-2">{% if href %}<a href="{{ href }}" class="row-link">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %}</td>
           {% if columns == 6 %}
           <td class="col-extra px-3 py-2 text-xs">{{ row.opening_debit|fa_money:report.display_currency }}</td>
           <td class="col-extra px-3 py-2 text-xs">{{ row.opening_credit|fa_money:report.display_currency }}</td>

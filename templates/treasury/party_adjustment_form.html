@@ -8,9 +8,8 @@
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
 <form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4"
       x-data="hesabbAdjForm({
-        party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}', isCustomer: {{ selected_party.is_customer|yesno:'true,false' }}, isVendor: {{ selected_party.is_vendor|yesno:'true,false' }} }{% else %}null{% endif %},
-        side: '{{ form_values.account_code|escapejs }}',
-        direction: '{{ form_values.direction|escapejs }}',
+        party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
+        effect: '{{ form_values.effect|escapejs }}',
         partyUrl: '{% url "commerce:party_search" %}'
       })">
   {% csrf_token %}
@@ -37,22 +36,16 @@
             <li role="option" :aria-selected="i === party.active" @mousedown.prevent="pickParty(p)"
                 :class="i === party.active ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
               <span class="text-[14px] font-bold text-ink" x-text="p.name"></span>
-              <span class="text-[12px] text-ink-muted" x-text="(p.is_customer ? 'مشتری' : '') + (p.is_customer && p.is_vendor ? ' و ' : '') + (p.is_vendor ? 'تأمین‌کننده' : '')"></span>
+              <span class="text-[12px] text-ink-muted" dir="ltr" x-text="p.phone || ''"></span>
             </li>
           </template>
         </ul>
       </div>
     </div>
 
-    <div role="radiogroup" aria-label="سمت حساب" class="grid grid-cols-2 gap-1 bg-[#F1F5F9] rounded-field p-1" x-show="both" x-cloak>
-      <label class="h-10 rounded-[9px] flex items-center justify-center text-[14px] cursor-pointer" :class="side === '1104' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft'"><input type="radio" value="1104" x-model="side" class="sr-only"><span>به‌عنوان مشتری</span></label>
-      <label class="h-10 rounded-[9px] flex items-center justify-center text-[14px] cursor-pointer" :class="side === '2101' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft'"><input type="radio" value="2101" x-model="side" class="sr-only"><span>به‌عنوان تأمین‌کننده</span></label>
-    </div>
-    <input type="hidden" name="account_code" :value="side">
-
     <div role="radiogroup" aria-label="نوع اصلاح" class="grid grid-cols-2 gap-1 bg-[#F1F5F9] rounded-field p-1">
-      <label class="min-h-[44px] rounded-[9px] flex items-center justify-center text-center text-[13.5px] cursor-pointer px-1" :class="direction === 'decrease' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft'"><input type="radio" name="direction" value="decrease" x-model="direction" class="sr-only"><span x-text="labels().decrease"></span></label>
-      <label class="min-h-[44px] rounded-[9px] flex items-center justify-center text-center text-[13.5px] cursor-pointer px-1" :class="direction === 'increase' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft'"><input type="radio" name="direction" value="increase" x-model="direction" class="sr-only"><span x-text="labels().increase"></span></label>
+      <label class="min-h-[44px] rounded-[9px] flex items-center justify-center text-center text-[13.5px] cursor-pointer px-1" :class="effect === 'credit' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft'"><input type="radio" name="effect" value="credit" x-model="effect" class="sr-only"><span>بستانکار شود<br><span class="text-[11.5px] font-normal">بدهی او کمتر شود</span></span></label>
+      <label class="min-h-[44px] rounded-[9px] flex items-center justify-center text-center text-[13.5px] cursor-pointer px-1" :class="effect === 'debit' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft'"><input type="radio" name="effect" value="debit" x-model="effect" class="sr-only"><span>بدهکار شود<br><span class="text-[11.5px] font-normal">بدهی او بیشتر شود</span></span></label>
     </div>
 
     <div class="grid grid-cols-2 gap-2.5">

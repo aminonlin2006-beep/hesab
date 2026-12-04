@@ -28,9 +28,10 @@
       </thead>
       <tbody>
         {% for row in report.rows %}
-        <tr class="{% if row.is_negative %}bg-rose-50{% endif %}">
+        {% url 'treasury:account_turnover' row.account.id as at %}{% with_back at as href %}
+        <tr data-href="{{ href }}" class="{% if row.is_negative %}bg-rose-50{% endif %}">
           <td class="px-3 py-2">{{ row.account.get_account_type_display }}</td>
-          <td class="px-3 py-2 font-medium">{{ row.account.name }}{% if row.is_negative %} <span class="rounded bg-rose-200 px-1.5 py-0.5 text-[10px] text-rose-900">منفی</span>{% endif %}</td>
+          <td class="px-3 py-2 font-medium"><a href="{{ href }}" class="row-link">{{ row.account.name }}</a>{% if row.is_negative %} <span class="rounded bg-rose-200 px-1.5 py-0.5 text-[10px] text-rose-900">منفی</span>{% endif %}</td>
           <td class="px-3 py-2">{{ row.period_inflow|fa_money:report.display_currency }}</td>
           <td class="px-3 py-2">{{ row.period_outflow|fa_money:report.display_currency }}</td>
           <td class="px-3 py-2 font-bold {% if row.settled_balance < 0 %}text-rose-700{% endif %}">{{ row.settled_balance|fa_money:report.display_currency }}</td>
@@ -57,8 +58,9 @@
       </thead>
       <tbody>
         {% for tx in report.transfers %}
-        <tr>
-          <td class="px-3 py-2">{{ tx.effective_date|fa_jalali }}</td>
+        {% url 'treasury:tx_detail' tx.id as tx_url %}{% with_back tx_url as href %}
+        <tr data-href="{{ href }}">
+          <td class="px-3 py-2"><a href="{{ href }}" class="row-link">{{ tx.effective_date|fa_jalali }}</a></td>
           <td class="px-3 py-2">{% if tx.financial_account %}{{ tx.financial_account.name }}{% else %}—{% endif %}</td>
           <td class="px-3 py-2">{% if tx.destination_financial_account %}{{ tx.destination_financial_account.name }}{% else %}—{% endif %}</td>
           <td class="px-3 py-2 font-semibold">{{ tx.amount_rial|fa_money:report.display_currency }}</td>

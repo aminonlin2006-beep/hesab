@@ -1,4 +1,4 @@
-<div class="rounded-card px-4 py-3.5 flex items-center justify-between gap-3 {% if dark_bg %}text-white{% else %}bg-surface border border-line text-ink{% endif %}" {% if dark_bg %}style="background-color: {{ dark_bg }}"{% endif %}>
+{% load hesabb_tags %}{% back_or back_url as back_url %}<div class="rounded-card px-4 py-3.5 flex items-center justify-between gap-3 {% if dark_bg %}text-white{% else %}bg-surface border border-line text-ink{% endif %}" {% if dark_bg %}style="background-color: {{ dark_bg }}"{% endif %}>
   <div class="flex items-center gap-2.5 min-w-0">
     {% if back_url %}
       <a href="{{ back_url }}" aria-label="بازگشت" class="w-11 h-11 rounded-field flex items-center justify-center shrink-0 {% if dark_bg %}bg-white/15 text-white{% else %}bg-bg text-ink{% endif %}">

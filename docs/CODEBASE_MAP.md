@@ -83,7 +83,7 @@ workspace/
 │       idempotency_key, cash_transaction, revenue_account
 │   │   │   • InvoiceLine                   → invoice, line_no, account, item(FK→Item),
 │   │       qty_milli, unit_price_rial, discount_percent
-│   │   │   • Party                         → code, name, tax_id, address, is_customer, is_vendor
+│   │   │   • Party                         → code, name, tax_id, address, is_customer, is_vendor (no role required since Fix-27; flags auto-filled by mark_party_role)
 │   │   ├─ services.py                      → InvoiceLineInput, post_invoice(), create_party(),
 │       post_purchase_invoice()
 │   │   ├─ urls.py                          → path("invoices/", …), path("invoices/<int:pk>/", …),

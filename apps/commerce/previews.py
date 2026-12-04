@@ -186,16 +186,16 @@ def amount_input_text(rials: int, unit: str) -> str:
 
 
 def search_parties(business, query: str, role: str) -> list[dict[str, Any]]:
-    """Active parties of the given role matching name or phone; walk-in customer only for sales."""
+    """Active persons matching name or phone (no roles, section 12-3); walk-in customer only for sales."""
     from django.db.models import Q
 
     from apps.core.types import normalize_digits
 
     qs = Party.objects.filter(business=business, is_active=True)
-    if role == "vendor":
-        qs = qs.filter(is_vendor=True)
-    elif role == "customer":
-        qs = qs.filter(is_customer=True)
+    if role == "customer":
+        pass  # sales side: everyone, including the walk-in customer
+    elif role == "vendor":
+        qs = qs.filter(is_system=False)
     else:  # "all": every person (used by «اصلاح حساب اشخاص»); never the walk-in customer
         qs = qs.filter(is_system=False)
     text = (query or "").strip()

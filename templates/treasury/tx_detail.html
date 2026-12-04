@@ -25,7 +25,7 @@
       {% if tx.party %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شخص</span><span class="font-bold text-ink">{{ tx.party.name }}</span></div>{% endif %}
       {% if tx.contra_account %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">حساب مقابل</span><span class="font-bold text-ink">{{ tx.contra_account.name }}</span></div>{% endif %}
       {% if tx.fee_rial %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">کارمزد</span><span class="font-bold text-ink">{{ tx.fee_rial|fa_money:business.display_currency }}</span></div>{% endif %}
-      {% if tx.journal_entry %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سند حسابداری</span><a href="{% url 'ledger:entry_detail' tx.journal_entry_id %}" class="font-bold text-brand-700 hover:underline">سند {{ tx.journal_entry.number|fa_digits }}</a></div>{% endif %}
+      {% include "components/doc_trail.html" with entry=tx.journal_entry extra=trail_extra %}
     </div>
     {% if tx.description %}<p class="text-[13.5px] text-ink-soft border-t border-line pt-3">{{ tx.description }}</p>{% endif %}
   </section>

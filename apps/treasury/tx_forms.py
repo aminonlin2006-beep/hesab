@@ -102,7 +102,7 @@ def _service_params(business, fv: dict[str, str], unit: str) -> dict:
         raise FormInputError("مبلغ را وارد کنید.")
     party = _int_or_none(fv["party_id"])
     if tx_type in PARTY_REQUIRED and party is None:
-        raise FormInputError("مشتری را انتخاب کنید." if PARTY_ROLE[tx_type] == "customer" else "تأمین‌کننده را انتخاب کنید.")
+        raise FormInputError("شخص را انتخاب کنید.")
     fa = _int_or_none(fv["financial_account_id"])
     if tx_type != T.TX_EXPENSE_ACCRUED and fa is None:
         raise FormInputError("صندوق یا حساب بانکی را انتخاب کنید.")

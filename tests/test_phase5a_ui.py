@@ -110,8 +110,10 @@ def test_navigation_filters_and_invoice_search(client, manager_user):
     picker = client.get(invoices, {"type": "sales", "pick": "return"})
     assert not list(picker.context["invoices"])
     assert "انتخاب فاکتور مرجع" in picker.content.decode()
-    assert vendor not in client.get(parties, {"role": "customer"}).context["parties"]
-    assert list(client.get(parties, {"role": "vendor"}).context["parties"]) == [vendor]
+    # Section 12-3: no role filter; persons are filtered by their single balance (drafts move nothing).
+    assert vendor in client.get(parties, {"balance": "settled"}).context["parties"]
+    assert vendor not in client.get(parties, {"balance": "debtor"}).context["parties"]
+    assert customer not in client.get(parties, {"balance": "creditor"}).context["parties"]
 
 
 def test_ui_jargon_lint():
@@ -233,9 +235,9 @@ def test_navigation_distinct_content(client, manager_user):
         assert resp.status_code == 200, (name, params, resp.status_code)
         return resp
 
-    # Customers vs vendors
-    assert bob.name not in main_of(page("commerce:party_list", role="customer"))
-    assert alice.name not in main_of(page("commerce:party_list", role="vendor"))
+    # Debtors vs creditors (both persons have only drafts, so neither appears)
+    assert bob.name not in main_of(page("commerce:party_list", balance="debtor"))
+    assert alice.name not in main_of(page("commerce:party_list", balance="creditor"))
 
     # Return picker: drafts excluded, helper text shown, return link only
     picker = page("commerce:invoice_list", type="sales", pick="return")
@@ -305,7 +307,7 @@ def test_active_nav_item_uses_query_params():
     assert active("commerce:invoice_list", "type=purchase") == ("purchase", "فهرست فاکتورهای خرید")
     assert active("commerce:invoice_list", "type=sales&q=x") == ("sales", "فهرست فاکتورهای فروش")
     assert active("commerce:invoice_list", "type=sales&pick=return") == ("sales", "برگشت از فروش")
-    assert active("commerce:party_list", "role=vendor") == ("purchase", "تأمین‌کنندگان")
+    assert active("commerce:party_list", "balance=creditor") == ("purchase", "بستانکاران")
     assert active("reporting:management", "section=balance") == ("reports", "ترازنامه")
     assert active("treasury:tx_create", "tx_type=receipt") == ("treasury", "دریافت")
     assert active("commerce:invoice_list", "")[1] == ""
@@ -320,8 +322,8 @@ def test_page_title_is_not_always_dashboard(client, manager_user):
     session["active_business_id"] = biz.id
     session.save()
 
-    html = client.get(reverse("commerce:party_list"), {"role": "vendor"}).content.decode()
-    assert re.search(r"<h1[^>]*>\s*تأمین‌کنندگان\s*</h1>", html)
+    html = client.get(reverse("commerce:party_list"), {"balance": "creditor"}).content.decode()
+    assert re.search(r"<h1[^>]*>\s*بستانکاران\s*</h1>", html)
     assert not re.search(r"<h1[^>]*>\s*پیشخوان\s*</h1>", html)
     dashboard = client.get(reverse("core:dashboard")).content.decode()
     assert re.search(r"<h1[^>]*>\s*پیشخوان\s*</h1>", dashboard)

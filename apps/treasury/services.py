@@ -15,7 +15,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.commerce.models import Invoice, OpeningPartyBalance, Party
-from apps.commerce.services import InvoiceLineInput, post_invoice
+from apps.commerce.services import InvoiceLineInput, mark_party_role, post_invoice
 from apps.core.idempotency import acquire_idempotency_slot, complete_idempotency_slot
 from apps.core.locking import acquire_posting_locks
 from apps.core.models import AuditEvent, Business, DocumentCounter, SettingChange, User
@@ -1012,13 +1012,13 @@ def _validate_cashtx_inputs(
             raise ValidationError("حساب مالی (صندوق/بانک) فعال الزامی است.")
 
     if tx_type == CashTransaction.TX_RECEIPT:
-        if party is None or not party.is_active or not party.is_customer:
-            raise ValidationError("برای دریافت، مشتری فعال انتخاب کنید.")
+        if party is None or not party.is_active:
+            raise ValidationError("برای دریافت، شخص فعال انتخاب کنید.")
         _cash_gl_routing(business, fa, tx_type=tx_type, method=method)
 
     elif tx_type == CashTransaction.TX_PAYMENT:
-        if party is None or not party.is_active or not party.is_vendor:
-            raise ValidationError("برای پرداخت، تأمین‌کنندهٔ فعال انتخاب کنید.")
+        if party is None or not party.is_active or party.is_system:
+            raise ValidationError("برای پرداخت، شخص فعال انتخاب کنید.")
 
     elif tx_type == CashTransaction.TX_EXPENSE_CASH:
         if (
@@ -1037,8 +1037,8 @@ def _validate_cashtx_inputs(
             or not contra_account.code.startswith("61")
         ):
             raise ValidationError("حساب هزینهٔ فعال از گروه ۶۱ برای هزینهٔ پرداخت‌نشده الزامی است.")
-        if party is not None and (not party.is_active or not party.is_vendor):
-            raise ValidationError("شخص انتخاب‌شده برای هزینهٔ پرداخت‌نشده باید تأمین‌کنندهٔ فعال باشد.")
+        if party is not None and (not party.is_active or party.is_system):
+            raise ValidationError("شخص انتخاب‌شده برای هزینهٔ پرداخت‌نشده باید فعال باشد.")
 
     elif tx_type == CashTransaction.TX_TRANSFER:
         if dest_fa is None or not dest_fa.is_active:
@@ -1057,12 +1057,12 @@ def _validate_cashtx_inputs(
         pass
 
     elif tx_type == CashTransaction.TX_CUSTOMER_REFUND:
-        if party is None or not party.is_active or not party.is_customer:
-            raise ValidationError("برای استرداد وجه، مشتری فعال انتخاب کنید.")
+        if party is None or not party.is_active:
+            raise ValidationError("برای استرداد وجه، شخص فعال انتخاب کنید.")
 
     elif tx_type == CashTransaction.TX_VENDOR_REFUND:
-        if party is None or not party.is_active or not party.is_vendor:
-            raise ValidationError("برای دریافت استرداد، تأمین‌کنندهٔ فعال انتخاب کنید.")
+        if party is None or not party.is_active or party.is_system:
+            raise ValidationError("برای دریافت استرداد، شخص فعال انتخاب کنید.")
 
     elif tx_type == CashTransaction.TX_FREE_CASH_ENTRY:
         if free_direction not in (CashTransaction.FREE_IN, CashTransaction.FREE_OUT):
@@ -1414,6 +1414,16 @@ def post_cash_transaction(
                         )
                     negative_flag = True
 
+            mark_party_role(
+                party_obj,
+                customer=tx_type in (CashTransaction.TX_RECEIPT, CashTransaction.TX_CUSTOMER_REFUND),
+                vendor=tx_type
+                in (
+                    CashTransaction.TX_PAYMENT,
+                    CashTransaction.TX_VENDOR_REFUND,
+                    CashTransaction.TX_EXPENSE_ACCRUED,
+                ),
+            )
             tx = CashTransaction.objects.create(
                 business=business,
                 fiscal_year=fy,
@@ -2361,14 +2371,14 @@ def post_party_adjustment(
 
         if account_code is None:
             acc_code = (
-                PartyAdjustment.ACCOUNT_AR if party_obj.is_customer else PartyAdjustment.ACCOUNT_AP
+                PartyAdjustment.ACCOUNT_AP
+                if party_obj.is_vendor and not party_obj.is_customer
+                else PartyAdjustment.ACCOUNT_AR
             )
         else:
             acc_code = account_code
-        if acc_code == PartyAdjustment.ACCOUNT_AR and not party_obj.is_customer:
-            raise ValidationError("برای اصلاح حساب ۱۱۰۴، شخص باید مشتری باشد.")
-        if acc_code == PartyAdjustment.ACCOUNT_AP and not party_obj.is_vendor:
-            raise ValidationError("برای اصلاح حساب ۲۱۰۱، شخص باید تأمین‌کننده باشد.")
+        if acc_code == PartyAdjustment.ACCOUNT_AP and party_obj.is_system:
+            raise ValidationError("برای «مشتری متفرقه» فقط حساب ۱۱۰۴ مجاز است.")
         if acc_code not in (PartyAdjustment.ACCOUNT_AR, PartyAdjustment.ACCOUNT_AP):
             raise ValidationError("حساب کنترلی شخص باید ۱۱۰۴ یا ۲۱۰۱ باشد.")
 
@@ -2427,6 +2437,11 @@ def post_party_adjustment(
             if locked_fy.status != FiscalYear.STATUS_OPEN:
                 raise ValidationError("سال مالی باز متناظر با تاریخ سند یافت نشد.")
 
+            mark_party_role(
+                party_obj,
+                customer=acc_code == PartyAdjustment.ACCOUNT_AR,
+                vendor=acc_code == PartyAdjustment.ACCOUNT_AP,
+            )
             adj = PartyAdjustment.objects.create(
                 business=business,
                 fiscal_year=fy,

@@ -284,13 +284,11 @@ def _validate_parties_rows(
         seen_names.add(key)
 
         try:
-            is_cust = _parse_bool_flex(mapped.get("is_customer"), default=True)
+            # Section 12-3: a person needs no role; old files with role columns still work.
+            is_cust = _parse_bool_flex(mapped.get("is_customer"), default=False)
             is_vend = _parse_bool_flex(mapped.get("is_vendor"), default=False)
         except ValueError as exc:
             errors.append(f"ردیف {idx}: {exc}")
-            continue
-        if not is_cust and not is_vend:
-            errors.append(f"ردیف {idx}: شخص «{name}» باید دست‌کم مشتری یا تأمین‌کننده باشد.")
             continue
 
         normalized_rows.append(
@@ -520,7 +518,8 @@ def _validate_opening_balance_rows(
                 errors.append(f"ردیف {idx}: شخص «{ref}» یافت نشد.")
                 continue
             if acc_code not in ("1104", "2101"):
-                acc_code = "1104" if p.is_customer else "2101"
+                # No account given: a debit balance is a claim (1104), a credit balance a debt (2101).
+                acc_code = "1104" if direction == OpeningBatchLine.DIR_DEBIT else "2101"
             row_data["party_id"] = p.id
             row_data["party_account_code"] = acc_code
             row_data["ref_label"] = f"{p.name} ({acc_code})"

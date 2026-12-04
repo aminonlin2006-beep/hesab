@@ -30,9 +30,10 @@
       </thead>
       <tbody>
         {% for row in status_rep.rows %}
-        <tr class="{% if row.is_negative %}bg-rose-50{% endif %}">
+        {% url 'inventory:item_kardex' row.item.id as kx %}{% with_back kx as href %}
+        <tr data-href="{{ href }}" class="{% if row.is_negative %}bg-rose-50{% endif %}">
           <td class="px-3 py-2">{{ row.item.code|fa_digits }}</td>
-          <td class="px-3 py-2 font-medium">{{ row.item.name }}</td>
+          <td class="px-3 py-2 font-medium"><a href="{{ href }}" class="row-link">{{ row.item.name }}</a></td>
           <td class="px-3 py-2">{{ row.warehouse.name }}</td>
           <td class="px-3 py-2 font-semibold">{{ row.qty_milli|fa_qty }} {{ row.item.base_unit }}</td>
           {% if can_view_profit %}

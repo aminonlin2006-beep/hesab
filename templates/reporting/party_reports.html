@@ -31,8 +31,9 @@
       </thead>
       <tbody>
         {% for row in balances.rows %}
-        <tr>
-          <td class="px-3 py-2 font-medium"><a href="?fiscal_year={{ fy.id }}&party_id={{ row.party.id }}" class="text-brand-700 hover:underline">{{ row.party.name }}</a></td>
+        {% party_statement_url row.party.id as st_url %}{% with_back st_url as href %}
+        <tr data-href="{{ href }}">
+          <td class="px-3 py-2 font-medium"><a href="{{ href }}" class="row-link">{{ row.party.name }}</a></td>
           <td class="px-3 py-2">{{ row.ar_balance|fa_money:balances.display_currency }}</td>
           <td class="px-3 py-2">{{ row.ap_balance|fa_money:balances.display_currency }}</td>
           <td class="px-3 py-2 font-semibold">{{ row.net_balance|fa_money:balances.display_currency }}</td>
@@ -56,42 +57,72 @@
 
 {% if statement and party_section != 'aging' %}
 <div class="report-box">
-  <h2 class="mb-2 text-[15px] font-extrabold text-ink">صورت‌حساب ترتیبی: {{ statement.party.name }}</h2>
-  <p class="mb-3 text-xs text-ink-muted">
-    نقل از قبل — دریافتنی: {{ statement.opening_ar|fa_money:statement.display_currency }} | پرداختنی: {{ statement.opening_ap|fa_money:statement.display_currency }}
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+    <h2 class="text-[15px] font-extrabold text-ink">صورت‌حساب: {{ statement.party.name }}</h2>
+    <div class="flex gap-2 print:hidden">
+      <div role="group" aria-label="نوع نمایش" class="grid grid-cols-2 gap-1 bg-[#F1F5F9] rounded-field p-1">
+        <a href="{% statement_mode_url 0 %}" class="min-h-[40px] px-3 rounded-[9px] flex items-center text-[13px] {% if not statement.detail %}bg-surface font-bold shadow-sm text-ink{% else %}text-ink-soft{% endif %}">خلاصه</a>
+        <a href="{% statement_mode_url 1 %}" class="min-h-[40px] px-3 rounded-[9px] flex items-center text-[13px] {% if statement.detail %}bg-surface font-bold shadow-sm text-ink{% else %}text-ink-soft{% endif %}">با ریز اقلام</a>
+      </div>
+      <a href="{% statement_print_url statement.party.id %}" target="_blank" rel="noopener" class="min-h-[48px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
+    </div>
+  </div>
+  <p class="mb-3 text-[12.5px] text-ink-soft">
+    ماندهٔ قبل: <b class="text-ink">{{ statement.opening_balance|fa_money:statement.display_currency }} {{ statement.opening_side }}</b>
+    · بد = او به شما بدهکار است · بس = شما به او بدهکارید
   </p>
   <div class="overflow-x-auto -mx-1 px-1">
     <table class="report-table">
       <thead>
         <tr>
           <th class="px-3 py-2 text-right">تاریخ</th>
-          <th class="px-3 py-2 text-right">نوع سند</th>
-          <th class="px-3 py-2 text-right">شماره</th>
-          <th class="px-3 py-2 text-right">شرح</th>
+          <th class="px-3 py-2 text-right">سند</th>
+          <th class="col-extra px-3 py-2 text-right">شرح</th>
           <th class="px-3 py-2 text-right">بدهکار</th>
           <th class="px-3 py-2 text-right">بستانکار</th>
-          <th class="px-3 py-2 text-right">مانده دریافتنی</th>
-          <th class="px-3 py-2 text-right">مانده پرداختنی</th>
+          <th class="px-3 py-2 text-right">مانده</th>
+          <th class="px-3 py-2 text-right">تشخیص</th>
         </tr>
       </thead>
       <tbody>
         {% for row in statement.rows %}
-        <tr>
-          <td class="px-3 py-2">{{ row.effective_date|fa_jalali }}</td>
-          <td class="px-3 py-2">{{ row.doc_label }}</td>
-          <td class="px-3 py-2">{{ row.doc_number|fa_digits }}</td>
-          <td class="px-3 py-2">{{ row.description }}</td>
-          <td class="px-3 py-2">{{ row.debit|fa_money:statement.display_currency }}</td>
-          <td class="px-3 py-2">{{ row.credit|fa_money:statement.display_currency }}</td>
-          <td class="px-3 py-2">{{ row.running_ar|fa_money:statement.display_currency }}</td>
-          <td class="px-3 py-2">{{ row.running_ap|fa_money:statement.display_currency }}</td>
+        {% with_back row.doc_type|doc_url:row.doc_id as href %}
+        <tr{% if href %} data-href="{{ href }}"{% endif %}>
+          <td class="px-3 py-2 whitespace-nowrap">{{ row.effective_date|fa_jalali }}</td>
+          <td class="px-3 py-2">{% if href %}<a href="{{ href }}" class="row-link">{{ row.doc_label }} {{ row.doc_number|fa_digits }}</a>{% else %}{{ row.doc_label }} {{ row.doc_number|fa_digits }}{% endif %}</td>
+          <td class="col-extra px-3 py-2">{{ row.description }}</td>
+          <td class="px-3 py-2 whitespace-nowrap">{% if row.debit %}{{ row.debit|fa_money:statement.display_currency }}{% else %}—{% endif %}</td>
+          <td class="px-3 py-2 whitespace-nowrap">{% if row.credit %}{{ row.credit|fa_money:statement.display_currency }}{% else %}—{% endif %}</td>
+          <td class="px-3 py-2 whitespace-nowrap font-bold">{{ row.balance|fa_money:statement.display_currency }}</td>
+          <td class="px-3 py-2">{{ row.side }}</td>
         </tr>
+        {% if statement.detail and row.lines or statement.detail and row.fund or statement.detail and row.settlements %}
+        <tr class="statement-detail">
+          <td></td>
+          <td colspan="6" class="px-3 pb-2.5 pt-0 text-[12.5px] text-ink-soft">
+            {% for ln in row.lines %}<div class="flex justify-between gap-3"><span>{{ ln.name }} — {{ ln.qty_milli|fa_qty }} {{ ln.unit }} × {{ ln.unit_price_rial|fa_money:statement.display_currency }}{% if ln.discount_rial %} · تخفیف {{ ln.discount_rial|fa_money:statement.display_currency }}{% endif %}</span><span class="whitespace-nowrap text-ink">{{ ln.amount_rial|fa_money:statement.display_currency }}</span></div>{% endfor %}
+            {% if row.fund %}<div>از/به: {{ row.fund }}</div>{% endif %}
+            {% for st in row.settlements %}<div class="flex justify-between gap-3"><span>تسویهٔ {{ st.label }}</span><span class="whitespace-nowrap text-ink">{{ st.amount_rial|fa_money:statement.display_currency }}</span></div>{% endfor %}
+          </td>
+        </tr>
+        {% endif %}
         {% empty %}
-        <tr><td colspan="8" class="px-3 py-4 text-center text-ink-muted">گردشی در این بازه ثبت نشده است.</td></tr>
+        <tr><td colspan="7" class="px-3 py-4 text-center text-ink-muted">گردشی در این بازه ثبت نشده است.</td></tr>
         {% endfor %}
       </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="2" class="px-3 py-2">جمع</td>
+          <td class="col-extra"></td>
+          <td class="px-3 py-2 whitespace-nowrap">{{ statement.total_debit|fa_money:statement.display_currency }}</td>
+          <td class="px-3 py-2 whitespace-nowrap">{{ statement.total_credit|fa_money:statement.display_currency }}</td>
+          <td class="px-3 py-2 whitespace-nowrap">{{ statement.ending_balance|fa_money:statement.display_currency }}</td>
+          <td class="px-3 py-2">{{ statement.ending_side }}</td>
+        </tr>
+      </tfoot>
     </table>
   </div>
+  {% if statement.ending_words %}<p class="mt-2 text-[12.5px] text-ink-soft">ماندهٔ پایان به حروف: {{ statement.ending_words }} {% if statement.ending_sign > 0 %}(بدهکار){% else %}(بستانکار){% endif %}</p>{% endif %}
 </div>
 {% endif %}
 
@@ -114,10 +145,11 @@
       </thead>
       <tbody>
         {% for row in open_invs.rows %}
-        <tr>
-          <td class="px-3 py-2">{{ row.party.name }}</td>
+        {% with_back row.kind|doc_url:row.target_id as href %}{% party_statement_url row.party.id as st_url %}{% with_back st_url as st_href %}
+        <tr{% if href %} data-href="{{ href }}"{% endif %}>
+          <td class="px-3 py-2"><a href="{{ st_href }}" class="row-link">{{ row.party.name }}</a></td>
           <td class="px-3 py-2">{{ row.doc_label }}</td>
-          <td class="px-3 py-2">{{ row.doc_number|fa_digits }}</td>
+          <td class="px-3 py-2">{% if href %}<a href="{{ href }}" class="row-link">{{ row.doc_number|fa_digits }}</a>{% else %}{{ row.doc_number|fa_digits }}{% endif %}</td>
           <td class="px-3 py-2">{{ row.effective_date|fa_jalali }}</td>
           <td class="px-3 py-2">{{ row.effective_net|fa_money:open_invs.display_currency }}</td>
           <td class="px-3 py-2">{{ row.allocated|fa_money:open_invs.display_currency }}</td>
@@ -149,10 +181,11 @@
       </thead>
       <tbody>
         {% for row in advances.rows %}
-        <tr>
-          <td class="px-3 py-2">{{ row.party.name }}</td>
+        {% with_back row.source_type|doc_url:row.source_id as href %}{% party_statement_url row.party.id as st_url %}{% with_back st_url as st_href %}
+        <tr{% if href %} data-href="{{ href }}"{% endif %}>
+          <td class="px-3 py-2"><a href="{{ st_href }}" class="row-link">{{ row.party.name }}</a></td>
           <td class="px-3 py-2">{{ row.side_label }}</td>
-          <td class="px-3 py-2">{{ row.doc_label }} ({{ row.doc_number|fa_digits }})</td>
+          <td class="px-3 py-2">{% if href %}<a href="{{ href }}" class="row-link">{{ row.doc_label }} ({{ row.doc_number|fa_digits }})</a>{% else %}{{ row.doc_label }} ({{ row.doc_number|fa_digits }}){% endif %}</td>
           <td class="px-3 py-2">{{ row.effective_date|fa_jalali }}</td>
           <td class="px-3 py-2">{{ row.total_amount|fa_money:advances.display_currency }}</td>
           <td class="px-3 py-2 font-semibold text-brand-700">{{ row.unallocated_amount|fa_money:advances.display_currency }}</td>
@@ -174,7 +207,7 @@
     <table class="report-table">
       <thead>
         <tr>
-          <th class="px-3 py-2 text-right">مشتری</th>
+          <th class="px-3 py-2 text-right">شخص</th>
           <th class="px-3 py-2 text-right">۰ تا ۳۰ روز</th>
           <th class="px-3 py-2 text-right">۳۱ تا ۶۰ روز</th>
           <th class="px-3 py-2 text-right">۶۱ تا ۹۰ روز</th>
@@ -184,8 +217,9 @@
       </thead>
       <tbody>
         {% for row in aging.ar_rows %}
-        <tr>
-          <td class="px-3 py-2">{{ row.party.name }}</td>
+        {% party_statement_url row.party.id as st_url %}{% with_back st_url as href %}
+        <tr data-href="{{ href }}">
+          <td class="px-3 py-2"><a href="{{ href }}" class="row-link">{{ row.party.name }}</a></td>
           <td class="px-3 py-2">{{ row.b_0_30|fa_money:aging.display_currency }}</td>
           <td class="px-3 py-2">{{ row.b_31_60|fa_money:aging.display_currency }}</td>
           <td class="px-3 py-2">{{ row.b_61_90|fa_money:aging.display_currency }}</td>
@@ -204,7 +238,7 @@
     <table class="report-table">
       <thead>
         <tr>
-          <th class="px-3 py-2 text-right">تأمین‌کننده</th>
+          <th class="px-3 py-2 text-right">شخص</th>
           <th class="px-3 py-2 text-right">۰ تا ۳۰ روز</th>
           <th class="px-3 py-2 text-right">۳۱ تا ۶۰ روز</th>
           <th class="px-3 py-2 text-right">۶۱ تا ۹۰ روز</th>
@@ -214,8 +248,9 @@
       </thead>
       <tbody>
         {% for row in aging.ap_rows %}
-        <tr>
-          <td class="px-3 py-2">{{ row.party.name }}</td>
+        {% party_statement_url row.party.id as st_url %}{% with_back st_url as href %}
+        <tr data-href="{{ href }}">
+          <td class="px-3 py-2"><a href="{{ href }}" class="row-link">{{ row.party.name }}</a></td>
           <td class="px-3 py-2">{{ row.b_0_30|fa_money:aging.display_currency }}</td>
           <td class="px-3 py-2">{{ row.b_31_60|fa_money:aging.display_currency }}</td>
           <td class="px-3 py-2">{{ row.b_61_90|fa_money:aging.display_currency }}</td>

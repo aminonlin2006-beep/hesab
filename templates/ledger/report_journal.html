@@ -28,9 +28,10 @@
       </thead>
       <tbody>
         {% for entry in report.entries %}
+          {% url 'ledger:entry_detail' entry.id as entry_url %}{% with_back entry_url as href %}
           {% for line in entry.lines.all %}
-          <tr>
-            <td class="px-3 py-2 text-xs font-mono">{{ entry.number|fa_digits }}</td>
+          <tr data-href="{{ href }}">
+            <td class="px-3 py-2 text-xs font-mono"><a href="{{ href }}" class="row-link">{{ entry.number|fa_digits }}</a></td>
             <td class="px-3 py-2 text-xs">{{ entry.effective_date|fa_jalali }}</td>
             <td class="px-3 py-2 text-xs">{{ line.account.code|fa_digits }} - {{ line.account.name }}</td>
             <td class="px-3 py-2 text-xs">{{ line.description|default:entry.description }}</td>

@@ -449,6 +449,7 @@ def journal_entry_detail_view(request: HttpRequest, entry_id: int) -> HttpRespon
             "total_credit": total_credit,
             "default_date": format_jalali(entry.effective_date, persian_digits=True),
             "source_link": _entry_source_link(entry),
+            "reversed_by": list(JournalEntry.objects.filter(reversed_entry=entry).order_by("id")),
             "section": section("accounting"),
         },
     )
@@ -678,6 +679,10 @@ def trial_balance_report_view(request: HttpRequest) -> HttpResponse:
         except ValidationError as exc:
             error = exc.message if hasattr(exc, "message") else str(exc)
 
+    if report is not None:
+        drill = _trial_balance_drill_urls(request, fy, report["rows"], level)
+        report["rows"] = [{"row": r, "drill_url": u, **r.__dict__} for r, u in zip(report["rows"], drill)]
+
     return render(
         request,
         "ledger/report_trial_balance.html",
@@ -691,3 +696,39 @@ def trial_balance_report_view(request: HttpRequest) -> HttpResponse:
             "error": error,
         },
     )
+
+
+def _trial_balance_drill_urls(request: HttpRequest, fy, rows, level: int) -> list[str]:
+    """Where each trial-balance row opens (section 12-1), keeping year and period.
+
+    group/general rows → the same report one level deeper; subsidiary rows → the account's
+    general ledger; detail rows → the person's statement, the item's kardex or the
+    cash/bank account's turnover.
+    """
+    from urllib.parse import urlencode
+
+    from django.urls import reverse
+
+    period = {"fiscal_year": fy.id}
+    for key in ("date_from", "date_to"):
+        if request.GET.get(key):
+            period[key] = request.GET[key]
+    urls: list[str] = []
+    for r in rows:
+        url = ""
+        if level in (1, 2):
+            params = {k: v for k, v in request.GET.items() if k not in ("level", "back", "export")}
+            params["level"] = str(level + 1)
+            url = reverse("ledger:report_trial_balance") + "?" + urlencode(params)
+        elif level == 4 and r.dimension_type == "party" and r.dimension_id:
+            url = reverse("reporting:parties") + "?" + urlencode(
+                {"section": "statement", "party_id": r.dimension_id, **period}
+            )
+        elif level == 4 and r.dimension_type == "item" and r.dimension_id:
+            url = reverse("inventory:item_kardex", args=[r.dimension_id])
+        elif level == 4 and r.dimension_type in ("cash_account", "bank_account") and r.dimension_id:
+            url = reverse("treasury:account_turnover", args=[r.dimension_id])
+        elif r.account_id and r.account_level == Account.LEVEL_SUBSIDIARY:
+            url = reverse("ledger:report_turnover") + "?" + urlencode({"account_id": r.account_id, **period})
+        urls.append(url)
+    return urls

@@ -224,12 +224,30 @@ def ensure_walkin_party(business: Business) -> Party:
     )
 
 
+def mark_party_role(party: Party | None, *, customer: bool = False, vendor: bool = False) -> None:
+    """Section 12-3: fill is_customer / is_vendor automatically from the documents a person has.
+
+    Never clears a flag; the walk-in customer is never marked as a vendor.
+    """
+    if party is None:
+        return
+    changes: dict[str, bool] = {}
+    if customer and not party.is_customer:
+        changes["is_customer"] = True
+    if vendor and not party.is_vendor and not party.is_system:
+        changes["is_vendor"] = True
+    if changes:
+        Party.objects.filter(pk=party.pk).update(**changes)
+        for key, val in changes.items():
+            setattr(party, key, val)
+
+
 def create_party(
     *,
     business: Business,
     name: str,
     actor: User,
-    is_customer: bool = True,
+    is_customer: bool = False,
     is_vendor: bool = False,
     phone: str = "",
     addresses: list[str] | None = None,
@@ -250,8 +268,6 @@ def create_party(
     clean_name = (name or "").strip()
     if not clean_name:
         raise ValidationError("نام شخص الزامی است.")
-    if not is_customer and not is_vendor:
-        raise ValidationError("شخص باید مشتری، تأمین‌کننده یا هر دو باشد.")
 
     with transaction.atomic():
         party = Party.objects.create(
@@ -284,8 +300,8 @@ def update_party(
     party: Party,
     actor: User,
     name: str,
-    is_customer: bool,
-    is_vendor: bool,
+    is_customer: bool | None = None,
+    is_vendor: bool | None = None,
     phone: str = "",
     addresses: list[str] | None = None,
     payment_terms: str = "",
@@ -311,8 +327,10 @@ def update_party(
         raise ValidationError("نام شخص الزامی است.")
 
     party.name = clean_name
-    party.is_customer = is_customer
-    party.is_vendor = is_vendor
+    if is_customer is not None:
+        party.is_customer = is_customer
+    if is_vendor is not None:
+        party.is_vendor = is_vendor
     party.phone = normalize_digits(phone or "")
     if addresses is not None:
         party.addresses = list(addresses)
@@ -403,10 +421,8 @@ def _compute_invoice_plan(
 
     if not party.is_active:
         raise ValidationError("شخص غیرفعال است.")
-    if invoice_type in (Invoice.TYPE_SALES, Invoice.TYPE_SALES_RETURN) and not party.is_customer:
-        raise ValidationError("شخص انتخاب‌شده نقش مشتری ندارد.")
-    if invoice_type in (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN) and not party.is_vendor:
-        raise ValidationError("شخص انتخاب‌شده نقش تأمین‌کننده ندارد.")
+    if invoice_type in (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN) and party.is_system:
+        raise ValidationError("«مشتری متفرقه» فقط برای فروش است؛ برای خرید یک شخص انتخاب کنید.")
 
     for val_name, val in (
         ("invoice_discount_rial", invoice_discount_rial),
@@ -1190,6 +1206,12 @@ def post_invoice(
             slot, is_dup = acquire_idempotency_slot(business, clean_idem, payload_hash)
             if is_dup and slot is not None and slot.result_id is not None:
                 return Invoice.objects.get(business=business, pk=slot.result_id)
+
+            mark_party_role(
+                party_obj,
+                customer=invoice_type in (Invoice.TYPE_SALES, Invoice.TYPE_SALES_RETURN),
+                vendor=invoice_type in (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN),
+            )
 
             inv_ids_to_lock = []
             if reference_invoice is not None:

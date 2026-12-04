@@ -27,14 +27,15 @@
       </thead>
       <tbody>
         {% for row in rows %}
-        <tr>
+        {% with_back row.mv.source_type|doc_url:row.mv.source_id as href %}
+        <tr{% if href %} data-href="{{ href }}"{% endif %}>
           <td class="px-3 py-2">{{ row.mv.effective_date|fa_jalali }}</td>
           <td class="px-3 py-2">{{ row.mv.get_bucket_display }}</td>
           <td class="px-3 py-2">{{ row.mv.get_direction_display }}</td>
           <td class="px-3 py-2">{{ row.mv.get_method_display }}</td>
           <td class="px-3 py-2">{{ row.mv.amount_rial|fa_money:business.display_currency }}</td>
           <td class="px-3 py-2 font-medium">{{ row.running_settled|fa_money:business.display_currency }}</td>
-          <td class="px-3 py-2 font-mono" dir="ltr">{{ row.mv.source_type }} #{{ row.mv.source_id }}</td>
+          <td class="px-3 py-2">{% if href %}<a href="{{ href }}" class="row-link">{{ row.mv.source_type|doc_kind|default:"سند" }}</a>{% else %}{{ row.mv.source_type|doc_kind|default:"—" }}{% endif %}</td>
         </tr>
         {% empty %}
         <tr><td colspan="7" class="px-3 py-6 text-center text-ink-muted">گردشی ثبت نشده است.</td></tr>

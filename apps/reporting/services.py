@@ -578,6 +578,7 @@ def open_invoices_report(
                 rows.append(
                     {
                         "kind": tgt["target_type"],
+                        "target_id": tgt["target_id"],
                         "invoice": tgt["obj"] if tgt["target_type"] == "invoice" else None,
                         "party": p,
                         "doc_label": tgt["doc_label"],
@@ -861,6 +862,7 @@ def sales_purchase_report(
                     "code": code,
                     "name": label,
                     "base_unit": unit,
+                    "item_id": ln.item_id if ln.item_id and ln.item.item_type == "goods" else None,
                     "sales_qty_milli": 0,
                     "sales_net": 0,
                     "sales_return_qty_milli": 0,
@@ -1193,6 +1195,7 @@ def gross_profit_report(
                 "code": code,
                 "name": name,
                 "item_type": item_type,
+                "item_id": ln.item_id if ln.item_id and ln.item.item_type == "goods" else None,
                 "net_qty_milli": 0,
                 "net_sales": 0,
                 "cogs": 0,

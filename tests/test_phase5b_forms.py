@@ -308,7 +308,7 @@ def test_invoice_preview_requires_post_permission(client, viewer_user):
 
 
 @pytest.mark.django_db
-def test_party_search_filters_by_role_name_and_phone(client, manager_user):
+def test_party_search_filters_by_name_and_phone(client, manager_user):
     from apps.commerce.services import create_party
 
     biz, customer, items = _invoice_env(manager_user)
@@ -317,9 +317,12 @@ def test_party_search_filters_by_role_name_and_phone(client, manager_user):
     client.force_login(manager_user)
     url = reverse("commerce:party_search")
     names = lambda params: [r["name"] for r in client.get(url, params).json()["results"]]  # noqa: E731
-    assert "رضا تأمین" not in names({"role": "customer", "q": ""})
+    # Section 12-3: every person in every form; the walk-in customer only on the sales side.
+    assert "رضا تأمین" in names({"role": "customer", "q": ""})
     assert names({"role": "vendor", "q": "رضا"}) == ["رضا تأمین"]
+    assert names({"role": "vendor", "q": "مینا"}) == ["مینا خریدار"]
     assert names({"role": "customer", "q": "۰۹۳۵۴"}) == ["مینا خریدار"]
+    assert "مشتری متفرقه" not in names({"role": "vendor", "q": ""})
 
 
 @pytest.mark.django_db
@@ -497,7 +500,7 @@ def test_tx_form_errors_are_persian_and_keep_values(client, manager_user):
     biz, customer, service, cash, bank = _cash_env(manager_user)
     client.force_login(manager_user)
     html = _tx_post(client, tx_type="receipt", financial_account_id=str(cash.id), amount="۲۵۰٬۰۰۰", action="review").content.decode()
-    assert "مشتری را انتخاب کنید" in html and 'value="۲۵۰٬۰۰۰"' in html
+    assert "شخص را انتخاب کنید" in html and 'value="۲۵۰٬۰۰۰"' in html
     html = _tx_post(client, tx_type="payment", amount="12.55", action="review").content.decode()
     assert "حداکثر یک رقم اعشار" in html
 
@@ -542,7 +545,7 @@ def test_party_adjustment_review_post_and_reverse(client, manager_user):
     biz, customer, contra = _adj_env(manager_user)
     client.force_login(manager_user)
     html = _adj_post(client, customer, contra, "review").content.decode()
-    assert "کاهش طلب از مشتری" in html and "۵۰۰٬۰۰۰ تومان بدهکار ← ۴۰۰٬۰۰۰ تومان بدهکار" in html
+    assert "بستانکار شود" in html and "۵۰۰٬۰۰۰ تومان بدهکار ← ۴۰۰٬۰۰۰ تومان بدهکار" in html
     assert not PartyAdjustment.objects.filter(business=biz).exists()
     resp = _adj_post(client, customer, contra, "post")
     assert resp.status_code == 302

@@ -69,6 +69,15 @@
   .report-table tfoot td {
     @apply font-bold bg-[#F8FAFC];
   }
+  .report-table tbody tr[data-href] {
+    cursor: pointer;
+  }
+  .report-table tbody tr[data-href]:hover td {
+    background-color: #F5F7FF;
+  }
+  .row-link {
+    @apply font-bold text-brand-700 hover:underline;
+  }
   @media (max-width: 1023px) {
     .report-table:not(.show-all) .col-extra {
       display: none;

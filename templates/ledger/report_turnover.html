@@ -35,8 +35,9 @@
       </thead>
       <tbody>
         {% for row in report.rows %}
-        <tr>
-          <td class="px-3 py-2 text-xs">{{ row.entry_number|fa_digits }}</td>
+        {% url 'ledger:entry_detail' row.entry_id as entry_url %}{% with_back entry_url as href %}
+        <tr data-href="{{ href }}">
+          <td class="px-3 py-2 text-xs"><a href="{{ href }}" class="row-link">{{ row.entry_number|fa_digits }}</a></td>
           <td class="px-3 py-2 text-xs">{{ row.effective_date|fa_jalali }}</td>
           <td class="px-3 py-2 text-xs">{{ row.description }}</td>
           <td class="px-3 py-2 text-xs">{% if row.debit %}{{ row.debit|fa_money:report.display_currency }}{% else %}—{% endif %}</td>

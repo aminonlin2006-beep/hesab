@@ -23,7 +23,7 @@
     <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ invoice.effective_date|fa_jalali }}</span></div>
     <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شخص</span><span class="font-bold text-ink">{{ invoice.party.name }}</span></div>
     {% if invoice.reference_invoice %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">فاکتور مرجع</span><a href="{% url 'commerce:invoice_detail' invoice.reference_invoice_id %}" class="font-bold text-brand-700 hover:underline">شمارهٔ {{ invoice.reference_invoice.number|fa_digits }}</a></div>{% endif %}
-    {% if invoice.journal_entry %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سند حسابداری</span><a href="{% url 'ledger:entry_detail' invoice.journal_entry_id %}" class="font-bold text-brand-700 hover:underline">سند {{ invoice.journal_entry.number|fa_digits }}</a></div>{% endif %}
+    {% include "components/doc_trail.html" with entry=invoice.journal_entry extra=trail_extra %}
     {% if invoice.description %}<div class="flex flex-col gap-0.5 col-span-2"><span class="text-[12px] text-ink-muted">توضیحات</span><span class="text-ink">{{ invoice.description }}</span></div>{% endif %}
   </section>
 

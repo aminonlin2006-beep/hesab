@@ -56,9 +56,10 @@
       </thead>
       <tbody>
         {% for row in report.by_item %}
-        <tr>
+        {% if row.item_id %}{% url 'inventory:item_kardex' row.item_id as kx %}{% else %}{% firstof "" as kx %}{% endif %}{% with_back kx as href %}
+        <tr{% if href %} data-href="{{ href }}"{% endif %}>
           <td class="px-3 py-2">{{ row.code|fa_digits }}</td>
-          <td class="px-3 py-2 font-medium">{{ row.name }}</td>
+          <td class="px-3 py-2 font-medium">{% if href %}<a href="{{ href }}" class="row-link">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %}</td>
           {% if report_kind != 'purchase' %}<td class="px-3 py-2">{{ row.sales_qty_milli|fa_qty }}</td>
           <td class="px-3 py-2">{{ row.sales_net|fa_money:report.display_currency }}</td>{% endif %}
           {% if report_kind != 'sales' %}<td class="px-3 py-2">{{ row.purchase_qty_milli|fa_qty }}</td>
@@ -87,10 +88,11 @@
       </thead>
       <tbody>
         {% for row in report.invoices %}
-        <tr>
+        {% url 'commerce:invoice_detail' row.invoice.id as inv_url %}{% with_back inv_url as href %}
+        <tr data-href="{{ href }}">
           <td class="px-3 py-2">{{ row.invoice.effective_date|fa_jalali }}</td>
           <td class="px-3 py-2">{{ row.invoice.get_invoice_type_display }}</td>
-          <td class="px-3 py-2">{{ row.invoice.number|fa_digits }}</td>
+          <td class="px-3 py-2"><a href="{{ href }}" class="row-link">{{ row.invoice.number|fa_digits }}</a></td>
           <td class="px-3 py-2">{{ row.invoice.party.name }}</td>
           <td class="px-3 py-2">{{ row.invoice.gross_total_rial|fa_money:report.display_currency }}</td>
           <td class="px-3 py-2">{{ row.total_discount_rial|fa_money:report.display_currency }}</td>

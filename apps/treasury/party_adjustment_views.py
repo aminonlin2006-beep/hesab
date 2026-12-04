@@ -30,12 +30,34 @@ from apps.treasury.services import post_party_adjustment, reverse_party_adjustme
 
 PA = PartyAdjustment
 HELP_TEXT = "برای سوخت مطالبات، جریمهٔ دیرکرد، تخفیف بعد از فروش یا تهاتر استفاده می‌شود."
-DIRECTION_LABELS = {
-    (PA.ACCOUNT_AR, PA.DIR_INCREASE): "افزایش طلب از مشتری",
-    (PA.ACCOUNT_AR, PA.DIR_DECREASE): "کاهش طلب از مشتری",
-    (PA.ACCOUNT_AP, PA.DIR_INCREASE): "افزایش بدهی به تأمین‌کننده",
-    (PA.ACCOUNT_AP, PA.DIR_DECREASE): "کاهش بدهی به تأمین‌کننده",
+EFFECT_DEBIT = "debit"
+EFFECT_CREDIT = "credit"
+EFFECT_LABELS = {
+    EFFECT_DEBIT: "بدهکار شود (بدهی او بیشتر شود)",
+    EFFECT_CREDIT: "بستانکار شود (بدهی او کمتر شود)",
 }
+DIRECTION_LABELS = {
+    (PA.ACCOUNT_AR, PA.DIR_INCREASE): EFFECT_LABELS[EFFECT_DEBIT],
+    (PA.ACCOUNT_AP, PA.DIR_DECREASE): EFFECT_LABELS[EFFECT_DEBIT],
+    (PA.ACCOUNT_AR, PA.DIR_DECREASE): EFFECT_LABELS[EFFECT_CREDIT],
+    (PA.ACCOUNT_AP, PA.DIR_INCREASE): EFFECT_LABELS[EFFECT_CREDIT],
+}
+
+
+def route_effect(party, effect: str, balance: int) -> tuple[str, str]:
+    """Section 12-3: the user only says «بدهکار/بستانکار»; the system picks 1104 or 2101.
+
+    The side that already carries the person's balance absorbs a reducing adjustment;
+    otherwise a debit goes to 1104 (claim) and a credit to 2101 (debt). The walk-in
+    customer only ever uses 1104.
+    """
+    if effect == EFFECT_DEBIT:
+        if balance < 0 and not party.is_system:
+            return PA.ACCOUNT_AP, PA.DIR_DECREASE
+        return PA.ACCOUNT_AR, PA.DIR_INCREASE
+    if balance > 0 or party.is_system:
+        return PA.ACCOUNT_AR, PA.DIR_DECREASE
+    return PA.ACCOUNT_AP, PA.DIR_INCREASE
 
 
 def _section() -> dict:
@@ -96,6 +118,7 @@ def party_adjustment_create_view(request: HttpRequest) -> HttpResponse:
     data = request.POST if request.method == "POST" else request.GET
     fv = {
         "party_id": data.get("party_id", ""),
+        "effect": data.get("effect", ""),
         "account_code": data.get("account_code", PA.ACCOUNT_AR),
         "direction": data.get("direction", PA.DIR_DECREASE),
         "amount": data.get("amount", ""),
@@ -114,8 +137,12 @@ def party_adjustment_create_view(request: HttpRequest) -> HttpResponse:
         try:
             if party is None:
                 raise FormInputError("شخص را انتخاب کنید.")
+            if fv["effect"] in (EFFECT_DEBIT, EFFECT_CREDIT):
+                fv["account_code"], fv["direction"] = route_effect(
+                    party, fv["effect"], party_ledger_balance(business, party.id)
+                )
             if fv["account_code"] not in (PA.ACCOUNT_AR, PA.ACCOUNT_AP):
-                raise FormInputError("سمت حساب (مشتری یا تأمین‌کننده) را انتخاب کنید.")
+                raise FormInputError("نوع اصلاح را انتخاب کنید.")
             if fv["direction"] not in (PA.DIR_INCREASE, PA.DIR_DECREASE):
                 raise FormInputError("نوع اصلاح را انتخاب کنید.")
             amount = parse_form_amount(fv["amount"], unit, label="مبلغ")

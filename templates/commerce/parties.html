@@ -6,12 +6,12 @@
 
 {% block content %}
 <div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4" x-data="{ adding: {{ form_open|yesno:'true,false' }} }">
-  {% if party_role == "customer" %}
-    {% include "components/page_header.html" with title="مشتریان" subtitle="مانده: بدهکار یعنی شخص به شما بدهکار است" dark_bg=section.dark %}
-  {% elif party_role == "vendor" %}
-    {% include "components/page_header.html" with title="تأمین‌کنندگان" subtitle="مانده: بستانکار یعنی شما به شخص بدهکارید" dark_bg=section.dark %}
+  {% if balance_filter == "debtor" %}
+    {% include "components/page_header.html" with title="بدهکاران" subtitle="کسانی که به شما بدهکارند" dark_bg=section.dark %}
+  {% elif balance_filter == "creditor" %}
+    {% include "components/page_header.html" with title="بستانکاران" subtitle="کسانی که شما به آن‌ها بدهکارید" dark_bg=section.dark %}
   {% else %}
-    {% include "components/page_header.html" with title="اشخاص" subtitle="مشتریان و تأمین‌کنندگان" dark_bg=section.dark %}
+    {% include "components/page_header.html" with title="اشخاص" subtitle="بدهکار: او به شما بدهکار است · بستانکار: شما به او بدهکارید" dark_bg=section.dark %}
   {% endif %}
 
   {% if editing %}
@@ -27,12 +27,10 @@
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>گروه</span><input type="text" name="group_name" value="{{ editing.group_name }}" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
       </div>
       <div class="flex flex-wrap gap-4 text-[14px] text-ink">
-        <label class="flex items-center gap-2 min-h-[44px]"><input type="checkbox" name="is_customer" class="w-5 h-5" {% if editing.is_customer %}checked{% endif %}> مشتری</label>
-        <label class="flex items-center gap-2 min-h-[44px]"><input type="checkbox" name="is_vendor" class="w-5 h-5" {% if editing.is_vendor %}checked{% endif %}> تأمین‌کننده</label>
         <label class="flex items-center gap-2 min-h-[44px]"><input type="hidden" name="is_active" value="off"><input type="checkbox" name="is_active" class="w-5 h-5" {% if editing.is_active %}checked{% endif %}> فعال</label>
       </div>
       <div class="grid grid-cols-2 gap-2.5">
-        <a href="{% url 'commerce:party_list' %}{% if party_role %}?role={{ party_role }}{% endif %}" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155] flex items-center justify-center">انصراف</a>
+        <a href="{% url 'commerce:party_list' %}{% if balance_filter %}?balance={{ balance_filter }}{% endif %}" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155] flex items-center justify-center">انصراف</a>
         <button type="submit" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">ذخیره</button>
       </div>
     </form>
@@ -47,10 +45,6 @@
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>تلفن</span><input type="tel" name="phone" dir="ltr" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface text-right"></label>
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155] sm:col-span-2"><span>شرایط پرداخت</span><input type="text" name="payment_terms" placeholder="مثلاً ۱۵ روزه" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
       </div>
-      <div class="flex flex-wrap gap-4 text-[14px] text-ink">
-        <label class="flex items-center gap-2 min-h-[44px]"><input type="checkbox" name="is_customer" class="w-5 h-5" {% if party_role != "vendor" %}checked{% endif %}> مشتری</label>
-        <label class="flex items-center gap-2 min-h-[44px]"><input type="checkbox" name="is_vendor" class="w-5 h-5" {% if party_role == "vendor" %}checked{% endif %}> تأمین‌کننده</label>
-      </div>
       <div class="grid grid-cols-2 gap-2.5">
         <button type="button" @click="adding = false" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155]">انصراف</button>
         <button type="submit" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">افزودن</button>
@@ -58,7 +52,7 @@
     </form>
   {% endif %}
 
-  {% include "components/list_filters.html" with hidden=role_hidden search_placeholder="جست‌وجو با نام یا تلفن" query=query chips=role_chips %}
+  {% include "components/list_filters.html" with hidden=balance_hidden search_placeholder="جست‌وجو با نام یا تلفن" query=query chips=balance_chips %}
 
   {% include "components/record_list.html" with records=records columns=list_columns show_badge=True show_links=True empty_title="شخصی پیدا نشد" %}
 </div>

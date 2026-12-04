@@ -40,6 +40,7 @@ from apps.reporting.exporters import build_portable_export_zip, export_report_by
 from apps.reporting.importers import commit_import_batch, stage_import_file
 from apps.reporting.models import ImportBatch
 from apps.reporting.reconciliation import control_reconciliation_report
+from apps.reporting.statement import enrich_statement
 from apps.reporting.services import (
     cash_bank_summary_report,
     dashboard_kpis,
@@ -150,8 +151,12 @@ def party_reports_view(request: HttpRequest) -> HttpResponse:
             advances = unallocated_advances_report(fiscal_year=fy)
             aging = party_aging_report(fiscal_year=fy, as_of_date=date_to)
             if selected_party is not None:
-                statement = party_statement_report(
-                    fiscal_year=fy, party=selected_party, date_from=date_from, date_to=date_to
+                statement = enrich_statement(
+                    party_statement_report(
+                        fiscal_year=fy, party=selected_party, date_from=date_from, date_to=date_to
+                    ),
+                    business=business,
+                    detail=request.GET.get("detail") == "1",
                 )
         except ValidationError as exc:
             error = exc.message if hasattr(exc, "message") else str(exc)
@@ -160,7 +165,7 @@ def party_reports_view(request: HttpRequest) -> HttpResponse:
     if export_fmt in ("csv", "xlsx") and balances is not None:
         section = request.GET.get("section", "balances")
         if section == "statement" and statement is not None:
-            headers = ["تاریخ", "نوع سند", "شماره", "شرح", "بدهکار", "بستانکار", "مانده دریافتنی", "مانده پرداختنی"]
+            headers = ["تاریخ", "نوع سند", "شماره", "شرح", "بدهکار", "بستانکار", "مانده", "تشخیص"]
             rows = [
                 [
                     format_jalali(r["effective_date"], persian_digits=False),
@@ -169,8 +174,8 @@ def party_reports_view(request: HttpRequest) -> HttpResponse:
                     r["description"],
                     r["debit"],
                     r["credit"],
-                    r["running_ar"],
-                    r["running_ap"],
+                    r["balance"],
+                    r["side"],
                 ]
                 for r in statement["rows"]
             ]
@@ -206,7 +211,7 @@ def party_reports_view(request: HttpRequest) -> HttpResponse:
             "raw_to": raw_to,
             "error": error,
             "party_section": request.GET.get("section", ""),
-            "section_hidden": [("section", request.GET.get("section", ""))],
+            "section_hidden": [("section", request.GET.get("section", "")), ("detail", request.GET.get("detail", ""))],
             "balances": balances,
             "statement": statement,
             "open_invs": open_invs,
@@ -769,5 +774,50 @@ def fiscal_year_close_view(request: HttpRequest, fy_id: int) -> HttpResponse:
             "candidate_next_fys": candidate_next_fys,
             "checklist": checklist,
             "error_message": error_message,
+        },
+    )
+
+
+@login_required
+@require_GET
+def party_statement_print_view(request: HttpRequest, party_id: int) -> HttpResponse:
+    """Section 12-2: A4 statement of one person (summary or with full detail), like the invoice print."""
+    business = _active_business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+    ip_addr = extract_client_ip(request)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="PartyReport", resource_id=str(party_id), ip_address=ip_addr
+    )
+    party = get_object_or_404(Party, pk=party_id, business=business)
+    fiscal_years, fy, date_from, date_to, error, raw_from, raw_to = _resolve_fy_and_dates(request, business)
+    statement = None
+    if fy and not error:
+        try:
+            statement = enrich_statement(
+                party_statement_report(fiscal_year=fy, party=party, date_from=date_from, date_to=date_to),
+                business=business,
+                detail=request.GET.get("detail") == "1",
+            )
+        except ValidationError as exc:
+            error = exc.message if hasattr(exc, "message") else str(exc)
+    from urllib.parse import urlencode
+
+    from django.urls import reverse
+
+    params = {"section": "statement", "party_id": party.id}
+    for key in ("fiscal_year", "date_from", "date_to", "detail"):
+        if request.GET.get(key):
+            params[key] = request.GET[key]
+    return render(
+        request,
+        "reporting/party_statement_print.html",
+        {
+            "business": business,
+            "party": party,
+            "fy": fy,
+            "statement": statement,
+            "error": error,
+            "back_url": reverse("reporting:parties") + "?" + urlencode(params),
         },
     )

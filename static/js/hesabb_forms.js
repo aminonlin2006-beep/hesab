@@ -233,23 +233,9 @@
 
   // ------------------------------------------------------------------ «اصلاح حساب اشخاص»
   window.hesabbAdjForm = function (cfg) {
+    // Section 12-3: no customer/vendor side; the server picks 1104 or 2101 from «بدهکار/بستانکار».
     var base = window.hesabbTxForm({ txType: 'adj', roles: { adj: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl });
-    base.side = cfg.side || '1104';
-    base.direction = cfg.direction || 'decrease';
-    base.both = !!(cfg.party && cfg.party.isCustomer && cfg.party.isVendor);
-    var pick = base.pickParty;
-    base.pickParty = function (p) {
-      if (!p) return;
-      pick.call(this, p);
-      this.both = !!(p.is_customer && p.is_vendor);
-      if (p.is_customer && !p.is_vendor) this.side = '1104';
-      if (p.is_vendor && !p.is_customer) this.side = '2101';
-    };
-    base.labels = function () {
-      return this.side === '2101'
-        ? { increase: 'افزایش بدهی به تأمین‌کننده', decrease: 'کاهش بدهی به تأمین‌کننده' }
-        : { increase: 'افزایش طلب از مشتری', decrease: 'کاهش طلب از مشتری' };
-    };
+    base.effect = cfg.effect || 'credit';
     return base;
   };
 
@@ -260,4 +246,12 @@
     if (typeof max === 'number' && v > max) v = max;
     return fa(v);
   };
+
+  // ------------------------------------------------------------------ report rows open their document (section 12-1)
+  if (!window.hesabbRowLinks) window.hesabbRowLinks = document.addEventListener('click', function (e) {
+    var tr = e.target.closest && e.target.closest('tr[data-href]');
+    if (!tr || e.target.closest('a,button,input,select,label,summary')) return;
+    if (window.getSelection && String(window.getSelection()).length) return;
+    window.location.href = tr.getAttribute('data-href');
+  }) || true;
 })();

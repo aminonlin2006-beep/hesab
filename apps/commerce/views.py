@@ -84,8 +84,6 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         action = request.POST.get("action", "create")
         name = request.POST.get("name", "")
-        is_customer = request.POST.get("is_customer") == "on"
-        is_vendor = request.POST.get("is_vendor") == "on"
         phone = request.POST.get("phone", "")
         address = (request.POST.get("address") or "").strip()
         payment_terms = request.POST.get("payment_terms", "")
@@ -99,8 +97,6 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
                     party=party,
                     actor=request.user,
                     name=name,
-                    is_customer=is_customer,
-                    is_vendor=is_vendor,
                     phone=phone,
                     addresses=addresses,
                     payment_terms=payment_terms,
@@ -114,8 +110,6 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
                     business=business,
                     name=name,
                     actor=request.user,
-                    is_customer=is_customer,
-                    is_vendor=is_vendor,
                     phone=phone,
                     addresses=addresses,
                     payment_terms=payment_terms,
@@ -131,18 +125,22 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
     from apps.core.listing import chips, fa_number, section
 
     parties = Party.objects.filter(business=business).order_by("-is_system", "name")
-    role = request.GET.get("role", "")
-    if role == "customer":
-        parties = parties.filter(is_customer=True)
-    elif role == "vendor":
-        parties = parties.filter(is_vendor=True)
-    else:
-        role = ""
+    # Section 12-3: one balance per person; filter by balance instead of a role.
+    bal_filter = request.GET.get("balance", "")
+    if bal_filter not in ("debtor", "creditor", "settled"):
+        bal_filter = ""
     query = (request.GET.get("q") or "").strip()[:150]
     if query:
         parties = parties.filter(Q(name__icontains=query) | Q(phone__icontains=normalize_digits(query)))
-    parties = list(parties[:300])
+    parties = list(parties)
     balances = party_balances(business, [p.id for p in parties])
+    if bal_filter == "debtor":
+        parties = [p for p in parties if balances.get(p.id, 0) > 0]
+    elif bal_filter == "creditor":
+        parties = [p for p in parties if balances.get(p.id, 0) < 0]
+    elif bal_filter == "settled":
+        parties = [p for p in parties if balances.get(p.id, 0) == 0]
+    parties = parties[:300]
     unit = business.display_currency
     from apps.core.permissions import PERM_ADD_ACCOUNT
     from apps.core.services import has_business_permission
@@ -151,18 +149,18 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
     base = reverse("commerce:party_list")
     records = []
     for party in parties:
-        roles = "، ".join(r for r, on in (("مشتری", party.is_customer), ("تأمین‌کننده", party.is_vendor)) if on) or "—"
         bal = balance_text(balances.get(party.id, 0), unit)
         links = [("صورت‌حساب", reverse("reporting:parties") + f"?section=statement&party_id={party.id}")]
         if can_edit and not party.is_system:
-            links.append(("ویرایش", f"{base}?edit={party.id}" + (f"&role={role}" if role else "")))
+            links.append(("ویرایش", f"{base}?edit={party.id}" + (f"&balance={bal_filter}" if bal_filter else "")))
+        phone = fa_number(party.phone) if party.phone else ""
         records.append(
             {
                 "title": party.name + (" (سیستمی)" if party.is_system else ""),
-                "meta": roles + (" · " + fa_number(party.phone) if party.phone else ""),
+                "meta": phone,
                 "amount": "مانده: " + bal,
                 "badge": None if party.is_active else ("reversed", "غیرفعال"),
-                "cells": [party.name, roles, fa_number(party.phone) if party.phone else "—", party.payment_terms or "—", bal],
+                "cells": [party.name, phone or "—", party.payment_terms or "—", bal],
                 "links": links,
             }
         )
@@ -175,14 +173,20 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
         {
             "business": business,
             "parties": parties,
-            "party_role": role,
+            "balance_filter": bal_filter,
             "records": records,
             "query": query,
             "editing": editing,
             "form_open": request.method == "POST",
-            "role_chips": chips(base, "role", [("", "همه"), ("customer", "مشتریان"), ("vendor", "تأمین‌کنندگان")], role, keep={"q": query}),
-            "list_columns": ["نام", "نقش", "تلفن", "شرایط پرداخت", "مانده"],
-            "role_hidden": [("role", role)],
+            "balance_chips": chips(
+                base,
+                "balance",
+                [("", "همه"), ("debtor", "بدهکاران"), ("creditor", "بستانکاران"), ("settled", "تسویه‌شده")],
+                bal_filter,
+                keep={"q": query},
+            ),
+            "list_columns": ["نام", "تلفن", "شرایط پرداخت", "مانده"],
+            "balance_hidden": [("balance", bal_filter)],
             "section": section("people"),
         },
     )
@@ -621,9 +625,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
 
     parties = Party.objects.filter(business=business, is_active=True).order_by("-is_system", "name")
     if form_values["invoice_type"] == Invoice.TYPE_PURCHASE:
-        parties = parties.filter(is_vendor=True)
-    else:
-        parties = parties.filter(is_customer=True)
+        parties = parties.filter(is_system=False)
     items = Item.objects.filter(business=business, is_active=True).order_by("code")
     expense_accounts = [
         acc

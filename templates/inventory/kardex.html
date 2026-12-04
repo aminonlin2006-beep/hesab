@@ -34,7 +34,8 @@
         </thead>
         <tbody>
           {% for mv in movements %}
-          <tr>
+          {% with_back mv.source_type|doc_url:mv.source_id as href %}
+          <tr{% if href %} data-href="{{ href }}"{% endif %}>
             <td class="px-3 py-2 text-xs">{{ mv.effective_date|fa_jalali }}</td>
             <td class="px-3 py-2 text-xs">{{ mv.get_movement_type_display }}{% if mv.is_provisional %} (موقت){% endif %}</td>
             <td class="px-3 py-2 text-xs">{{ mv.get_direction_display }}</td>
@@ -42,7 +43,7 @@
             <td class="px-3 py-2 text-xs">{{ mv.value_rial|fa_money:business.display_currency }}</td>
             <td class="px-3 py-2 text-xs">{{ mv.post_qty_milli|fa_qty }}</td>
             <td class="px-3 py-2 text-xs">{{ mv.post_value_rial|fa_money:business.display_currency }}</td>
-            <td class="px-3 py-2 font-mono text-xs" dir="ltr">{{ mv.source_type }} #{{ mv.source_id }}</td>
+            <td class="px-3 py-2 text-xs">{% if href %}<a href="{{ href }}" class="row-link">{{ mv.source_type|doc_kind|default:"سند" }}</a>{% else %}{{ mv.source_type|doc_kind|default:"—" }}{% endif %}</td>
           </tr>
           {% empty %}
           <tr><td colspan="8" class="px-3 py-6 text-center text-ink-muted">گردش انباری ثبت نشده است.</td></tr>

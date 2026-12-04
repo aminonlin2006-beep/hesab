@@ -1,0 +1,97 @@
+{% load static hesabb_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>صورت‌حساب {{ party.name }} — {{ business.name }}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <style>@page { size: A4; margin: 12mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } tr { break-inside: avoid; } }</style>
+</head>
+<body class="bg-bg print:bg-white text-ink font-sans">
+  <div class="print:hidden max-w-[760px] mx-auto px-4 pt-4 flex gap-2">
+    <button type="button" onclick="window.print()" class="min-h-[44px] px-5 rounded-field bg-brand-600 text-white text-[14px] font-bold">چاپ</button>
+    <a href="{{ back_url }}" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center">بازگشت</a>
+  </div>
+  <main class="max-w-[760px] mx-auto my-4 print:my-0 bg-white rounded-card print:rounded-none border border-line print:border-0 p-6 print:p-0">
+    <header class="flex items-start justify-between gap-4 border-b-2 border-ink pb-3">
+      <div class="flex flex-col gap-1">
+        <h1 class="text-[20px] font-extrabold">{{ business.name }}</h1>
+        <span class="text-[13px]">صورت‌حساب {% if statement.detail %}با ریز اقلام{% else %}خلاصه{% endif %}</span>
+      </div>
+      <div class="flex flex-col items-end gap-1.5">
+        {% include "components/badge_status.html" with status="internal" label="صورت‌حساب داخلی" %}
+        {% if statement %}<span class="text-[12px]">از {{ statement.date_from|fa_jalali }} تا {{ statement.date_to|fa_jalali }}</span>{% endif %}
+      </div>
+    </header>
+    <section class="py-3 text-[13.5px] flex flex-wrap gap-x-6 gap-y-1">
+      <span>شخص: <b>{{ party.name }}</b></span>
+      {% if party.phone %}<span>تلفن: <b>{{ party.phone|fa_digits }}</b></span>{% endif %}
+      {% if statement %}<span>ماندهٔ قبل: <b>{{ statement.opening_balance|fa_money:business.display_currency }} {{ statement.opening_side }}</b></span>{% endif %}
+    </section>
+    {% if error %}<p class="text-[13px] text-[#991B1B]">{{ error }}</p>{% endif %}
+    {% if statement %}
+    <table class="w-full border-collapse text-[12.5px]">
+      <thead>
+        <tr class="bg-[#F1F5F9]">
+          <th class="border border-[#94A3B8] p-1.5">تاریخ</th>
+          <th class="border border-[#94A3B8] p-1.5 text-right">شرح</th>
+          <th class="border border-[#94A3B8] p-1.5">بدهکار</th>
+          <th class="border border-[#94A3B8] p-1.5">بستانکار</th>
+          <th class="border border-[#94A3B8] p-1.5">مانده</th>
+          <th class="border border-[#94A3B8] p-1.5 w-10">تشخیص</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in statement.rows %}
+        <tr>
+          <td class="border border-[#94A3B8] p-1.5 text-center whitespace-nowrap align-top">{{ row.effective_date|fa_jalali }}</td>
+          <td class="border border-[#94A3B8] p-1.5 align-top">
+            <b>{{ row.doc_label }} {{ row.doc_number|fa_digits }}</b>{% if row.description and row.description != row.doc_label %} — {{ row.description }}{% endif %}
+            {% if row.lines %}
+            <table class="w-full mt-1 text-[11.5px]">
+              {% for ln in row.lines %}
+              <tr>
+                <td class="py-0.5">{{ ln.name }}</td>
+                <td class="py-0.5 whitespace-nowrap">{{ ln.qty_milli|fa_qty }} {{ ln.unit }}</td>
+                <td class="py-0.5 whitespace-nowrap">× {{ ln.unit_price_rial|fa_money:business.display_currency }}</td>
+                <td class="py-0.5 whitespace-nowrap">{% if ln.discount_rial %}تخفیف {{ ln.discount_rial|fa_money:business.display_currency }}{% endif %}</td>
+                <td class="py-0.5 whitespace-nowrap text-left">{{ ln.amount_rial|fa_money:business.display_currency }}</td>
+              </tr>
+              {% endfor %}
+            </table>
+            {% endif %}
+            {% if row.fund %}<div class="text-[11.5px]">از/به: {{ row.fund }}</div>{% endif %}
+            {% for st in row.settlements %}<div class="text-[11.5px]">تسویهٔ {{ st.label }}: {{ st.amount_rial|fa_money:business.display_currency }}</div>{% endfor %}
+          </td>
+          <td class="border border-[#94A3B8] p-1.5 text-center whitespace-nowrap align-top">{% if row.debit %}{{ row.debit|fa_money:business.display_currency }}{% else %}—{% endif %}</td>
+          <td class="border border-[#94A3B8] p-1.5 text-center whitespace-nowrap align-top">{% if row.credit %}{{ row.credit|fa_money:business.display_currency }}{% else %}—{% endif %}</td>
+          <td class="border border-[#94A3B8] p-1.5 text-center whitespace-nowrap align-top font-bold">{{ row.balance|fa_money:business.display_currency }}</td>
+          <td class="border border-[#94A3B8] p-1.5 text-center align-top">{{ row.side }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="border border-[#94A3B8] p-3 text-center">گردشی در این بازه ثبت نشده است.</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr class="bg-[#F1F5F9] font-bold">
+          <td colspan="2" class="border border-[#94A3B8] p-1.5">جمع</td>
+          <td class="border border-[#94A3B8] p-1.5 text-center whitespace-nowrap">{{ statement.total_debit|fa_money:business.display_currency }}</td>
+          <td class="border border-[#94A3B8] p-1.5 text-center whitespace-nowrap">{{ statement.total_credit|fa_money:business.display_currency }}</td>
+          <td class="border border-[#94A3B8] p-1.5 text-center whitespace-nowrap">{{ statement.ending_balance|fa_money:business.display_currency }}</td>
+          <td class="border border-[#94A3B8] p-1.5 text-center">{{ statement.ending_side }}</td>
+        </tr>
+      </tfoot>
+    </table>
+    <section class="mt-3 flex flex-col items-end gap-1 text-[13.5px]">
+      <div class="flex gap-6 border-t-2 border-ink pt-1.5 text-[16px]"><span class="font-extrabold">ماندهٔ پایان</span><b class="font-extrabold">{{ statement.ending_balance|fa_money:business.display_currency }} {% if statement.ending_sign > 0 %}بدهکار{% elif statement.ending_sign < 0 %}بستانکار{% else %}(تسویه){% endif %}</b></div>
+      {% if statement.ending_words %}<div class="text-[12px]">به حروف: {{ statement.ending_words }}</div>{% endif %}
+    </section>
+    {% endif %}
+    <footer class="mt-10 grid grid-cols-2 gap-6 text-[12.5px] text-center">
+      <div class="border-t border-[#94A3B8] pt-2">امضای فروشگاه</div>
+      <div class="border-t border-[#94A3B8] pt-2">امضای {{ party.name }}</div>
+    </footer>
+    <p class="mt-6 text-[11px] text-ink-muted text-center">بد = {{ party.name }} به ما بدهکار است · بس = ما به {{ party.name }} بدهکاریم. این صورت‌حساب داخلی است.</p>
+  </main>
+</body>
+</html>
