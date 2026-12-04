@@ -23,7 +23,7 @@ from apps.core.context_processors import (
 )
 from apps.core.forms import BusinessSettingsForm, HesabbAuthenticationForm
 from apps.core.models import AuditEvent, Business, BusinessMembership, SettingChange
-from apps.core.permissions import PERM_MANAGE_SETTINGS, PERM_VIEW_REPORTS
+from apps.core.permissions import PERMISSION_LABELS, PERM_MANAGE_SETTINGS, PERM_VIEW_REPORTS, all_permissions
 from apps.core.services import (
     extract_client_ip,
     get_dashboard_data,
@@ -99,6 +99,11 @@ def session_security_view(request: HttpRequest) -> HttpResponse:
             u = m.user
             members.append(
                 {
+                    "membership_id": m.pk,
+                    "role_code": m.role.code,
+                    "display_name": u.display_name or "",
+                    "extra": set(m.extra_permissions or []),
+                    "revoked": set(m.revoked_permissions or []),
                     "id": u.pk,
                     "name": u.display_name or u.get_full_name() or u.username,
                     "username": u.username,
@@ -111,8 +116,79 @@ def session_security_view(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "core/session_security.html",
-        {"business": business, "members": members, "can_manage": can_manage, "section": section("settings")},
+        {
+            "business": business,
+            "members": members,
+            "can_manage": can_manage,
+            "section": section("settings"),
+            "role_choices": ROLE_CHOICES_FA,
+            "perm_choices": [(code, PERMISSION_LABELS.get(code, code)) for code in all_permissions()],
+        },
     )
+
+
+ROLE_CHOICES_FA = [
+    ("manager", "مدیر — همه‌چیز"),
+    ("accountant", "حسابدار — ثبت، حذف، گزارش و سود"),
+    ("operator", "اپراتور — فاکتور، دریافت و پرداخت"),
+    ("viewer", "فقط مشاهده"),
+]
+
+
+def _member_form_error(request: HttpRequest, exc: Exception) -> None:
+    msg = exc.messages[0] if hasattr(exc, "messages") and exc.messages else str(exc)
+    messages.error(request, msg)
+
+
+@login_required
+@require_POST
+def member_create_view(request: HttpRequest) -> HttpResponse:
+    from apps.core.users import create_member
+
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+    try:
+        m = create_member(
+            business=business, actor=request.user, mobile=request.POST.get("mobile", ""),
+            name=request.POST.get("name", ""), role_code=request.POST.get("role", ""),
+            password=request.POST.get("password", ""), ip_address=extract_client_ip(request),
+        )
+        messages.success(request, f"«{m.user.display_name or m.user.username}» به کاربران اضافه شد. نام کاربری: {m.user.username}")
+    except ValidationError as exc:
+        _member_form_error(request, exc)
+    return redirect("core:session_security")
+
+
+@login_required
+@require_POST
+def member_update_view(request: HttpRequest, membership_id: int) -> HttpResponse:
+    from apps.core.users import set_member_password, update_member
+
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+    membership = BusinessMembership.objects.filter(pk=membership_id, business=business).select_related("user", "role").first()
+    if membership is None:
+        return HttpResponseBadRequest("کاربر پیدا نشد.")
+    ip = extract_client_ip(request)
+    try:
+        if request.POST.get("action") == "password":
+            set_member_password(business=business, actor=request.user, membership=membership,
+                                password=request.POST.get("password", ""), ip_address=ip)
+            messages.success(request, "رمز تازه ثبت شد.")
+        else:
+            update_member(
+                business=business, actor=request.user, membership=membership,
+                name=request.POST.get("name", ""), role_code=request.POST.get("role", ""),
+                is_active=request.POST.get("is_active") == "on",
+                extra_permissions=request.POST.getlist("extra"),
+                revoked_permissions=request.POST.getlist("revoked"), ip_address=ip,
+            )
+            messages.success(request, "تغییرات کاربر ثبت شد.")
+    except ValidationError as exc:
+        _member_form_error(request, exc)
+    return redirect("core:session_security")
 
 
 @login_required
