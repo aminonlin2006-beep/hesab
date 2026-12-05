@@ -12,6 +12,8 @@
     {% include "components/page_header.html" with title="حساب‌های بانکی" subtitle="مانده و گردش هر حساب" dark_bg=section.dark %}
   {% elif account_type == "cash" %}
     {% include "components/page_header.html" with title="صندوق‌ها" subtitle="مانده و گردش هر صندوق" dark_bg=section.dark %}
+  {% elif account_type == "petty" %}
+    {% include "components/page_header.html" with title="تنخواه‌گردان‌ها" subtitle="پولی که نزد افراد است" dark_bg=section.dark %}
   {% else %}
     {% include "components/page_header.html" with title="بانک و صندوق" subtitle="مانده و گردش صندوق‌ها و حساب‌های بانکی" dark_bg=section.dark %}
   {% endif %}
@@ -28,6 +30,12 @@
           <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>عنوان</span><input type="text" name="name" value="{{ editing.name }}" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
           <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>شمارهٔ حساب یا کارت</span><input type="text" name="account_number" value="{{ editing.account_number }}" dir="ltr" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface text-right"></label>
         </div>
+        {% if editing.account_type == "cash" %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end" x-data="{ petty: {{ editing.is_petty_cash|yesno:'true,false' }} }">
+          <label class="flex items-center gap-2 min-h-[44px] text-[14px] text-ink"><input type="checkbox" name="is_petty_cash" x-model="petty" class="w-5 h-5"> تنخواه‌گردان است (پولی که نزد یک نفر است)</label>
+          <label x-show="petty" x-cloak class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>تنخواه‌دار</span><input type="text" name="holder_name" value="{{ editing.holder_name }}" maxlength="150" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+        </div>
+        {% endif %}
         <label class="flex items-center gap-2 min-h-[44px] text-[14px] text-ink"><input type="hidden" name="is_active" value="off"><input type="checkbox" name="is_active" class="w-5 h-5" {% if editing.is_active %}checked{% endif %}> فعال</label>
         <button type="submit" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">ذخیره</button>
       </form>
@@ -52,15 +60,17 @@
     </section>
   {% elif not pick_turnover and "add_account" in user_permissions %}
     <button type="button" @click="adding = true" x-show="!adding" class="min-h-[44px] lg:self-start lg:px-8 rounded-field text-white text-[14px] font-bold" style="background-color: {{ section.dark }}">+ صندوق یا حساب بانکی جدید</button>
-    <form method="post" x-show="adding" x-cloak class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
+    <form method="post" x-show="adding" x-cloak class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5" x-data="{ kind: '{% if account_type == "bank" %}bank{% elif account_type == "petty" %}petty{% else %}cash{% endif %}' }">
       {% csrf_token %}
       <input type="hidden" name="action" value="create">
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>نوع</span>
-          <select name="account_type" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
-            <option value="cash" {% if account_type != "bank" %}selected{% endif %}>صندوق</option>
-            <option value="bank" {% if account_type == "bank" %}selected{% endif %}>حساب بانکی</option>
+          <select name="account_type" x-model="kind" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
+            <option value="cash">صندوق</option>
+            <option value="bank">حساب بانکی</option>
+            <option value="petty">تنخواه‌گردان</option>
           </select></label>
+        <label x-show="kind === 'petty'" x-cloak class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>تنخواه‌دار</span><input type="text" name="holder_name" maxlength="150" placeholder="نام کسی که پول نزد اوست" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>عنوان</span><input type="text" name="name" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>شمارهٔ حساب یا کارت</span><input type="text" name="account_number" dir="ltr" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface text-right"></label>
       </div>

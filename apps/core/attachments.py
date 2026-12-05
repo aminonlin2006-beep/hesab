@@ -35,6 +35,10 @@ def _doc_exists(business, doc_type: str, doc_id: int) -> bool:
         from apps.treasury.models import PartyAdjustment
 
         return PartyAdjustment.objects.filter(business=business, pk=doc_id).exists()
+    if doc_type == "cheque":
+        from apps.treasury.models import Cheque
+
+        return Cheque.objects.filter(business=business, pk=doc_id).exists()
     return False
 
 

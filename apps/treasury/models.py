@@ -45,6 +45,9 @@ class FinancialAccount(models.Model):
         default=NEG_BLOCK,
     )
     is_active = models.BooleanField("فعال", default=True)
+    # Batch 5-B: «تنخواه‌گردان» is a cash box (GL 1101) held by a person; reported on its own.
+    is_petty_cash = models.BooleanField("تنخواه‌گردان", default=False)
+    holder_name = models.CharField("تنخواه‌دار", max_length=150, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -472,11 +475,15 @@ class Allocation(models.Model):
     SOURCE_RETURN_CREDIT = "return_credit"
     SOURCE_OPENING_BALANCE_CREDIT = "opening_balance_credit"
     SOURCE_PARTY_ADJUSTMENT = "party_adjustment"
+    SOURCE_CHEQUE_IN = "cheque_in"
+    SOURCE_CHEQUE_OUT = "cheque_out"
     SOURCE_TYPE_CHOICES = [
         (SOURCE_CASH_TX, "دریافت / پرداخت"),
         (SOURCE_RETURN_CREDIT, "اعتبار برگشت"),
         (SOURCE_OPENING_BALANCE_CREDIT, "مانده اول دوره بستانکار/بدهکار"),
         (SOURCE_PARTY_ADJUSTMENT, "اصلاح حساب اشخاص"),
+        (SOURCE_CHEQUE_IN, "چک دریافتی"),
+        (SOURCE_CHEQUE_OUT, "چک پرداختی یا خرج‌شده"),
     ]
 
     TARGET_INVOICE = "invoice"
@@ -641,3 +648,7 @@ class PartyAdjustment(models.Model):
 
     def __str__(self) -> str:
         return f"تعدیل {self.number or 'پیش‌نویس'} ({self.party.name} - {self.amount_rial})"
+
+
+# Batch 5-B: cheques and cash counts live in their own module (registered here).
+from apps.treasury.cheque_models import CashCount, Cheque, ChequeEvent  # noqa: E402, F401

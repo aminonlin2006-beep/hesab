@@ -60,6 +60,22 @@ def _clean_perms(codes) -> list[str]:
     return sorted({c for c in (codes or []) if c in allowed})
 
 
+def _clean_ids(business, kind: str, raw) -> list[int]:
+    """Only ids of this business's own boxes/bank accounts ("fa") or warehouses ("wh")."""
+    wanted: set[int] = set()
+    for value in raw or []:
+        text = normalize_digits(str(value)).strip()
+        if text.isdigit():
+            wanted.add(int(text))
+    if not wanted:
+        return []
+    if kind == "fa":
+        from apps.treasury.models import FinancialAccount as Model
+    else:
+        from apps.inventory.models import Warehouse as Model
+    return sorted(Model.objects.filter(business=business, pk__in=wanted).values_list("pk", flat=True))
+
+
 def _audit(event: str, business, actor, membership, details: dict, ip_address: str | None) -> None:
     record_audit_event(
         event_type=event,
@@ -98,7 +114,8 @@ def create_member(*, business, actor, mobile: str, name: str, role_code: str, pa
 
 def update_member(*, business, actor, membership: BusinessMembership, name: str, role_code: str,
                   is_active: bool, extra_permissions=(), revoked_permissions=(),
-                  ip_address: str | None = None) -> BusinessMembership:
+                  ip_address: str | None = None, limits: dict | None = None) -> BusinessMembership:
+    """limits (batch 5-B, optional): {"financial_accounts": [ids], "warehouses": [ids], "change_sale_price": bool}."""
     require_business_permission(actor, business, PERM_MANAGE_USERS, resource_type="BusinessMembership",
                                 resource_id=str(membership.pk), ip_address=ip_address, action_label="update_member")
     role = _role(role_code)
@@ -118,7 +135,15 @@ def update_member(*, business, actor, membership: BusinessMembership, name: str,
         locked.is_active = bool(is_active)
         locked.extra_permissions = _clean_perms(extra_permissions)
         locked.revoked_permissions = _clean_perms(revoked_permissions)
-        locked.save(update_fields=["role", "is_active", "extra_permissions", "revoked_permissions"])
+        fields = ["role", "is_active", "extra_permissions", "revoked_permissions"]
+        if limits is not None:
+            before["limits"] = {"fa": locked.allowed_financial_account_ids, "wh": locked.allowed_warehouse_ids,
+                                "price": locked.can_change_sale_price}
+            locked.allowed_financial_account_ids = _clean_ids(business, "fa", limits.get("financial_accounts"))
+            locked.allowed_warehouse_ids = _clean_ids(business, "wh", limits.get("warehouses"))
+            locked.can_change_sale_price = bool(limits.get("change_sale_price", True))
+            fields += ["allowed_financial_account_ids", "allowed_warehouse_ids", "can_change_sale_price"]
+        locked.save(update_fields=fields)
         new_name = (name or "").strip()[:150]
         if new_name and new_name != locked.user.display_name:
             locked.user.display_name = new_name
@@ -126,7 +151,9 @@ def update_member(*, business, actor, membership: BusinessMembership, name: str,
         _audit("member_updated", business, actor, locked, {
             "before": before,
             "after": {"role": role.code, "is_active": locked.is_active,
-                      "extra": locked.extra_permissions, "revoked": locked.revoked_permissions},
+                      "extra": locked.extra_permissions, "revoked": locked.revoked_permissions,
+                      "limits": {"fa": locked.allowed_financial_account_ids, "wh": locked.allowed_warehouse_ids,
+                                 "price": locked.can_change_sale_price}},
         }, ip_address)
     if not locked.is_active:
         from apps.core.auth_security import revoke_user_sessions

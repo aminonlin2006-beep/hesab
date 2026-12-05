@@ -342,6 +342,12 @@ LIST_PAGES_5C = (
     ("/sessions/security/", "users"),
     ("/settings/", "settings"),
     ("/ledger/fiscal-years/", "fiscal_years"),
+    # batch 5-B
+    ("/treasury/cheques/", "cheque_list"),
+    ("/treasury/cheques/new/?kind=received", "cheque_form"),
+    ("/treasury/multi/?direction=in", "multi_pay"),
+    ("/treasury/cash-counts/", "cash_counts"),
+    ("/treasury/petty-cash/", "petty_cash"),
 )
 
 CONTRAST_JS = r"""

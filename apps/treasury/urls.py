@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.treasury import opening_views, party_adjustment_views, tx_forms, views
+from apps.treasury import cash_count, cheque_views, multi_pay, opening_views, party_adjustment_views, tx_forms, views
 
 app_name = "treasury"
 
@@ -20,4 +20,15 @@ urlpatterns = [
     path("party-adjustments/new/", party_adjustment_views.party_adjustment_create_view, name="party_adjustment_create"),
     path("party-adjustments/<int:adj_id>/", party_adjustment_views.party_adjustment_detail_view, name="party_adjustment_detail"),
     path("party-adjustments/<int:adj_id>/reverse/", party_adjustment_views.party_adjustment_reverse_view, name="party_adjustment_reverse"),
+    # Batch 5-B
+    path("cheques/", cheque_views.cheque_list_view, name="cheque_list"),
+    path("cheques/new/", cheque_views.cheque_create_view, name="cheque_create"),
+    path("cheques/<int:cheque_id>/", cheque_views.cheque_detail_view, name="cheque_detail"),
+    path("cheques/<int:cheque_id>/action/", cheque_views.cheque_action_view, name="cheque_action"),
+    path("cheques/<int:cheque_id>/undo/", cheque_views.cheque_undo_view, name="cheque_undo"),
+    path("cheques/<int:cheque_id>/allocate/", cheque_views.cheque_allocate_view, name="cheque_allocate"),
+    path("multi/", multi_pay.multi_pay_view, name="multi_pay"),
+    path("cash-counts/", cash_count.cash_count_list_view, name="cash_count_list"),
+    path("cash-counts/<int:count_id>/reverse/", cash_count.cash_count_reverse_view, name="cash_count_reverse"),
+    path("petty-cash/", cash_count.petty_cash_report_view, name="petty_cash"),
 ]

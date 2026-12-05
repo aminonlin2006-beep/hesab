@@ -104,6 +104,9 @@ def session_security_view(request: HttpRequest) -> HttpResponse:
                     "display_name": u.display_name or "",
                     "extra": set(m.extra_permissions or []),
                     "revoked": set(m.revoked_permissions or []),
+                    "allowed_fa": {int(x) for x in (m.allowed_financial_account_ids or []) if str(x).isdigit()},
+                    "allowed_wh": {int(x) for x in (m.allowed_warehouse_ids or []) if str(x).isdigit()},
+                    "can_change_sale_price": m.can_change_sale_price,
                     "id": u.pk,
                     "name": u.display_name or u.get_full_name() or u.username,
                     "username": u.username,
@@ -123,8 +126,22 @@ def session_security_view(request: HttpRequest) -> HttpResponse:
             "section": section("settings"),
             "role_choices": ROLE_CHOICES_FA,
             "perm_choices": [(code, PERMISSION_LABELS.get(code, code)) for code in all_permissions()],
+            **_limit_choices(business if can_manage else None),
         },
     )
+
+
+def _limit_choices(business) -> dict:
+    """Batch 5-B: boxes / bank accounts and warehouses a member can be limited to."""
+    if business is None:
+        return {"fa_choices": [], "wh_choices": []}
+    from apps.inventory.models import Warehouse
+    from apps.treasury.models import FinancialAccount
+
+    return {
+        "fa_choices": list(FinancialAccount.objects.filter(business=business, is_active=True).order_by("account_type", "name")),
+        "wh_choices": list(Warehouse.objects.filter(business=business).order_by("id")),
+    }
 
 
 ROLE_CHOICES_FA = [
@@ -184,6 +201,11 @@ def member_update_view(request: HttpRequest, membership_id: int) -> HttpResponse
                 is_active=request.POST.get("is_active") == "on",
                 extra_permissions=request.POST.getlist("extra"),
                 revoked_permissions=request.POST.getlist("revoked"), ip_address=ip,
+                limits={
+                    "financial_accounts": request.POST.getlist("allowed_fa"),
+                    "warehouses": request.POST.getlist("allowed_wh"),
+                    "change_sale_price": request.POST.get("change_sale_price") == "on",
+                } if request.POST.get("limits_form") == "1" else None,
             )
             messages.success(request, "تغییرات کاربر ثبت شد.")
     except ValidationError as exc:

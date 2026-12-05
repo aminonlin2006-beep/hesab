@@ -361,6 +361,11 @@ def _party_chronological_events(
                 }
             )
 
+    # Batch 5-B: cheque events (receive, endorse, bounce, …) that change this person's balance.
+    from apps.treasury.cheques import cheque_statement_events
+
+    events.extend(cheque_statement_events(business, party, up_to_date))
+
     events.sort(key=lambda e: (e["effective_date"], e["sort_order"], e["doc_id"]))
     return events
 
@@ -512,6 +517,14 @@ def party_balances_report(
             ar_by_party[adj.party_id] += delta
         else:
             ap_by_party[adj.party_id] += delta
+
+    from apps.treasury.cheques import cheque_party_totals
+
+    chq_ar, chq_ap = cheque_party_totals(business, end)
+    for pid, delta in chq_ar.items():
+        ar_by_party[pid] += delta
+    for pid, delta in chq_ap.items():
+        ap_by_party[pid] += delta
 
     parties = list(Party.objects.filter(business=business).order_by("-is_system", "name"))
     rows: list[dict[str, Any]] = []

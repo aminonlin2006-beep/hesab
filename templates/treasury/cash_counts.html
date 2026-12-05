@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}تسویهٔ روزانهٔ صندوق — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="تسویهٔ روزانهٔ صندوق" subtitle="پول شمرده‌شده را با ماندهٔ دفتر مقایسه کنید" dark_bg=section.dark %}
+
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
+
+  {% if can_post %}
+    {% if boxes %}
+    <form method="post" class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+      {% csrf_token %}
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>صندوق</span>
+          <select name="financial_account_id" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
+            {% for b in boxes %}<option value="{{ b.id }}" {% if form.financial_account_id == b.id|stringformat:"s" %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+          </select></label>
+        {% include "components/field_jdate.html" with value=form.count_date_jalali input_id="count-date" label="تاریخ شمارش" name="count_date_jalali" %}
+      </div>
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>پولی که الان در صندوق است ({{ unit_label }})</span>
+        <input type="text" inputmode="decimal" name="counted" value="{{ form.counted }}" required placeholder="۰" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[16px] font-bold text-ink bg-surface"></label>
+      <input type="text" name="note" value="{{ form.note }}" maxlength="255" placeholder="یادداشت (اختیاری)" aria-label="یادداشت" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+
+      {% if preview %}
+        <div class="rounded-field bg-bg p-3 flex flex-col gap-1.5 text-[13.5px]">
+          <div class="flex justify-between"><span class="text-ink-soft">ماندهٔ دفتر {{ preview.box }} در {{ preview.date }}</span><span class="font-bold text-ink">{{ preview.system }}</span></div>
+          <div class="flex justify-between"><span class="text-ink-soft">شمارش واقعی</span><span class="font-bold text-ink">{{ preview.counted }}</span></div>
+          <div class="flex justify-between"><span class="font-bold text-ink">اختلاف</span><span class="font-extrabold {% if preview.diff_sign < 0 %}text-[#B91C1C]{% elif preview.diff_sign > 0 %}text-[#15803D]{% else %}text-ink{% endif %}">{% if preview.diff_sign == 0 %}برابر است{% else %}{{ preview.diff_kind }} {{ preview.diff }}{% endif %}</span></div>
+          {% if preview.diff_sign < 0 %}<p class="text-[12.5px] text-ink-soft">کسری به «سایر هزینه‌ها» می‌رود و مانده صندوق با شمارش برابر می‌شود.</p>{% elif preview.diff_sign > 0 %}<p class="text-[12.5px] text-ink-soft">اضافه به «سایر درآمدها» می‌رود و ماندهٔ صندوق با شمارش برابر می‌شود.</p>{% endif %}
+          {% if preview.needs_manager %}<p class="text-[12.5px] font-bold text-[#92400E]">ثبت اختلاف را مدیر یا حسابدار انجام می‌دهد.</p>{% endif %}
+          {% if preview.diff_sign < 0 %}<label class="flex items-start gap-2 min-h-[44px] text-[12.5px] text-ink-soft"><input type="checkbox" name="confirm_warnings" class="mt-0.5 w-5 h-5 shrink-0"><span>اگر با این کسری ماندهٔ روزهای بعد منفی شد، تأیید می‌کنم.</span></label>{% endif %}
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="submit" name="action" value="preview" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155]">محاسبهٔ دوباره</button>
+          <button type="submit" name="action" value="post" {% if preview.needs_manager %}disabled{% endif %} class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت شمارش</button>
+        </div>
+      {% else %}
+        <button type="submit" name="action" value="preview" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">مقایسه با دفتر</button>
+      {% endif %}
+    </form>
+    {% else %}
+      <div class="bg-surface rounded-card border border-line">{% include "components/empty_state.html" with title="صندوقی برای شما تعریف نشده است" subtitle="از «بانک و صندوق» یک صندوق بسازید." %}</div>
+    {% endif %}
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-1">
+    <span class="text-[15px] font-extrabold text-ink mb-1">شمارش‌های قبلی</span>
+    {% for r in records %}
+      <div class="border-b border-line last:border-0 py-2 flex flex-col gap-1" x-data="{ ask: false }">
+        <div class="flex items-start justify-between gap-2">
+          {% if r.url %}<a href="{{ r.url }}" class="min-h-[40px] inline-flex items-center text-[14px] font-bold text-brand-700 hover:underline">{{ r.title }}</a>{% else %}<span class="min-h-[40px] inline-flex items-center text-[14px] font-bold text-ink">{{ r.title }}</span>{% endif %}
+          {% include "components/badge_status.html" with status=r.badge.0 label=r.badge.1 %}
+        </div>
+        <div class="flex justify-between gap-3 text-[12.5px] text-ink-soft"><span>{{ r.meta }}</span><span class="font-bold whitespace-nowrap {% if r.diff < 0 %}text-[#B91C1C]{% elif r.diff > 0 %}text-[#15803D]{% else %}text-ink{% endif %}">{{ r.amount }}</span></div>
+        {% if r.reverse_url %}
+          <button type="button" x-show="!ask" @click="ask = true" class="self-start min-h-[40px] px-3 rounded-field text-[13px] font-bold text-ink-soft hover:bg-bg">⋯ حذف</button>
+          <form x-show="ask" x-cloak method="post" action="{{ r.reverse_url }}" class="flex gap-2">
+            {% csrf_token %}
+            <button type="button" @click="ask = false" class="min-h-[44px] px-3 rounded-field border border-[#CBD5E1] text-[13px] font-bold text-[#334155]">انصراف</button>
+            <button type="submit" class="min-h-[44px] px-3 rounded-field bg-[#B45309] text-white text-[13px] font-bold">بله، این شمارش حذف شود</button>
+          </form>
+        {% endif %}
+      </div>
+    {% empty %}
+      <div class="py-3 text-center text-[13px] text-ink-muted">هنوز شمارشی ثبت نشده است.</div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

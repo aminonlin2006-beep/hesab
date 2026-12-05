@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% load static hesabb_tags %}
+{% block title %}{{ title }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<script src="{% static 'js/hesabb_forms.js' %}"></script>
+<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
+  {% url "treasury:cheque_list" as back_url %}
+  {% include "components/page_header.html" with title=title subtitle=cheque.party.name dark_bg=section.dark back_url=back_url status=badge.0 status_label=badge.1 %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+    <div class="flex items-baseline justify-between gap-3">
+      <span class="text-[13px] text-ink-muted">مبلغ</span>
+      <span class="text-[22px] font-extrabold {% if cheque.status == 'deleted' %}line-through text-ink-muted{% endif %}" style="color: {{ section.dark }}">{% include "components/money.html" with amount=cheque.amount_rial unit=business.display_currency %}</span>
+    </div>
+    <div class="text-[12px] text-ink-muted -mt-2">به حروف: {{ amount_words }}</div>
+    <div class="grid grid-cols-2 gap-3 text-[13.5px] border-t border-line pt-3">
+      <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">وضعیت</span><span class="font-bold text-ink">{{ cheque.get_status_display }}</span></div>
+      <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سررسید</span><span class="font-bold {% if overdue %}text-[#B91C1C]{% else %}text-ink{% endif %}">{{ cheque.due_date|fa_jalali }}{% if overdue %} (گذشته){% endif %}</span></div>
+      <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شمارهٔ چک</span><span class="font-bold text-ink">{{ cheque.serial|fa_digits }}</span></div>
+      {% if cheque.sayad_id %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شناسهٔ صیاد</span><span class="font-bold text-ink">{{ cheque.sayad_id|fa_digits }}</span></div>{% endif %}
+      <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">{% if cheque.kind == "received" %}صاحب چک{% else %}در وجه{% endif %}</span><span class="font-bold text-ink">{{ cheque.party.name }}</span></div>
+      {% if cheque.endorsee %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">خرج‌شده نزد</span><span class="font-bold text-ink">{{ cheque.endorsee.name }}</span></div>{% endif %}
+      {% if cheque.bank_name %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">بانک صادرکننده</span><span class="font-bold text-ink">{{ cheque.bank_name }}</span></div>{% endif %}
+      {% if cheque.financial_account %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">{% if cheque.kind == "received" %}وصول به{% else %}از حساب{% endif %}</span><span class="font-bold text-ink">{{ cheque.financial_account.name }}</span></div>{% endif %}
+      <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ ثبت</span><span class="font-bold text-ink">{{ cheque.issue_date|fa_jalali }}{% if cheque.number %} · شمارهٔ {{ cheque.number|fa_digits }}{% endif %}</span></div>
+    </div>
+    {% if cheque.description %}<p class="text-[13.5px] text-ink-soft border-t border-line pt-3">{{ cheque.description }}</p>{% endif %}
+  </section>
+
+  {% if actions %}
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3" x-data="{ act: '' }">
+    <span class="text-[15px] font-extrabold text-ink">چه شد؟</span>
+    <div class="flex flex-wrap gap-2">
+      {% for code, label in actions %}
+        <button type="button" @click="act = act === '{{ code }}' ? '' : '{{ code }}'" :class="act === '{{ code }}' ? 'text-white' : 'bg-bg text-ink'" :style="act === '{{ code }}' ? 'background-color: {{ section.dark }}' : ''" class="min-h-[44px] px-4 rounded-field text-[14px] font-bold">{{ label }}</button>
+      {% endfor %}
+    </div>
+    {% for code, label in actions %}
+      <form x-show="act === '{{ code }}'" x-cloak method="post" action="{% url 'treasury:cheque_action' cheque.id %}" class="flex flex-col gap-2.5 border-t border-line pt-3"
+            {% if code == "endorse" %}x-data="hesabbTxForm({ txType: 'end', roles: { end: 'vendor' }, party: null, partyUrl: '{% url "commerce:party_search" %}' })"{% endif %}>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="{{ code }}">
+        {% if code == "clear" and cheque.kind == "received" %}
+          <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>به کدام حساب یا صندوق وصول شد؟</span>
+            <select name="financial_account_id" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
+              <option value="">انتخاب کنید...</option>
+              {% for fa in accounts %}<option value="{{ fa.id }}">{{ fa.name }} ({{ fa.get_account_type_display }})</option>{% endfor %}
+            </select></label>
+        {% endif %}
+        {% if code == "clear" and cheque.kind == "issued" %}
+          <p class="text-[13px] text-ink-soft">مبلغ چک از «{{ cheque.financial_account.name }}» کم می‌شود.</p>
+          <label class="flex items-start gap-2 min-h-[44px] text-[13px] text-ink-soft"><input type="checkbox" name="confirm_warnings" class="mt-1 w-5 h-5 shrink-0"><span>اگر مانده کم بود و پرداخت بیش از مانده مجاز است، با منفی شدن مانده موافقم.</span></label>
+        {% endif %}
+        {% if code == "endorse" %}
+          <div class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+            <span>چک را به چه کسی دادید؟</span>
+            <div class="relative" @click.outside="party.open = false">
+              <input type="hidden" name="party_id" :value="party.id">
+              <input type="text" x-model="party.q" @input.debounce.250ms="searchParty()" @focus="searchParty()" @keydown.enter.prevent="pickParty(party.results[party.active])"
+                     autocomplete="off" placeholder="جست‌وجوی شخص" aria-label="شخص گیرندهٔ چک" class="h-12 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+              <ul x-show="party.open && party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 max-h-60 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+                <template x-for="(p, i) in party.results" :key="p.id"><li @mousedown.prevent="pickParty(p)" class="px-3 py-2 min-h-[44px] flex items-center cursor-pointer text-[14px] font-bold text-ink" x-text="p.name"></li></template>
+              </ul>
+            </div>
+          </div>
+        {% endif %}
+        {% if code == "bounce" %}<p class="text-[13px] text-ink-soft">{% if cheque.kind == "received" %}بدهی {% if cheque.status == "endorsed" %}{{ cheque.party.name }} برمی‌گردد و طلب {{ cheque.endorsee.name }} هم دوباره زنده می‌شود.{% else %}{{ cheque.party.name }} دوباره برمی‌گردد.{% endif %}{% else %}طلب {{ cheque.party.name }} دوباره برمی‌گردد.{% endif %} تسویه‌های این چک با فاکتورها لغو می‌شوند.</p>{% endif %}
+        {% if code == "return" %}<p class="text-[13px] text-ink-soft">چک به صاحبش پس داده می‌شود و بدهی {{ cheque.party.name }} برمی‌گردد.</p>{% endif %}
+        {% include "components/field_jdate.html" with value=today input_id="act-date-"|add:code label="تاریخ" %}
+        <input type="text" name="description" maxlength="255" placeholder="توضیح (اختیاری)" aria-label="توضیح" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+        <button type="submit" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">ثبت «{{ label }}»</button>
+      </form>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% for block in settlement_blocks %}
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2">
+    <div class="flex items-baseline justify-between gap-3">
+      <span class="text-[15px] font-extrabold text-ink">{{ block.title }}</span>
+      <span class="text-[12.5px] text-ink-soft">تسویه‌نشده: <b class="text-ink">{{ block.remaining|fa_money:business.display_currency }}</b></span>
+    </div>
+    {% include "components/allocation_list.html" with rows=block.rows %}
+    {% if block.targets and block.remaining > 0 and "post_document" in user_permissions %}
+      {% include "components/allocate_form.html" with action_url=block.action_url targets=block.targets amount=block.remaining_text unit_label=unit_label color=section.dark %}
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2">
+    <span class="text-[15px] font-extrabold text-ink">سابقهٔ چک</span>
+    <ol class="flex flex-col">
+      {% for ev in events %}
+        <li class="border-b border-line last:border-0 py-2 flex flex-col gap-0.5 text-[13.5px]">
+          <div class="flex justify-between gap-3">
+            <span class="font-bold {% if ev.reversed %}line-through text-ink-muted{% else %}text-ink{% endif %}">{{ ev.label }}{% if ev.extra %} — {{ ev.extra }}{% endif %}</span>
+            <span class="text-ink-soft whitespace-nowrap">{{ ev.date }}</span>
+          </div>
+          {% if ev.description %}<span class="text-[12.5px] text-ink-soft">{{ ev.description }}</span>{% endif %}
+          {% if ev.reversed %}<span class="text-[12px] text-ink-muted">حذف شد در {{ ev.reversal_date }}</span>{% endif %}
+          {% if ev.entry and "view_profit_cost" in user_permissions %}{% journal_trail ev.entry as trail %}<span class="flex flex-wrap gap-x-2 text-[12.5px]">{% for t in trail %}<a href="{% url 'ledger:entry_detail' t.id %}" class="min-h-[32px] inline-flex items-center font-bold text-brand-700 hover:underline">{{ t.label }}{% if t.role %} ({{ t.role }}){% endif %}</a>{% endfor %}</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  {% if cheque.status != 'deleted' %}{% include "components/attachments.html" with doc_type="cheque" doc_id=cheque.id %}{% endif %}
+
+  {% if can_undo %}
+    {% url "treasury:cheque_undo" cheque.id as undo_url %}
+    {% include "components/reverse_panel.html" with action_url=undo_url default_date=undo_date button_label=undo_label warning="این تغییر با تاریخ امروز برگردانده می‌شود و سند حسابداری‌اش حذف می‌شود؛ تسویه‌هایی که دیگر معتبر نیستند لغو می‌شوند." %}
+  {% endif %}
+</div>
+{% endblock %}

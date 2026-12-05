@@ -310,6 +310,28 @@ def build_portable_export_zip(
         )
     )
 
+    from apps.treasury.models import CashCount, Cheque, ChequeEvent
+
+    cheques = list(
+        Cheque.objects.filter(business=business).order_by("id").values(
+            "id", "fiscal_year_id", "kind", "number", "serial", "sayad_id", "bank_name", "issue_date",
+            "due_date", "amount_rial", "party_id", "financial_account_id", "endorsee_id", "status", "description"
+        )
+    )
+    cheque_events = list(
+        ChequeEvent.objects.filter(business=business).order_by("id").values(
+            "id", "cheque_id", "event_type", "effective_date", "from_status", "to_status", "financial_account_id",
+            "ar_party_id", "ar_delta", "ap_party_id", "ap_delta", "status", "reversal_date", "journal_entry_id",
+            "description"
+        )
+    )
+    cash_counts = list(
+        CashCount.objects.filter(business=business).order_by("id").values(
+            "id", "fiscal_year_id", "financial_account_id", "count_date", "system_balance_rial", "counted_rial",
+            "difference_rial", "cash_tx_id", "status", "note"
+        )
+    )
+
     bundle = {
         "schema_version": EXPORT_SCHEMA_VERSION,
         "exported_at": exported_at,
@@ -346,6 +368,9 @@ def build_portable_export_zip(
         "opening_batch_lines": opening_batch_lines,
         "journal_entries": journal_entries,
         "journal_lines": journal_lines,
+        "cheques": cheques,
+        "cheque_events": cheque_events,
+        "cash_counts": cash_counts,
     }
 
     csv_files: dict[str, bytes] = {

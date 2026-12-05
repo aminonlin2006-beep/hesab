@@ -59,6 +59,29 @@
                   {% endfor %}
                 </div>
               </details>
+              {% if m.role_code != "manager" %}
+              <input type="hidden" name="limits_form" value="1">
+              <details class="rounded-field bg-bg px-3">
+                <summary class="min-h-[44px] flex items-center text-[13px] font-bold text-ink-soft cursor-pointer">محدودیت‌ها (صندوق، بانک، انبار، قیمت)</summary>
+                <div class="flex flex-col gap-2 pb-2 text-[13px] text-ink">
+                  <label class="flex items-center gap-2 min-h-[40px]"><input type="checkbox" name="change_sale_price" class="w-4 h-4" {% if m.can_change_sale_price %}checked{% endif %}> اجازهٔ تغییر قیمت فروش</label>
+                  {% if fa_choices %}
+                    <span class="font-bold text-ink-soft">فقط با این صندوق‌ها و حساب‌ها کار کند (هیچ‌کدام = همه):</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                      {% for fa in fa_choices %}<label class="flex items-center gap-2 min-h-[40px]"><input type="checkbox" name="allowed_fa" value="{{ fa.id }}" class="w-4 h-4" {% if fa.id in m.allowed_fa %}checked{% endif %}> {{ fa.name }}</label>{% endfor %}
+                    </div>
+                  {% endif %}
+                  {% if wh_choices|length > 1 %}
+                    <span class="font-bold text-ink-soft">فقط با این انبارها کار کند (هیچ‌کدام = همه):</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                      {% for wh in wh_choices %}<label class="flex items-center gap-2 min-h-[40px]"><input type="checkbox" name="allowed_wh" value="{{ wh.id }}" class="w-4 h-4" {% if wh.id in m.allowed_wh %}checked{% endif %}> {{ wh.name }}</label>{% endfor %}
+                    </div>
+                  {% else %}
+                    {% for wh_id in m.allowed_wh %}<input type="hidden" name="allowed_wh" value="{{ wh_id }}">{% endfor %}
+                  {% endif %}
+                </div>
+              </details>
+              {% endif %}
               <button type="submit" class="self-start min-h-[44px] px-5 rounded-field bg-brand-600 text-white text-[14px] font-bold">ذخیره</button>
             </form>
             <form method="post" action="{% url 'core:member_update' m.membership_id %}" class="flex flex-col sm:flex-row gap-2 pb-3 border-t border-line pt-3">

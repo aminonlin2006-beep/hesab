@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}تنخواه‌ها — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="تنخواه‌ها" subtitle="پولی که نزد افراد است: داده‌شده، خرج‌شده و مانده" dark_bg=section.dark %}
+
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
+
+  <form method="get" class="bg-surface rounded-card p-3 grid grid-cols-2 sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-end">
+    {% include "components/field_jdate.html" with value=date_from input_id="pc-from" label="از تاریخ" name="date_from" optional=True %}
+    {% include "components/field_jdate.html" with value=date_to input_id="pc-to" label="تا تاریخ" name="date_to" optional=True %}
+    <button type="submit" class="col-span-2 sm:col-span-1 min-h-[48px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">نمایش</button>
+  </form>
+
+  {% for c in cards %}
+    <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex flex-col"><span class="text-[16px] font-extrabold text-ink">{{ c.fa.name }}</span>{% if c.fa.holder_name %}<span class="text-[12.5px] text-ink-soft">نزد {{ c.fa.holder_name }}</span>{% endif %}</div>
+        {% if not c.fa.is_active %}{% include "components/badge_status.html" with status="reversed" %}{% endif %}
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-[13px]">
+        <div class="rounded-field bg-bg p-2.5 flex flex-col gap-0.5"><span class="text-ink-soft">داده‌شده</span><span class="font-bold text-ink">{{ c.charged }}</span></div>
+        <div class="rounded-field bg-bg p-2.5 flex flex-col gap-0.5"><span class="text-ink-soft">خرج‌شده</span><span class="font-bold text-ink">{{ c.spent }}</span></div>
+        <div class="rounded-field bg-bg p-2.5 flex flex-col gap-0.5"><span class="text-ink-soft">مانده</span><span class="font-extrabold {% if c.negative %}text-[#B91C1C]{% else %}text-ink{% endif %}">{{ c.balance }}</span></div>
+      </div>
+      {% if c.expenses %}
+        <div class="flex flex-col">
+          <span class="text-[13px] font-bold text-ink mb-1">هزینه‌ها به تفکیک</span>
+          {% for name, amount in c.expenses %}<div class="flex justify-between gap-3 border-b border-line last:border-0 py-1.5 text-[13px]"><span class="text-ink">{{ name }}</span><span class="font-bold text-ink whitespace-nowrap">{{ amount }}</span></div>{% endfor %}
+        </div>
+      {% endif %}
+      <div class="flex flex-wrap gap-2">
+        <a href="{{ c.turnover_url }}" class="min-h-[44px] px-3 rounded-field bg-bg text-[13px] font-bold text-brand-700 flex items-center">گردش</a>
+        {% if can_post %}
+          <a href="{{ c.charge_url }}" class="min-h-[44px] px-3 rounded-field bg-bg text-[13px] font-bold text-brand-700 flex items-center">شارژ تنخواه</a>
+          <a href="{{ c.expense_url }}" class="min-h-[44px] px-3 rounded-field bg-bg text-[13px] font-bold text-brand-700 flex items-center">ثبت هزینه از تنخواه</a>
+        {% endif %}
+      </div>
+    </section>
+  {% empty %}
+    <div class="bg-surface rounded-card border border-line">
+      {% include "components/empty_state.html" with title="هنوز تنخواه‌گردانی تعریف نشده است" subtitle="در «بانک و صندوق»، یک صندوق جدید با نوع «تنخواه‌گردان» بسازید." %}
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

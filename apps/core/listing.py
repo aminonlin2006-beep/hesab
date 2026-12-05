@@ -70,6 +70,8 @@ _AUDIT_SUBJECTS = {
     "import_batch": "ورود اطلاعات از اکسل",
     "import_duplicate_hash": "ورود اطلاعات تکراری",
     "allocation": "تسویه",
+    "cheque": "چک",
+    "cash_count": "شمارش صندوق",
     "coa": "جدول حساب‌ها",
     "full_export": "پشتیبان‌گیری",
     "report": "گزارش",

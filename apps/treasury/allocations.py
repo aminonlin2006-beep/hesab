@@ -307,6 +307,11 @@ def list_party_credit_sources(
                 }
             )
 
+    # Batch 5-B: cheques (received ones on the customer side; issued / endorsed ones on the supplier side).
+    from apps.treasury.cheques import list_cheque_credit_sources
+
+    sources.extend(list_cheque_credit_sources(business, party, side, up_to_date=up_to_date))
+
     sources.sort(key=lambda s: (s["effective_date"], s["source_type"], s["source_id"]))
     return sources
 
@@ -555,6 +560,11 @@ def get_source_remaining_capacity(
         side = "customer" if adj.account_code == PartyAdjustment.ACCOUNT_AR else "vendor"
         return max(0, adj.amount_rial - used), adj.party, side
 
+    if source_type in (Allocation.SOURCE_CHEQUE_IN, Allocation.SOURCE_CHEQUE_OUT):
+        from apps.treasury.cheques import cheque_source_capacity
+
+        return cheque_source_capacity(business, source_type, source_id)
+
     raise ValidationError("نوع مبدأ تسویه نامعتبر است.")
 
 
@@ -611,6 +621,10 @@ def allocate_amount(
                 .values_list("party_id", flat=True)
                 .first()
             )
+        elif source_type in (Allocation.SOURCE_CHEQUE_IN, Allocation.SOURCE_CHEQUE_OUT):
+            from apps.treasury.cheques import cheque_source_party_id
+
+            src_party_id = cheque_source_party_id(business, source_type, source_id)
 
         acquire_posting_locks(
             business_id=business.id,
@@ -851,6 +865,10 @@ def release_allocation(
             .values_list("party_id", flat=True)
             .first()
         )
+    elif alloc_ref.source_type in (Allocation.SOURCE_CHEQUE_IN, Allocation.SOURCE_CHEQUE_OUT):
+        from apps.treasury.cheques import cheque_source_party_id
+
+        rel_party_id = cheque_source_party_id(alloc_ref.business, alloc_ref.source_type, alloc_ref.source_id)
 
     with transaction.atomic():
         acquire_posting_locks(

@@ -98,12 +98,18 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
                 fa.name = (request.POST.get("name") or fa.name).strip()
                 fa.account_number = (request.POST.get("account_number") or "").strip()
                 fa.is_active = request.POST.get("is_active", "on") == "on"
+                if fa.account_type == FinancialAccount.TYPE_CASH:
+                    fa.is_petty_cash = request.POST.get("is_petty_cash") == "on"
+                    fa.holder_name = (request.POST.get("holder_name") or "").strip()[:150] if fa.is_petty_cash else ""
                 fa.save()
                 messages.success(request, f"حساب «{fa.name}» ویرایش شد.")
             else:
+                raw_type = request.POST.get("account_type", FinancialAccount.TYPE_CASH)
                 fa = create_financial_account(
                     business=business,
-                    account_type=request.POST.get("account_type", FinancialAccount.TYPE_CASH),
+                    account_type=FinancialAccount.TYPE_CASH if raw_type == "petty" else raw_type,
+                    is_petty_cash=raw_type == "petty",
+                    holder_name=request.POST.get("holder_name", ""),
                     name=request.POST.get("name", ""),
                     account_number=request.POST.get("account_number", ""),
                     negative_balance_policy=request.POST.get("negative_balance_policy", FinancialAccount.NEG_BLOCK),
@@ -121,6 +127,8 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
     pick_turnover = request.GET.get("pick") == "turnover"
     if account_type in {FinancialAccount.TYPE_BANK, FinancialAccount.TYPE_CASH}:
         accounts = accounts.filter(account_type=account_type)
+    elif account_type == "petty":
+        accounts = accounts.filter(is_petty_cash=True)
     account_rows = [
         {
             "obj": acc,
@@ -148,10 +156,11 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
             {
                 "title": acc.name,
                 "url": turnover if pick_turnover else "",
-                "meta": acc.get_account_type_display() + (f" · {row['display_number']}" if acc.account_number else ""),
+                "meta": ("تنخواه" + (f" · {acc.holder_name}" if acc.holder_name else "") if acc.is_petty_cash else acc.get_account_type_display())
+                + (f" · {row['display_number']}" if acc.account_number else ""),
                 "amount": "مانده: " + fa_money(row["settled_balance"], unit) + (f" · در راه: {in_transit}" if in_transit else ""),
                 "badge": None if acc.is_active else ("reversed", "غیرفعال"),
-                "cells": [acc.name, acc.get_account_type_display(), row["display_number"] or "—",
+                "cells": [acc.name, "تنخواه" if acc.is_petty_cash else acc.get_account_type_display(), row["display_number"] or "—",
                           fa_money(row["settled_balance"], unit), in_transit or "—"],
                 "links": links,
             }
@@ -173,7 +182,7 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
             "can_edit": can_edit,
             "can_policy": can_policy,
             "form_open": request.method == "POST",
-            "type_chips": [] if pick_turnover else chips(base, "type", [("", "همه"), ("cash", "صندوق‌ها"), ("bank", "حساب‌های بانکی")], account_type),
+            "type_chips": [] if pick_turnover else chips(base, "type", [("", "همه"), ("cash", "صندوق‌ها"), ("bank", "حساب‌های بانکی"), ("petty", "تنخواه‌ها")], account_type),
             "list_columns": ["عنوان", "نوع", "شماره حساب", "مانده", "در راه"],
             "section": sec,
         },
@@ -248,6 +257,12 @@ def allocation_source_label(al: Allocation) -> str:
     if al.source_type == Allocation.SOURCE_RETURN_CREDIT:
         inv = Invoice.objects.filter(pk=al.source_id).only("invoice_type", "number").first()
         return f"{inv.get_invoice_type_display()} {to_persian_digits(inv.number or '')}".strip() if inv else al.get_source_type_display()
+    if al.source_type in (Allocation.SOURCE_CHEQUE_IN, Allocation.SOURCE_CHEQUE_OUT):
+        from apps.treasury.cheques import cheque_title
+        from apps.treasury.models import Cheque
+
+        ch = Cheque.objects.filter(pk=al.source_id).first()
+        return cheque_title(ch) if ch else al.get_source_type_display()
     return al.get_source_type_display()
 
 
@@ -565,6 +580,8 @@ def allocation_release_view(request: HttpRequest, alloc_id: int) -> HttpResponse
         return redirect("treasury:tx_detail", tx_id=alloc.source_id)
     if alloc.source_type == Allocation.SOURCE_RETURN_CREDIT:
         return redirect("commerce:invoice_detail", invoice_id=alloc.source_id)
+    if alloc.source_type in (Allocation.SOURCE_CHEQUE_IN, Allocation.SOURCE_CHEQUE_OUT):
+        return redirect("treasury:cheque_detail", cheque_id=alloc.source_id)
     return redirect("treasury:tx_list")
 
 
@@ -616,6 +633,8 @@ def build_invoice_settlement_context(business, inv: Invoice) -> dict:
     return {
         "invoice_open_balance": get_invoice_open_balance(inv)["open_balance"],
         "settlement_rows": allocation_rows(allocs, business.display_currency, label=allocation_source_label),
+        # Batch 5-B: settle the rest with several rows (cash, card, transfer, cheque).
+        "multi_pay_url": reverse("treasury:multi_pay") + f"?invoice={inv.id}",
     }
 
 

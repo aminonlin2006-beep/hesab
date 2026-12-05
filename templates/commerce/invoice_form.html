@@ -15,6 +15,7 @@
         rows: JSON.parse(document.getElementById('invoice-rows').textContent),
         meta: JSON.parse(document.getElementById('invoice-item-meta').textContent),
         isPurchase: {% if form_values.invoice_type == 'purchase' %}true{% else %}false{% endif %},
+        lockPrice: {% if form_values.invoice_type == 'sales' and not can_change_price %}true{% else %}false{% endif %},
         party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
         walkin: { id: {{ walkin_party.id }}, name: '{{ walkin_party.name|escapejs }}' },
         saleMode: '{{ form_values.sale_mode }}',
@@ -183,7 +184,7 @@
           </div>
           <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
             <span x-text="'قیمت هر ' + (unitLabel(row) || 'واحد') + ' ({{ unit_label }})'">قیمت واحد ({{ unit_label }})</span>
-            <input type="text" inputmode="decimal" name="line_price" x-model="row.price" placeholder="۰" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] font-medium text-ink bg-surface">
+            <input type="text" inputmode="decimal" name="line_price" x-model="row.price" placeholder="۰"{% if form_values.invoice_type == "sales" and not can_change_price %} :readonly="!!row.item && !row.unit" title="قیمت فروش کالا را فقط مدیر تغییر می‌دهد"{% endif %} class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] font-medium text-ink bg-surface read-only:bg-bg">
           </label>
         </div>
         <div class="bg-[#F8FAFC] rounded-[10px] px-2.5 py-1.5 flex flex-col gap-2">

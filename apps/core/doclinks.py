@@ -13,6 +13,8 @@ _LABELS = (
     ("return_credit", "برگشت"),
     ("cash_tx", "دریافت و پرداخت"),
     ("party_adjustment", "اصلاح حساب"),
+    ("cheque", "چک"),
+    ("cash_count", "شمارش صندوق"),
     ("stock_count", "انبارگردانی"),
     ("opening", "اول دوره"),
     ("journal_entry", "سند حسابداری"),
@@ -42,6 +44,15 @@ def _route(source_type: str, source_id) -> tuple[str, list]:
         return ("treasury:tx_detail", [sid]) if sid else ("", [])
     if st.startswith("party_adjustment"):
         return ("treasury:party_adjustment_detail", [sid]) if sid else ("", [])
+    if st.startswith("cheque_event") and sid:
+        from apps.treasury.models import ChequeEvent
+
+        cheque_id = ChequeEvent.objects.filter(pk=sid).values_list("cheque_id", flat=True).first()
+        return ("treasury:cheque_detail", [cheque_id]) if cheque_id else ("", [])
+    if st.startswith("cheque") or st in ("cheque_in", "cheque_out"):
+        return ("treasury:cheque_detail", [sid]) if sid else ("", [])
+    if st.startswith("cash_count"):
+        return ("treasury:cash_count_list", [])
     if st.startswith("stock_count"):
         return ("inventory:stock_count_detail", [sid]) if sid else ("", [])
     if st.startswith("journal_entry"):
@@ -89,6 +100,18 @@ def _describe(source_type: str, sid: int) -> tuple[str, object, str] | None:
 
         doc = PartyAdjustment.objects.select_related("party").filter(pk=sid).first()
         return ("اصلاح حساب", doc.number, doc.party.name if doc.party_id else "") if doc else None
+    if st.startswith("cheque"):
+        from apps.core.types import to_persian_digits as _fa
+        from apps.treasury.models import Cheque, ChequeEvent
+
+        if st.startswith("cheque_event"):
+            ev = ChequeEvent.objects.select_related("cheque__party").filter(pk=sid).first()
+            if ev is None:
+                return None
+            ch = ev.cheque
+            return (f"{ev.get_event_type_display()} {_fa(ch.serial)}", None, ch.party.name)
+        ch = Cheque.objects.select_related("party").filter(pk=sid).first()
+        return (f"{ch.get_kind_display()} {_fa(ch.serial)}", None, ch.party.name) if ch else None
     return None
 
 

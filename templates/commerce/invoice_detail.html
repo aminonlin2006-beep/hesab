@@ -71,6 +71,9 @@
       <span class="text-[12.5px] text-ink-soft">{% if invoice_open_balance %}مانده: <b class="text-ink">{{ invoice_open_balance|fa_money:business.display_currency }}</b>{% else %}<b class="text-[#15803D]">تسویه شده</b>{% endif %}</span>
     </div>
     {% include "components/allocation_list.html" with rows=settlement_rows empty="هنوز چیزی بابت این فاکتور تسویه نشده است." %}
+    {% if invoice_open_balance and multi_pay_url and "post_document" in user_permissions %}
+      <a href="{{ multi_pay_url }}" class="min-h-[44px] rounded-field border-[1.5px] text-[14px] font-bold flex items-center justify-center gap-1.5" style="border-color: {{ section.color }}; color: {{ section.dark }}">{% include "components/icon.html" with name="plus" size="18" %}<span>{% if invoice.invoice_type == 'sales' %}دریافت مانده (نقد، کارت یا چک){% else %}پرداخت مانده (نقد، انتقال یا چک){% endif %}</span></a>
+    {% endif %}
   </section>
   {% endif %}
 

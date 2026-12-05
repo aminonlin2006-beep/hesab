@@ -32,6 +32,8 @@ def _canonical_source(source_type: str, source_id: int) -> tuple[str, int]:
         return "opening_batch", source_id
     if source_type == "stock_count_reversal":
         return "stock_count", source_id
+    if source_type == "cheque_event_reversal":
+        return "cheque_event", source_id
     if source_type in ("cash_tx", "cash_tx_reversal") or source_type.startswith("cash_tx_"):
         return "cash_tx", source_id
     return source_type, source_id
@@ -331,6 +333,15 @@ def check_integrity(business: Business) -> list[str]:
         else:
             doc_ap[adj.party_id] += delta
 
+    # Batch 5-B: cheques change the person's balance through their events.
+    from apps.treasury.cheques import cheque_party_totals
+
+    chq_ar, chq_ap = cheque_party_totals(business)
+    for pid, delta in chq_ar.items():
+        doc_ar[pid] += delta
+    for pid, delta in chq_ap.items():
+        doc_ap[pid] += delta
+
     party_ids = set(Party.objects.filter(business=business).values_list("id", flat=True))
     for pid in sorted(party_ids | set(gl_ar.keys()) | set(gl_ap.keys())):
         if gl_ar.get(pid, 0) != doc_ar.get(pid, 0):
@@ -409,6 +420,10 @@ def check_integrity(business: Business) -> list[str]:
         elif stype == Allocation.SOURCE_PARTY_ADJUSTMENT:
             adj = PartyAdjustment.objects.filter(business=business, pk=sid).first()
             cap = adj.amount_rial if (adj and adj.status == PartyAdjustment.STATUS_POSTED) else 0
+        elif stype in (Allocation.SOURCE_CHEQUE_IN, Allocation.SOURCE_CHEQUE_OUT):
+            from apps.treasury.cheques import source_capacity_cap
+
+            cap = source_capacity_cap(business, stype, sid)
         else:
             cap = 0
         if total > cap:
@@ -449,5 +464,25 @@ def check_integrity(business: Business) -> list[str]:
                     f"[Inv-8] عدم انطباق اقلام باز/علی‌الحساب طرف‌حساب #{p.id} ({acc_label}): "
                     f"اقلام باز={open_sum}، منابع={unused_sum}، کل={gl_bal}"
                 )
+
+    # Invariant 9 (batch 5-B): 1109 / 2106 per person == cheques still in hand / not yet paid
+    from apps.treasury.cheques import ACC_CHEQUES_PAYABLE, ACC_CHEQUES_RECEIVABLE, cheque_gl_expectations
+
+    gl_chq: dict[tuple[str, int], int] = defaultdict(int)
+    for row in (
+        non_p20_lines.filter(account__code__in=(ACC_CHEQUES_RECEIVABLE, ACC_CHEQUES_PAYABLE))
+        .values("account__code", "dimension_id")
+        .annotate(d=Sum("debit"), c=Sum("credit"))
+    ):
+        net = int(row["d"] or 0) - int(row["c"] or 0)
+        if row["account__code"] == ACC_CHEQUES_PAYABLE:
+            net = -net
+        gl_chq[(row["account__code"], row["dimension_id"])] += net
+    expected_chq = cheque_gl_expectations(business)
+    for key in sorted(set(gl_chq) | set(expected_chq), key=lambda k: (k[0], k[1] or 0)):
+        if gl_chq.get(key, 0) != expected_chq.get(key, 0):
+            errors.append(
+                f"[Inv-9] عدم انطباق چک‌های حساب {key[0]} شخص #{key[1]}: کل={gl_chq.get(key, 0)}، چک‌ها={expected_chq.get(key, 0)}"
+            )
 
     return errors

@@ -263,6 +263,14 @@ def control_reconciliation_report(*, fiscal_year: FiscalYear) -> dict[str, Any]:
         else:
             sub_ap_by_party[adj.party_id] += delta
 
+    from apps.treasury.cheques import cheque_party_totals
+
+    chq_ar, chq_ap = cheque_party_totals(business, end_dt)
+    for pid, delta in chq_ar.items():
+        sub_ar_by_party[pid] += delta
+    for pid, delta in chq_ap.items():
+        sub_ap_by_party[pid] += delta
+
     sub_1104 = sum(sub_ar_by_party.values())
     sub_2101 = sum(sub_ap_by_party.values())
 

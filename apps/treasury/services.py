@@ -18,6 +18,7 @@ from apps.commerce.models import Invoice, OpeningPartyBalance, Party
 from apps.commerce.services import InvoiceLineInput, mark_party_role, post_invoice
 from apps.core.idempotency import acquire_idempotency_slot, complete_idempotency_slot
 from apps.core.locking import acquire_posting_locks
+from apps.core.member_limits import check_financial_account_allowed
 from apps.core.models import AuditEvent, Business, DocumentCounter, SettingChange, User
 from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
@@ -186,8 +187,10 @@ def create_financial_account(
     account_number: str = "",
     negative_balance_policy: str = FinancialAccount.NEG_BLOCK,
     ip_address: str | None = None,
+    is_petty_cash: bool = False,
+    holder_name: str = "",
 ) -> FinancialAccount:
-    """Create a Cash or Bank FinancialAccount."""
+    """Create a Cash or Bank FinancialAccount (batch 5-B: a cash box may be a petty-cash box)."""
     require_business_permission(
         actor,
         business,
@@ -216,6 +219,8 @@ def create_financial_account(
             account_number=(account_number or "").strip(),
             negative_balance_policy=negative_balance_policy,
             is_active=True,
+            is_petty_cash=bool(is_petty_cash) and account_type == FinancialAccount.TYPE_CASH,
+            holder_name=(holder_name or "").strip()[:150] if is_petty_cash else "",
         )
         record_audit_event(
             event_type="financial_account_created",
@@ -1279,6 +1284,8 @@ def post_cash_transaction(
     clean_idem = (idempotency_key or "").strip() or None
 
     try:
+        # Batch 5-B: a member limited to some boxes / bank accounts can only pay or receive with them.
+        check_financial_account_allowed(actor, business, fa)
         if business.lock_date is not None and effective_date <= business.lock_date:
             raise ValidationError("تاریخ تراکنش در بازه قفل‌شده قرار دارد.")
 

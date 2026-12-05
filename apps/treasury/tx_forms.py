@@ -289,7 +289,12 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
     selected_party = None
     if _int_or_none(fv["party_id"]):
         selected_party = Party.objects.filter(business=business, pk=int(fv["party_id"])).first()
-    accounts = FinancialAccount.objects.filter(business=business, is_active=True).order_by("account_type", "name")
+    from apps.core.member_limits import filter_financial_accounts
+
+    accounts = filter_financial_accounts(
+        FinancialAccount.objects.filter(business=business, is_active=True), request.user, business
+    ).order_by("account_type", "name")
+    dest_accounts = FinancialAccount.objects.filter(business=business, is_active=True).order_by("account_type", "name")
     if tx_type == T.TX_POS_SETTLEMENT:
         accounts = accounts.filter(account_type=FinancialAccount.TYPE_BANK)
     return render(
@@ -305,6 +310,7 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
             "unit_label": "تومان" if unit == "toman" else "ریال",
             "error_message": error_message,
             "financial_accounts": accounts,
+            "destination_accounts": dest_accounts,
             "contra_accounts": _contra_accounts(business, tx_type) if group_key in ("expense", "free") else [],
             "party_role": party_role,
             "selected_party": selected_party,

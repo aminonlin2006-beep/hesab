@@ -181,7 +181,7 @@
         if (!it) return;
         this.meta[String(it.id)] = { name: it.name, code: it.code, unit: it.unit, stock: it.stock, units: it.units || [] };
         row.item = String(it.id); row.q = it.name; row.open = false; row.unit = '';
-        if (!row.price && it.price) row.price = it.price;
+        if ((!row.price || cfg.lockPrice) && it.price) row.price = it.price;
         var self = this; this.$nextTick(function () { self.refresh(); });
       },
       addRow() { this.rows.push(blankRow()); var self = this; this.$nextTick(function () { self.refresh(); }); },
@@ -290,6 +290,28 @@
     // Section 12-3: no customer/vendor side; the server picks 1104 or 2101 from «بدهکار/بستانکار».
     var base = window.hesabbTxForm({ txType: 'adj', roles: { adj: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl });
     base.effect = cfg.effect || 'credit';
+    return base;
+  };
+
+  // ------------------------------------------------------------------ batch 5-B: «دریافت / پرداخت ترکیبی»
+  // Several rows (cash, card, transfer, cheque); amounts are only typed here, totals come from the server.
+  window.hesabbMultiPay = function (cfg) {
+    var base = window.hesabbTxForm({ txType: 'mp', roles: { mp: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl });
+    var seq = 0;
+    function mk(r) {
+      r = r || {};
+      seq += 1;
+      return { key: seq, method: r.method || 'cash', fa: r.fa || '', amount: r.amount || '', serial: r.serial || '',
+               sayad: r.sayad || '', bank: r.bank || '', due: r.due || '' };
+    }
+    base.direction = cfg.direction;
+    base.cashAccounts = cfg.cash || [];
+    base.bankAccounts = cfg.bank || [];
+    base.rows = (cfg.rows && cfg.rows.length ? cfg.rows : [{}]).map(mk);
+    base.add = function () { this.rows.push(mk({})); };
+    base.remove = function (i) { if (this.rows.length > 1) this.rows.splice(i, 1); };
+    base.needsAccount = function (r) { return r.method !== 'cheque' || this.direction === 'out'; };
+    base.accountsFor = function (r) { return r.method === 'cash' ? this.cashAccounts : this.bankAccounts; };
     return base;
   };
 

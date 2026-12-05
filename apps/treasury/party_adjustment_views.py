@@ -68,6 +68,7 @@ def _contra_accounts(business):
     return (
         Account.objects.filter(business=business, is_active=True, is_postable=True)
         .exclude(code__in=CONTROL_ACCOUNT_CODES)
+        .exclude(control_dimension_type__in=(Account.DIM_PARTY, Account.DIM_ITEM))  # 1109 / 2106 (batch 5-B)
         .exclude(code="3104")
         .order_by("code")
     )

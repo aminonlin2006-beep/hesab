@@ -112,7 +112,7 @@
           <span>به صندوق یا حساب</span>
           <select name="destination_financial_account_id" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
             <option value="">انتخاب کنید...</option>
-            {% for fa in financial_accounts %}<option value="{{ fa.id }}" {% if form_values.destination_financial_account_id == fa.id|stringformat:"s" %}selected{% endif %}>{{ fa.name }}</option>{% endfor %}
+            {% for fa in destination_accounts %}<option value="{{ fa.id }}" {% if form_values.destination_financial_account_id == fa.id|stringformat:"s" %}selected{% endif %}>{{ fa.name }}</option>{% endfor %}
           </select>
         </label>
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">

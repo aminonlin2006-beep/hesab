@@ -54,6 +54,7 @@ def due_reminders(business, today: datetime.date, limit: int = 20) -> list[dict]
     from apps.commerce.models import Invoice
     from apps.core.doclinks import doc_title, doc_url
     from apps.core.listing import fa_date, fa_money
+    from apps.core.types import to_persian_digits as to_fa
     from apps.treasury.allocations import get_invoice_open_balance
 
     rows: list[dict] = []
@@ -71,6 +72,20 @@ def due_reminders(business, today: datetime.date, limit: int = 20) -> list[dict]
                 "title": doc_title(f"invoice_{inv.invoice_type}", inv.id),
                 "url": doc_url("invoice", inv.id),
                 "amount": fa_money(open_amount, business.display_currency),
+                "due": fa_date(r.due_date),
+                "days_left": (r.due_date - today).days,
+                "note": r.note,
+            })
+        elif r.doc_type == "cheque":
+            from apps.treasury.models import Cheque
+
+            ch = Cheque.objects.filter(pk=r.doc_id, business=business).select_related("party").first()
+            if ch is None or ch.status not in (Cheque.ST_IN_HAND, Cheque.ST_ISSUED):
+                continue
+            rows.append({
+                "title": f"سررسید {ch.get_kind_display()} {to_fa(ch.serial)} — {ch.party.name}",
+                "url": doc_url("cheque", ch.id),
+                "amount": fa_money(ch.amount_rial, business.display_currency),
                 "due": fa_date(r.due_date),
                 "days_left": (r.due_date - today).days,
                 "note": r.note,

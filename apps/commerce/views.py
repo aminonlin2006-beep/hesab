@@ -68,6 +68,7 @@ from apps.core.types import (
 )
 from apps.inventory.models import Item
 from apps.treasury.models import CashMovement, CashTransaction, FinancialAccount
+from apps.core.member_limits import can_change_sale_price, filter_financial_accounts
 from apps.treasury.services import post_cash_sale_invoice
 from apps.ledger.models import Account
 from apps.commerce.editing import (
@@ -638,6 +639,15 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             inv_disc = parse_form_amount(form_values["invoice_discount"], unit, label="تخفیف کل فاکتور")
             direct_cost = parse_form_amount(form_values["direct_cost"], unit, label="هزینهٔ مستقیم خرید")
             line_inputs = _invoice_line_inputs(rows, unit)
+            # Batch 5-B: a member without «تغییر قیمت فروش» keeps each item's sale price.
+            from apps.core.member_limits import check_sale_prices
+
+            check_sale_prices(request.user, business, inv_type, line_inputs)
+            if any(ln.item for ln in line_inputs):
+                from apps.core.member_limits import check_warehouse_allowed
+                from apps.inventory.services import ensure_default_warehouse
+
+                check_warehouse_allowed(request.user, business, ensure_default_warehouse(business))
             fin_account = _sale_financial_account(business, sale_mode, form_values["financial_account_id"])
 
             if action == "edit":
@@ -790,12 +800,13 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             "ship_fields": SHIP_FIELDS,
             "editing_invoice": original,
             "can_add_party": has_business_permission(request.user, business, PERM_ADD_ACCOUNT),
-            "cash_accounts": FinancialAccount.objects.filter(
+            "cash_accounts": filter_financial_accounts(FinancialAccount.objects.filter(
                 business=business, is_active=True, account_type=FinancialAccount.TYPE_CASH
-            ).order_by("name"),
-            "bank_accounts": FinancialAccount.objects.filter(
+            ), request.user, business).order_by("name"),
+            "bank_accounts": filter_financial_accounts(FinancialAccount.objects.filter(
                 business=business, is_active=True, account_type=FinancialAccount.TYPE_BANK
-            ).order_by("name"),
+            ), request.user, business).order_by("name"),
+            "can_change_price": can_change_sale_price(request.user, business),
         },
     )
 

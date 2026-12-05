@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}بازبینی {{ title }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4" x-data="{ need: {{ warnings|length }}, checked: 0 }">
+  {% csrf_token %}
+  {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  {% for r in rows %}
+    <input type="hidden" name="row_method" value="{{ r.method }}"><input type="hidden" name="row_fa" value="{{ r.fa }}">
+    <input type="hidden" name="row_amount" value="{{ r.amount }}"><input type="hidden" name="row_serial" value="{{ r.serial }}">
+    <input type="hidden" name="row_sayad" value="{{ r.sayad }}"><input type="hidden" name="row_bank" value="{{ r.bank }}">
+    <input type="hidden" name="row_due" value="{{ r.due }}">
+  {% endfor %}
+  {% include "components/page_header.html" with title="بازبینی "|add:title subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">شخص</span><span class="font-bold text-ink">{{ party.name }}</span></div>
+    {% if invoice %}<div class="flex justify-between gap-3"><span class="text-ink-muted">بابت</span><span class="font-bold text-ink">{{ invoice.get_invoice_type_display }} {{ invoice.number|fa_digits }} — مانده {{ open_text }}</span></div>{% endif %}
+    <div class="flex justify-between gap-3"><span class="text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ form_values.effective_date_jalali|fa_digits }}</span></div>
+    <div class="h-px bg-line my-1"></div>
+    {% for r in review_rows %}
+      <div class="flex justify-between gap-3">
+        <span class="flex flex-col"><span class="font-bold text-ink">{{ r.label|fa_digits }}</span><span class="text-[12px] text-ink-soft">{{ r.where }}{% if r.due %} · سررسید {{ r.due }}{% endif %}</span></span>
+        <span class="font-bold text-ink whitespace-nowrap">{{ r.amount }}</span>
+      </div>
+    {% endfor %}
+    <div class="h-px bg-line my-1"></div>
+    <div class="flex justify-between items-baseline"><span class="text-[15px] font-extrabold text-ink">جمع</span><span class="text-[20px] font-extrabold" style="color: {{ section.dark }}">{{ total_text }}</span></div>
+    <div class="text-[12px] text-ink-muted">به حروف: {{ total_words }}</div>
+    {% if over_invoice %}<div class="text-[12.5px] text-[#92400E]">جمع از ماندهٔ فاکتور بیشتر است؛ مازاد به‌عنوان علی‌الحساب برای {{ party.name }} می‌ماند.</div>{% endif %}
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
+    <span class="text-[15px] font-extrabold text-ink">اثر این ثبت</span>
+    <div class="flex justify-between gap-3"><span class="text-ink-soft">{{ party.name }} پیش از این ثبت</span><span class="font-bold text-ink">{{ party_balance }}</span></div>
+    <p class="text-ink-soft">هر ردیف سند جداگانهٔ خودش را می‌گیرد؛ چک‌ها در «چک‌ها» با سررسیدشان دیده می‌شوند.</p>
+  </section>
+
+  {% if blocking %}
+    <section role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#991B1B]">
+      <div class="font-bold mb-1">پیش از ثبت باید این موارد رفع شوند:</div>
+      <ul class="list-disc pr-5 flex flex-col gap-1">{% for err in blocking %}<li>{{ err }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if warnings %}
+    <section class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-[13.5px] text-[#92400E] flex flex-col gap-2">
+      <div class="font-bold">هشدارها — هر کدام را خوانده و تأیید کنید:</div>
+      {% for w in warnings %}
+        <label class="flex items-start gap-2 min-h-[44px]"><input type="checkbox" class="mt-1 w-5 h-5 shrink-0" @change="checked += $event.target.checked ? 1 : -1"><span>{{ w }}</span></label>
+      {% endfor %}
+      <input type="hidden" name="confirm_warnings" value="on">
+    </section>
+  {% endif %}
+
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
+    <button type="submit" name="action" value="edit" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">بازگشت و ویرایش</button>
+    <button type="submit" name="action" value="post" {% if blocking %}disabled{% endif %}
+            :disabled="{% if blocking %}true{% else %}checked < need{% endif %}"
+            class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت قطعی</button>
+  </div>
+</form>
+{% endblock %}

@@ -216,6 +216,11 @@ class BusinessMembership(models.Model):
     )
     extra_permissions = models.JSONField("مجوزهای افزوده", default=list, blank=True)
     revoked_permissions = models.JSONField("مجوزهای سلب‌شده", default=list, blank=True)
+    # Batch 5-B: per-member limits (empty list = all). Ids of treasury.FinancialAccount /
+    # inventory.Warehouse; kept as ids because core must not point to later apps.
+    allowed_financial_account_ids = models.JSONField("صندوق و بانک‌های مجاز", default=list, blank=True)
+    allowed_warehouse_ids = models.JSONField("انبارهای مجاز", default=list, blank=True)
+    can_change_sale_price = models.BooleanField("اجازهٔ تغییر قیمت فروش", default=True)
     is_active = models.BooleanField("فعال", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

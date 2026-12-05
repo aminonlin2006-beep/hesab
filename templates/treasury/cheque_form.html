@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% load static hesabb_tags %}
+{% block title %}{{ title }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<script src="{% static 'js/hesabb_forms.js' %}"></script>
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4"
+      x-data="hesabbTxForm({
+        txType: 'cheque',
+        roles: { cheque: 'all' },
+        party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
+        partyUrl: '{% url "commerce:party_search" %}'
+      })">
+  {% csrf_token %}
+  <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+  <input type="hidden" name="kind" value="{{ form_values.kind }}">
+  {% url "treasury:cheque_list" as list_url %}
+  {% include "components/page_header.html" with title=title subtitle="ثبت چک و سررسید آن" dark_bg=section.dark back_url=list_url %}
+
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+    <div class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+      <span>{% if form_values.kind == "received" %}از چه کسی (صاحب چک)؟{% else %}در وجه چه کسی؟{% endif %}</span>
+      <div class="relative" @click.outside="party.open = false">
+        <input type="hidden" name="party_id" :value="party.id">
+        <input type="text" x-model="party.q" @input.debounce.250ms="searchParty()" @focus="searchParty()"
+               @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
+               @keydown.enter.prevent="pickParty(party.results[party.active])" @keydown.escape="party.open = false"
+               role="combobox" :aria-expanded="party.open" aria-autocomplete="list" autocomplete="off"
+               placeholder="جست‌وجوی شخص با نام یا تلفن" aria-label="شخص"
+               class="h-12 w-full rounded-field border-[1.5px] px-3 text-[15px] font-medium text-ink bg-surface" style="border-color: {{ section.color }}">
+        <ul x-show="party.open && party.results.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+          <template x-for="(p, i) in party.results" :key="p.id">
+            <li role="option" :aria-selected="i === party.active" @mousedown.prevent="pickParty(p)"
+                :class="i === party.active ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
+              <span class="text-[14px] font-bold text-ink" x-text="p.name"></span>
+              <bdi dir="ltr" class="text-[12px] text-ink-muted" x-text="fa(p.phone || '')"></bdi>
+            </li>
+          </template>
+        </ul>
+        <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted">شخصی پیدا نشد.</div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5">
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>مبلغ ({{ unit_label }})</span>
+        <input type="text" inputmode="decimal" name="amount" value="{{ form_values.amount }}" required placeholder="۰" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[16px] font-bold text-ink bg-surface">
+      </label>
+      {% include "components/field_jdate.html" with value=form_values.due_date_jalali input_id="cheque-due" label="تاریخ سررسید" name="due_date_jalali" %}
+    </div>
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+    <div class="grid grid-cols-2 gap-2.5">
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>شمارهٔ چک</span>
+        <input type="text" inputmode="numeric" name="serial" value="{{ form_values.serial }}" required maxlength="32" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+      </label>
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>شناسهٔ صیاد (اختیاری)</span>
+        <input type="text" inputmode="numeric" name="sayad_id" value="{{ form_values.sayad_id }}" maxlength="20" placeholder="۱۶ رقم" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+      </label>
+    </div>
+    {% if form_values.kind == "issued" %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>از حساب بانکی (صاحب دسته‌چک)</span>
+        <select name="financial_account_id" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
+          <option value="">انتخاب کنید...</option>
+          {% for fa in bank_accounts %}<option value="{{ fa.id }}" {% if form_values.financial_account_id == fa.id|stringformat:"s" %}selected{% endif %}>{{ fa.name }}</option>{% endfor %}
+        </select>
+      </label>
+    {% else %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>بانک صادرکننده (اختیاری)</span>
+        <input type="text" name="bank_name" value="{{ form_values.bank_name }}" maxlength="80" placeholder="مثلاً ملی، شعبهٔ مرکزی" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+      </label>
+    {% endif %}
+    {% include "components/field_jdate.html" with value=form_values.effective_date_jalali input_id="cheque-date" label="تاریخ دریافت یا صدور" %}
+    <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+      <span>توضیحات (اختیاری)</span>
+      <textarea name="description" rows="2" class="rounded-field border-[1.5px] border-[#CBD5E1] p-2.5 text-[14px] text-ink bg-surface resize-none">{{ form_values.description }}</textarea>
+    </label>
+  </section>
+
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
+    <button type="submit" name="action" value="review" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+      <span>ادامه و بازبینی</span>
+      {% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
+    </button>
+  </div>
+</form>
+{% endblock %}

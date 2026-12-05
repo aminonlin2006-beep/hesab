@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% load static hesabb_tags %}
+{% block title %}{{ title }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+{{ rows|json_script:"mp-rows" }}
+<script id="mp-cash" type="application/json">[{% for a in cash_accounts %}{"id": "{{ a.id }}", "name": "{{ a.name|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}]</script>
+<script id="mp-bank" type="application/json">[{% for a in bank_accounts %}{"id": "{{ a.id }}", "name": "{{ a.name|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}]</script>
+<script src="{% static 'js/hesabb_forms.js' %}"></script>
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4"
+      x-data="hesabbMultiPay({
+        direction: '{{ form_values.direction }}',
+        rows: JSON.parse(document.getElementById('mp-rows').textContent),
+        cash: JSON.parse(document.getElementById('mp-cash').textContent),
+        bank: JSON.parse(document.getElementById('mp-bank').textContent),
+        party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
+        partyUrl: '{% url "commerce:party_search" %}'
+      })">
+  {% csrf_token %}
+  <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+  <input type="hidden" name="direction" value="{{ form_values.direction }}">
+  <input type="hidden" name="invoice_id" value="{{ form_values.invoice_id }}">
+  {% if invoice %}
+    {% url "commerce:invoice_detail" invoice.id as back_url %}
+    {% with number=invoice.number|fa_digits %}
+      {% include "components/page_header.html" with title=title subtitle=invoice.get_invoice_type_display|add:" "|add:number|add:" — مانده "|add:invoice_open_text dark_bg=section.dark back_url=back_url %}
+    {% endwith %}
+  {% else %}
+    {% include "components/page_header.html" with title=title subtitle="چند روش در یک فرم؛ هر ردیف سند جداگانه می‌شود" dark_bg=section.dark %}
+  {% endif %}
+
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
+    {% if invoice %}
+      <input type="hidden" name="party_id" value="{{ form_values.party_id }}">
+      <div class="flex justify-between gap-3 text-[14px]"><span class="text-ink-muted">شخص</span><span class="font-bold text-ink">{{ invoice.party.name }}</span></div>
+    {% else %}
+      <div class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>{% if form_values.direction == "in" %}از چه کسی؟{% else %}به چه کسی؟{% endif %}</span>
+        <div class="relative" @click.outside="party.open = false">
+          <input type="hidden" name="party_id" :value="party.id">
+          <input type="text" x-model="party.q" @input.debounce.250ms="searchParty()" @focus="searchParty()"
+                 @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
+                 @keydown.enter.prevent="pickParty(party.results[party.active])" @keydown.escape="party.open = false"
+                 role="combobox" :aria-expanded="party.open" aria-autocomplete="list" autocomplete="off"
+                 placeholder="جست‌وجوی شخص با نام یا تلفن" aria-label="شخص"
+                 class="h-12 w-full rounded-field border-[1.5px] px-3 text-[15px] font-medium text-ink bg-surface" style="border-color: {{ section.color }}">
+          <ul x-show="party.open && party.results.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+            <template x-for="(p, i) in party.results" :key="p.id">
+              <li role="option" :aria-selected="i === party.active" @mousedown.prevent="pickParty(p)"
+                  :class="i === party.active ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
+                <span class="text-[14px] font-bold text-ink" x-text="p.name"></span>
+                <bdi dir="ltr" class="text-[12px] text-ink-muted" x-text="fa(p.phone || '')"></bdi>
+              </li>
+            </template>
+          </ul>
+        </div>
+      </div>
+    {% endif %}
+    {% include "components/field_jdate.html" with value=form_values.effective_date_jalali input_id="mp-date" %}
+  </section>
+
+  <template x-for="(r, i) in rows" :key="r.key">
+    <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 border-r-4" style="border-color: {{ section.color }}">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[14px] font-extrabold text-ink" x-text="'ردیف ' + fa(i + 1)"></span>
+        <button type="button" x-show="rows.length > 1" @click="remove(i)" class="min-h-[40px] px-3 rounded-field text-[13px] font-bold text-[#B45309]">حذف ردیف</button>
+      </div>
+      <div role="radiogroup" aria-label="روش" class="grid gap-1 bg-[#F1F5F9] rounded-field p-1" :class="direction === 'in' ? 'grid-cols-4' : 'grid-cols-3'">
+        {% for value, label in methods %}
+          <label class="h-10 rounded-[9px] flex items-center justify-center text-[13.5px] cursor-pointer"
+                 :class="r.method === '{{ value }}' ? 'bg-surface font-bold shadow-sm' : 'text-ink-soft font-medium'"
+                 :style="r.method === '{{ value }}' ? 'color: {{ section.dark }}' : ''">
+            <input type="radio" :name="'m' + r.key" value="{{ value }}" x-model="r.method" @change="r.fa = ''" class="sr-only"><span>{{ label }}</span>
+          </label>
+        {% endfor %}
+      </div>
+      <input type="hidden" name="row_method" :value="r.method">
+      <div class="grid grid-cols-2 gap-2.5">
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+          <span>مبلغ ({{ unit_label }})</span>
+          <input type="text" inputmode="decimal" name="row_amount" x-model="r.amount" placeholder="۰" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[16px] font-bold text-ink bg-surface">
+        </label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]" x-show="needsAccount(r)">
+          <span x-text="r.method === 'cash' ? 'صندوق' : 'حساب بانکی'"></span>
+          <select name="row_fa" x-model="r.fa" :disabled="!needsAccount(r)" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[14px] text-ink bg-surface">
+            <option value="">انتخاب کنید...</option>
+            <template x-for="a in accountsFor(r)" :key="a.id"><option :value="a.id" x-text="a.name" :selected="a.id === r.fa"></option></template>
+          </select>
+        </label>
+        <input type="hidden" name="row_fa" value="" x-bind:disabled="needsAccount(r)">
+      </div>
+      <div x-show="r.method === 'cheque'" class="grid grid-cols-2 gap-2.5">
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>شمارهٔ چک</span>
+          <input type="text" inputmode="numeric" name="row_serial" x-model="r.serial" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>سررسید</span>
+          <input type="text" inputmode="numeric" name="row_due" x-model="r.due" placeholder="۱۴۰۵/۱۰/۱۵" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>شناسهٔ صیاد (اختیاری)</span>
+          <input type="text" inputmode="numeric" name="row_sayad" x-model="r.sayad" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]" x-show="direction === 'in'"><span>بانک (اختیاری)</span>
+          <input type="text" name="row_bank" x-model="r.bank" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+      </div>
+    </section>
+  </template>
+
+  <button type="button" @click="add()" class="min-h-[48px] rounded-cta border-2 border-dashed text-[14px] font-bold flex items-center justify-center gap-1.5" style="border-color: {{ section.color }}; color: {{ section.dark }}">
+    {% include "components/icon.html" with name="plus" size="18" %}<span>ردیف دیگر (روش دیگر)</span>
+  </button>
+
+  <section class="bg-surface rounded-card p-3.5">
+    <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+      <span>توضیحات (اختیاری)</span>
+      <textarea name="description" rows="2" class="rounded-field border-[1.5px] border-[#CBD5E1] p-2.5 text-[14px] text-ink bg-surface resize-none">{{ form_values.description }}</textarea>
+    </label>
+  </section>
+
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
+    <button type="submit" name="action" value="review" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+      <span>ادامه و بازبینی</span>
+      {% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
+    </button>
+  </div>
+</form>
+{% endblock %}

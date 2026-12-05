@@ -315,6 +315,9 @@ def stock_count_list_view(request: HttpRequest) -> HttpResponse:
         )
         action = request.POST.get("action", "review")
         try:
+            from apps.core.member_limits import check_warehouse_allowed
+
+            check_warehouse_allowed(request.user, business, wh)  # batch 5-B: per-member warehouses
             eff_date = parse_form_date(form_values["effective_date_jalali"], label="تاریخ شمارش")
             line_inputs: list[StockCountLineInput] = []
             chosen = []
