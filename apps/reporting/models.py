@@ -15,10 +15,12 @@ class ImportBatch(models.Model):
     TYPE_PARTIES = "parties"
     TYPE_ITEMS = "items"
     TYPE_OPENING_BALANCE = "opening_balance"
+    TYPE_HISTORY = "history"
     IMPORT_TYPE_CHOICES = [
         (TYPE_PARTIES, "اشخاص"),
         (TYPE_ITEMS, "کالاها و خدمات"),
         (TYPE_OPENING_BALANCE, "ماندهٔ اول دوره"),
+        (TYPE_HISTORY, "سابقهٔ کامل از برنامهٔ دیگر"),
     ]
 
     STATUS_STAGED = "staged"

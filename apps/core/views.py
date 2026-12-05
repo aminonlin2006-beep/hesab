@@ -280,6 +280,9 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
     dash_data = get_dashboard_data(business, request.user, perms) if business is not None else {}
     if business is not None and "view_reports" in perms:
         dash_data["top_debtors"] = _top_debtors(business)
+        from apps.inventory.low_stock import low_stock_items  # batch 5-C
+
+        dash_data["low_stock"] = low_stock_items(business)
     if business is not None and "post_document" in perms:
         from apps.core.reminders import due_reminders
         from apps.core.types import today_tehran

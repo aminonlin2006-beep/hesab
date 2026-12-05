@@ -67,6 +67,8 @@ class Item(models.Model):
     base_unit = models.CharField("واحد پایه", max_length=32, default="عدد")
     is_integer_only = models.BooleanField("تعداد فقط صحیح", default=True)
     default_sale_price = models.BigIntegerField("قیمت فروش پیش‌فرض (ریال)", default=0)
+    # Batch 5-C: «نقطهٔ سفارش» — warn on the dashboard when stock falls to this (0 = off).
+    reorder_point_milli = models.BigIntegerField("نقطهٔ سفارش (هزارم واحد)", default=0)
     revenue_account = models.ForeignKey(
         Account,
         on_delete=models.PROTECT,

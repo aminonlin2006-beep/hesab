@@ -119,6 +119,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "کالا و انبار", "url_name": "reporting:inventory", "query": "", "perm": "view_reports", "icon": "box"},
             {"label": "بانک و صندوق", "url_name": "reporting:cash_bank", "query": "", "perm": "view_reports", "icon": "bank"},
             {"label": "کنترل و تطبیق حساب‌ها", "url_name": "reporting:reconciliation", "query": "", "perm": "view_profit_cost", "icon": "check", "advanced": True},
+            {"label": "حساب‌های خلاف ماهیت", "url_name": "reporting:contra_balances", "query": "", "perm": "view_profit_cost", "icon": "list", "advanced": True},
         ],
     },
     {
@@ -151,6 +152,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "کاربران و دسترسی‌ها", "url_name": "core:session_security", "query": "", "perm": "manage_users", "icon": "shield"},
             {"label": "اطلاعات اول دوره", "url_name": "treasury:opening_balance", "query": "", "perm": "manual_journal", "icon": "doc"},
             {"label": "ورود اطلاعات از اکسل", "url_name": "reporting:imports", "query": "", "perm": "add_account", "icon": "upload"},
+            {"label": "انتقال از برنامهٔ دیگر", "url_name": "reporting:history_import", "query": "", "perm": "manual_journal", "icon": "upload"},
             {"label": "پشتیبان‌گیری", "url_name": "reporting:portable_export", "query": "", "perm": "full_export", "icon": "shield"},
             {"label": "سوابق فعالیت کاربران", "url_name": "core:audit_list", "query": "", "perm": "manage_users", "icon": "list"},
         ],

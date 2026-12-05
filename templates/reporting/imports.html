@@ -10,6 +10,13 @@
 <div class="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ error_message }}</div>
 {% endif %}
 
+{% if can_opening %}
+<a href="{% url 'reporting:history_import' %}" class="report-box flex items-center justify-between gap-3 hover:bg-bg">
+  <span class="flex flex-col"><span class="text-[15px] font-extrabold text-ink">انتقال همهٔ سابقه از برنامهٔ دیگر</span><span class="text-[13px] text-ink-soft">فاکتورها، دریافت و پرداخت، چک‌ها و هزینه‌ها در یک فایل اکسل</span></span>
+  <span class="text-[13px] font-bold text-brand-700 whitespace-nowrap">باز کردن ←</span>
+</a>
+{% endif %}
+
 <div class="report-box">
   <h2 class="mb-2 text-[15px] font-extrabold text-ink">مرحله ۱: بارگذاری و پیش‌نمایش فایل (بدون تغییر در داده‌های مالی)</h2>
   <div class="mb-3 flex flex-wrap items-center gap-2 text-[13px]">

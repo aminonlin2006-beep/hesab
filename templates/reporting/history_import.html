@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}انتقال از برنامهٔ دیگر — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="انتقال از برنامهٔ دیگر" subtitle="همهٔ سندهای گذشته، یک‌جا از یک فایل اکسل" dark_bg=section.dark %}
+
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 text-[13.5px] text-ink">
+    <span class="text-[15px] font-extrabold">۱. فایل نمونه را بگیرید و پر کنید</span>
+    <p class="text-ink-soft">از برنامهٔ قبلی (مثلاً حسابان) گزارش‌ها را به اکسل بگیرید و ستون‌ها را در برگه‌های همین فایل کپی کنید. برگهٔ «راهنما» هر ستون را توضیح می‌دهد. مبلغ‌ها به {{ unit_label }}.</p>
+    <p class="text-ink-soft">برگه‌ها: {% for t in sheet_titles %}{{ t }}{% if not forloop.last %}، {% endif %}{% endfor %}</p>
+    <a href="{% url 'reporting:history_template' %}" class="self-start min-h-[44px] px-4 rounded-field border border-line bg-bg font-bold text-brand-700 flex items-center">دانلود فایل نمونه (اکسل)</a>
+  </section>
+
+  <form method="post" enctype="multipart/form-data" class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
+    {% csrf_token %}
+    <span class="text-[15px] font-extrabold text-ink">۲. بارگذاری و آزمایش</span>
+    <p class="text-[13px] text-ink-soft">برنامه همه‌چیز را آزمایشی ثبت می‌کند و بعد پاک می‌کند؛ تا «ثبت قطعی» را نزنید چیزی ذخیره نمی‌شود.</p>
+    <input type="file" name="history_file" accept=".xlsx" required aria-label="فایل اکسل" class="w-full rounded-field border border-[#CBD5E1] px-2 py-2 text-[14px]">
+    <button type="submit" name="action" value="stage" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">بارگذاری و آزمایش</button>
+  </form>
+
+  {% if batch %}
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 text-[13.5px]">
+    <div class="flex items-start justify-between gap-2">
+      <span class="text-[15px] font-extrabold text-ink">۳. نتیجه — {{ batch.file_name }}</span>
+      {% if batch.status == "committed" %}{% include "components/badge_status.html" with status="posted" label="ثبت شد" %}{% elif summary.can_commit %}{% include "components/badge_status.html" with status="draft" label="آمادهٔ ثبت" %}{% else %}{% include "components/badge_status.html" with status="negative" label="خطا دارد" %}{% endif %}
+    </div>
+    {% if summary.sheet_rows %}
+      <div class="flex flex-wrap gap-2">{% for title, n in summary.sheet_rows.items %}<span class="rounded-field bg-bg px-2.5 py-1.5 text-[12.5px] text-ink-soft">{{ title }}: <b class="text-ink">{{ n|fa_digits }}</b> ردیف</span>{% endfor %}</div>
+    {% endif %}
+    {% if count_rows %}
+      <div class="flex flex-col">
+        <span class="font-bold text-ink mb-1">{% if batch.status == "committed" %}ثبت شد:{% else %}اگر ثبت کنید ساخته می‌شود:{% endif %}</span>
+        {% for label, n in count_rows %}<div class="flex justify-between border-b border-line last:border-0 py-1.5"><span class="text-ink-soft">{{ label }}</span><span class="font-bold text-ink">{{ n|fa_digits }}</span></div>{% endfor %}
+      </div>
+    {% endif %}
+    {% if summary.errors %}
+      <div role="alert" class="rounded-field border border-[#FECACA] bg-[#FEF2F2] p-3 text-[13px] text-[#991B1B]">
+        <div class="font-bold mb-1">این موارد را در فایل درست کنید و دوباره بارگذاری کنید ({{ summary.error_count|fa_digits }} مورد):</div>
+        <ul class="list-disc pr-5 flex flex-col gap-1">{% for e in summary.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+    {% if summary.can_commit and batch.status != "committed" %}
+      <form method="post" x-data="{ sure: false }" class="flex flex-col gap-2">
+        {% csrf_token %}
+        <input type="hidden" name="batch_id" value="{{ batch.id }}">
+        <label class="flex items-start gap-2 min-h-[44px] text-[13px] text-ink-soft"><input type="checkbox" x-model="sure" class="mt-1 w-5 h-5 shrink-0"><span>شمارش‌ها را دیدم؛ همهٔ این سندها با تاریخ خودشان ثبت شوند. (اگر بعداً اشتباهی دیدید، هر سند را جداگانه می‌شود حذف کرد.)</span></label>
+        <button type="submit" name="action" value="commit" :disabled="!sure" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت قطعی همه</button>
+      </form>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

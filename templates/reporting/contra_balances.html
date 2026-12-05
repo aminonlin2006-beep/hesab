@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}حساب‌های خلاف ماهیت — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="حساب‌های خلاف ماهیت" subtitle="مانده‌هایی که برخلاف طبیعت حساب‌اند" dark_bg=section.dark %}
+
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
+
+  <form method="get" class="bg-surface rounded-card p-3 grid grid-cols-[1fr_auto] gap-2.5 items-end">
+    {% include "components/field_jdate.html" with value=date_to input_id="cb-to" label="تا تاریخ" name="date_to" %}
+    <button type="submit" class="min-h-[48px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">نمایش</button>
+  </form>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col">
+    <p class="text-[13px] text-ink-soft mb-2">مثلاً صندوقی که منفی شده، یا مشتری‌ای که بیشتر از بدهی‌اش پول داده (علی‌الحساب). همیشه خطا نیست، ولی ارزش بررسی دارد.</p>
+    {% for r in rows %}
+      <div class="border-b border-line last:border-0 py-2 flex items-start justify-between gap-3 text-[13.5px]">
+        <span class="flex flex-col"><span class="font-bold text-ink">{{ r.name }}</span><span class="text-[12px] text-ink-soft">کد {{ r.code|fa_digits }} · ماهیت {{ r.normal }}</span></span>
+        <span class="whitespace-nowrap font-bold text-[#B45309]">{{ r.amount }} {{ r.side }}</span>
+      </div>
+    {% empty %}
+      <div class="py-4 text-center text-[13.5px] text-ink-muted">حساب خلاف ماهیتی پیدا نشد.</div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from apps.reporting import views
+from apps.reporting import contra_balances, history_views, views
 
 app_name = "reporting"
 
@@ -16,8 +16,11 @@ urlpatterns = [
     path("cash-bank/", views.cash_bank_report_view, name="cash_bank"),
     path("management/", views.management_reports_view, name="management"),
     path("reconciliation/", views.reconciliation_report_view, name="reconciliation"),
+    path("contra-balances/", contra_balances.contra_balances_view, name="contra_balances"),
     path("imports/", views.import_workflow_view, name="imports"),
     path("imports/template/", views.import_template_view, name="import_template"),
+    path("imports/history/", history_views.history_import_view, name="history_import"),
+    path("imports/history/sample/", history_views.history_template_view, name="history_template"),
     path("export/", views.portable_export_view, name="portable_export"),
     path("fiscal-years/<int:fy_id>/close/", views.fiscal_year_close_view, name="fiscal_year_close"),
 ]

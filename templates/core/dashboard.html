@@ -105,6 +105,17 @@
       </div>
     </section>
   {% endif %}
+  {% if low_stock %}
+    <section class="bg-surface rounded-card p-4 shadow-[0_2px_8px_rgba(30,27,75,0.05)]">
+      {% url "inventory:item_list" as items_url %}
+      {% include "components/section_header.html" with title="کالای رو به اتمام" action_url=items_url action_label="همهٔ کالاها" %}
+      <div class="flex flex-col">
+        {% for it in low_stock %}
+        <div class="min-h-[44px] flex items-center justify-between gap-3 border-b border-line last:border-0 text-[14px]"><span class="font-bold text-ink">{{ it.name }}</span><span class="whitespace-nowrap {% if it.short %}text-[#B91C1C] font-bold{% else %}text-ink-soft{% endif %}">{{ it.qty }} {{ it.unit }} <span class="text-[12px] text-ink-soft">(نقطهٔ سفارش {{ it.reorder }})</span></span></div>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
   {% if top_debtors %}
     <section class="bg-surface rounded-card p-4 shadow-[0_2px_8px_rgba(30,27,75,0.05)]">
       {% url "commerce:party_list" as debtors_url %}

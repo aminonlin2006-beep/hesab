@@ -42,7 +42,7 @@ from apps.ledger.models import Account
 @login_required
 @require_http_methods(["GET", "POST"])
 def item_list_view(request: HttpRequest) -> HttpResponse:
-    from apps.core.form_inputs import form_error_message, parse_form_amount
+    from apps.core.form_inputs import form_error_message, parse_form_amount, parse_form_qty
 
     business, _ = get_request_business(request)
     if business is None:
@@ -91,6 +91,8 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                     request.POST.get("default_sale_price"), business.display_currency, label="قیمت فروش"
                 )
                 item.is_active = request.POST.get("is_active", "on") == "on"
+                raw_reorder = (request.POST.get("reorder_point") or "").strip()
+                item.reorder_point_milli = parse_form_qty(raw_reorder, label="نقطهٔ سفارش") if raw_reorder else 0
                 item.save()
                 messages.success(request, f"مشخصات «{item.name}» ویرایش شد.")
             else:

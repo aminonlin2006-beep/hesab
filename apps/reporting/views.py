@@ -590,7 +590,7 @@ def import_workflow_view(request: HttpRequest) -> HttpResponse:
     selected_batch = None
     batch_id = request.GET.get("batch_id") or request.POST.get("batch_id")
     if batch_id and str(batch_id).isdigit():
-        selected_batch = get_object_or_404(ImportBatch, pk=int(batch_id), business=business)
+        selected_batch = get_object_or_404(ImportBatch.objects.exclude(import_type=ImportBatch.TYPE_HISTORY), pk=int(batch_id), business=business)
 
     error_message = ""
     if request.method == "POST":
@@ -632,7 +632,7 @@ def import_workflow_view(request: HttpRequest) -> HttpResponse:
                     error_message = exc.message if hasattr(exc, "message") else str(exc)
 
     batches = list(
-        ImportBatch.objects.filter(business=business).select_related("created_by")[:20]
+        ImportBatch.objects.filter(business=business).exclude(import_type=ImportBatch.TYPE_HISTORY).select_related("created_by")[:20]
     )
     return render(
         request,
