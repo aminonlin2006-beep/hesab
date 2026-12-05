@@ -236,6 +236,25 @@ def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
 
     item = get_object_or_404(Item, pk=item_id, business=business)
     wh = ensure_default_warehouse(business)
+    # Batch 5-C3: one kardex per warehouse; chips appear when the item has moved in more than one.
+    from django.urls import reverse
+
+    from apps.inventory.models import Warehouse
+
+    used = list(
+        Warehouse.objects.filter(business=business)
+        .filter(pk__in=StockMovement.objects.filter(business=business, item=item).values("warehouse_id"))
+        .order_by("-is_default", "name")
+    )
+    raw_wh = request.GET.get("wh", "")
+    if raw_wh.isdigit():
+        wh = next((w for w in used if w.id == int(raw_wh)), wh)
+    elif used and wh not in used:
+        wh = used[0]
+    base = reverse("inventory:item_kardex", args=[item.id])
+    wh_chips = (
+        [{"label": w.name, "url": f"{base}?wh={w.id}", "active": w.id == wh.id} for w in used] if len(used) > 1 else []
+    )
     bal = StockBalance.objects.filter(business=business, item=item, warehouse=wh).first()
     movements = list(
         StockMovement.objects.filter(business=business, item=item, warehouse=wh).order_by(
@@ -253,6 +272,8 @@ def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
             "balance": bal,
             "movements": movements,
             "rebuild_info": rebuild_info,
+            "warehouse": wh,
+            "wh_chips": wh_chips,
         },
     )
 
@@ -280,7 +301,14 @@ def stock_count_list_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_REPORTS, resource_type="StockCount", ip_address=ip_addr
     )
-    wh = ensure_default_warehouse(business)
+    # Batch 5-C3: count one warehouse at a time (picked at the top of the page).
+    from apps.inventory.transfers import active_warehouses, pick_warehouse
+
+    count_whs = active_warehouses(business, request.user)
+    try:
+        wh = pick_warehouse(business, request.POST.get("wh") or request.GET.get("wh", ""), request.user)
+    except ValidationError:
+        wh = count_whs[0] if count_whs else ensure_default_warehouse(business)
     unit = business.display_currency
     section = _stock_section()
 
@@ -308,6 +336,7 @@ def stock_count_list_view(request: HttpRequest) -> HttpResponse:
         "effective_date_jalali": data.get("effective_date_jalali", format_jalali(today_tehran(), persian_digits=True)),
         "description": data.get("description", "شمارش دوره‌ای انبار"),
         "idempotency_key": data.get("idempotency_key", str(uuid.uuid4())),
+        "wh": str(wh.id),
     }
     error_message = ""
 
@@ -395,6 +424,7 @@ def stock_count_list_view(request: HttpRequest) -> HttpResponse:
                         "errors": errors,
                         "effective_date": eff_date,
                         "unit": unit,
+                        "warehouse": wh if len(count_whs) > 1 else None,
                     },
                 )
         except (ValueError, TypeError, ValidationError) as exc:
@@ -416,6 +446,10 @@ def stock_count_list_view(request: HttpRequest) -> HttpResponse:
             "form_values": form_values,
             "error_message": error_message,
             "unit_label": "تومان" if unit == "toman" else "ریال",
+            "warehouse": wh,
+            "wh_chips": [
+                {"label": w.name, "url": f"?wh={w.id}", "active": w.id == wh.id} for w in count_whs
+            ] if len(count_whs) > 1 else [],
         },
     )
 

@@ -418,6 +418,7 @@ def _render_invoice_review(
     inv_disc,
     direct_cost,
     fin_account=None,
+    warehouse=None,
 ) -> HttpResponse:
     """«بازبینی پیش از ثبت»: server preflight + per-line amounts; the form values travel as hidden fields."""
     from apps.inventory.models import StockBalance
@@ -431,6 +432,7 @@ def _render_invoice_review(
         lines=line_inputs,
         invoice_discount_rial=inv_disc,
         direct_cost_rial=direct_cost,
+        warehouse=warehouse,
     )
     item_ids = [ln.item for ln in line_inputs if ln.item]
     items = {it.id: it for it in Item.objects.filter(business=business, pk__in=item_ids)}
@@ -439,7 +441,10 @@ def _render_invoice_review(
         for acc in Account.objects.filter(business=business, code__in=[ln.expense_account for ln in line_inputs if ln.expense_account])
     }
     stock: dict[int, int] = {}
-    for bal in StockBalance.objects.filter(business=business, item_id__in=item_ids):
+    stock_qs = StockBalance.objects.filter(business=business, item_id__in=item_ids)
+    if warehouse is not None:
+        stock_qs = stock_qs.filter(warehouse=warehouse)  # batch 5-C3: the invoice's own warehouse
+    for bal in stock_qs:
         stock[bal.item_id] = stock.get(bal.item_id, 0) + bal.qty_milli
 
     sign = -1 if inv_type == Invoice.TYPE_SALES else 1
@@ -513,11 +518,26 @@ def _render_invoice_review(
             "net_total_words": amount_in_words(net_total, unit) if net_total is not None else "",
             "sale_mode": form_values["sale_mode"],
             "cash_effect": cash_effect,
+            "review_warehouse": warehouse if warehouse is not None and _many_warehouses(business) else None,
             "review_title": {SALE_CASH: "بازبینی فروش نقدی", SALE_POS: "بازبینی فروش با کارت‌خوان"}.get(
                 form_values["sale_mode"], "بازبینی فاکتور فروش"
             ),
         },
     )
+
+
+def _form_warehouses(business, user) -> list:
+    """Batch 5-C3: the warehouse picker on the invoice form (shown only with more than one)."""
+    from apps.inventory.transfers import active_warehouses
+
+    whs = active_warehouses(business, user)
+    return whs if len(whs) > 1 else []
+
+
+def _many_warehouses(business) -> bool:
+    from apps.inventory.models import Warehouse
+
+    return Warehouse.objects.filter(business=business, is_active=True).count() > 1
 
 
 def _save_form_reminder(request: HttpRequest, business, inv) -> None:
@@ -579,6 +599,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
         "remind_date": request.POST.get("remind_date", ""),
         "remind_days": request.POST.get("remind_days", "2"),
         "remind_note": request.POST.get("remind_note", ""),
+        "warehouse_id": request.POST.get("warehouse_id", request.GET.get("wh", "")),
     }
     for key, _label, _kind in SHIP_FIELDS:
         form_values[f"ship_{key}"] = request.POST.get(f"ship_{key}", "")
@@ -643,11 +664,10 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
             from apps.core.member_limits import check_sale_prices
 
             check_sale_prices(request.user, business, inv_type, line_inputs)
-            if any(ln.item for ln in line_inputs):
-                from apps.core.member_limits import check_warehouse_allowed
-                from apps.inventory.services import ensure_default_warehouse
+            # Batch 5-C3: the warehouse picked on the form (or the default); members only use their own.
+            from apps.inventory.transfers import pick_warehouse
 
-                check_warehouse_allowed(request.user, business, ensure_default_warehouse(business))
+            chosen_wh = pick_warehouse(business, form_values["warehouse_id"], request.user if any(ln.item for ln in line_inputs) else None)
             fin_account = _sale_financial_account(business, sale_mode, form_values["financial_account_id"])
 
             if action == "edit":
@@ -676,6 +696,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                         ip_address=ip_addr,
                         shipping=shipping,
                         replaces=original,
+                        warehouse=chosen_wh,
                     )
 
                 inv = replace_invoice(original=original, post_new=post_new, actor=request.user, ip_address=ip_addr)
@@ -703,6 +724,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     description=form_values["description"],
                     shipping=shipping,
                     ip_address=ip_addr,
+                    warehouse=chosen_wh,
                 )
                 messages.success(request, "پیش‌فاکتور ذخیره شد. از صفحهٔ آن چاپ یا ارسال کنید و هر وقت قطعی شد، «ثبت قطعی» را بزنید.")
                 return redirect("commerce:invoice_detail", invoice_id=inv.pk)
@@ -721,6 +743,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     actor=request.user,
                     ip_address=ip_addr,
                     shipping=shipping,
+                    warehouse=chosen_wh,
                 )
                 messages.success(request, f"فاکتور شماره {inv.number} و دریافت شماره {receipt.number} ثبت قطعی شد.")
                 return _after_post(inv, then_print)
@@ -739,6 +762,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
                     ip_address=ip_addr,
                     shipping=shipping,
+                    warehouse=chosen_wh,
                 )
                 messages.success(request, f"فاکتور شماره {inv.number} ثبت قطعی شد.")
                 _save_form_reminder(request, business, inv)
@@ -759,6 +783,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     inv_disc=inv_disc,
                     direct_cost=direct_cost,
                     fin_account=fin_account,
+                    warehouse=chosen_wh,
                 )
         except (ValueError, TypeError, ValidationError) as exc:
             error_message = form_error_message(exc)
@@ -807,6 +832,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                 business=business, is_active=True, account_type=FinancialAccount.TYPE_BANK
             ), request.user, business).order_by("name"),
             "can_change_price": can_change_sale_price(request.user, business),
+            "warehouses": _form_warehouses(business, request.user),
         },
     )
 
@@ -967,6 +993,7 @@ def invoice_detail_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
         "status_label": "پیش‌فاکتور" if inv.status == Invoice.STATUS_DRAFT else inv.get_status_display(),
         "reminder": reminder_for(business, "invoice", inv.id),
         "share_text": invoice_share_text(inv, business.display_currency) if inv.status != Invoice.STATUS_REVERSED else "",
+        "show_warehouse": bool(inv.warehouse_id) and _many_warehouses(business),
     }
     for hook in _INVOICE_DETAIL_CONTEXT_HOOKS:
         ctx.update(hook(business, inv))

@@ -2020,6 +2020,7 @@ def post_cash_sale_invoice(
     confirm_warnings: bool = False,
     ip_address: str | None = None,
     shipping: dict | None = None,
+    warehouse: Warehouse | None = None,
 ) -> tuple[Invoice, CashTransaction, Allocation]:
     """P-03: In a single atomic transaction, post sales Invoice + P-08 Receipt + full Allocation."""
     fa = _resolve_fa(business, financial_account)
@@ -2027,7 +2028,7 @@ def post_cash_sale_invoice(
         raise ValidationError("صندوق یا حساب بانکی فعال برای فروش نقدی الزامی است.")
 
     party_id = party.id if isinstance(party, Party) else party
-    wh = ensure_default_warehouse(business)
+    wh = warehouse or ensure_default_warehouse(business)  # batch 5-C3: the chosen warehouse
     fy = FiscalYear.objects.filter(
         business=business, start_date__lte=effective_date, end_date__gte=effective_date
     ).first()
@@ -2087,6 +2088,7 @@ def post_cash_sale_invoice(
             effective_date=effective_date,
             party=party,
             lines=line_list,
+            warehouse=wh,
             invoice_discount_rial=invoice_discount_rial,
             description=description,
             shipping=shipping,

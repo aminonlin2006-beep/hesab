@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}انتقال {{ transfer.number|fa_digits }} — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
+  {% url "inventory:transfer_list" as back_url %}
+  {% with number=transfer.number|fa_digits %}
+    {% include "components/page_header.html" with title="انتقال کالا "|add:number subtitle=transfer.description dark_bg=section.dark back_url=back_url status=transfer.status status_label=transfer.get_status_display %}
+  {% endwith %}
+
+  <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ transfer.effective_date|fa_jalali }}</span></div>
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">ثبت‌کننده</span><span class="font-bold text-ink">{{ transfer.created_by.get_full_name|default:transfer.created_by.username|default:"—" }}</span></div>
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">از انبار</span><span class="font-bold text-ink">{{ transfer.from_warehouse.name }}</span></div>
+    <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">به انبار</span><span class="font-bold text-ink">{{ transfer.to_warehouse.name }}</span></div>
+    {% if transfer.reversal_date %}
+      <div class="flex flex-col gap-0.5 col-span-2"><span class="text-[12px] text-ink-muted">حذف‌شده در</span><span class="font-bold text-[#B45309]">{{ transfer.reversal_date|fa_jalali }}</span></div>
+    {% endif %}
+  </section>
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col">
+    <span class="text-[15px] font-extrabold text-ink mb-1">کالاها</span>
+    {% for ln in lines %}
+      <div class="flex justify-between gap-3 border-b border-line last:border-0 py-2.5 text-[13.5px]">
+        <span class="font-bold text-ink">{{ ln.item.name }}</span>
+        <span class="text-ink whitespace-nowrap">{{ ln.qty_milli|fa_qty }} {{ ln.item.base_unit }}{% if show_value %} · {{ ln.value_rial|fa_money:business.display_currency }}{% endif %}</span>
+      </div>
+    {% endfor %}
+  </section>
+  <p class="text-[12px] text-ink-muted px-1">انتقال سند حسابداری ندارد؛ فقط جای کالا عوض می‌شود و ارزش کل موجودی همان می‌ماند.</p>
+
+  {% if can_reverse %}
+    {% url "inventory:transfer_reverse" transfer.id as reverse_url %}
+    {% include "components/reverse_panel.html" with action_url=reverse_url default_date=default_date button_label="حذف این انتقال" warning="کالاها به انبار مبدأ برمی‌گردند. اگر بعد از این انتقال، همین کالا جابه‌جا یا فروخته شده باشد، اول آن سند را حذف کنید." %}
+  {% endif %}
+</div>
+{% endblock %}

@@ -404,3 +404,7 @@ class StockCountLine(models.Model):
                 name="ck_stock_count_counted_nonneg",
             ),
         ]
+
+
+# Batch 5-C3: transfers between warehouses live in their own module (registered here).
+from apps.inventory.transfer_models import StockTransfer, StockTransferLine  # noqa: E402, F401

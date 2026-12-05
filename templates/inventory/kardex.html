@@ -7,6 +7,11 @@
 <div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
   {% url "inventory:item_list" as back_url %}
   {% include "components/page_header.html" with title="کاردکس "|add:item.name subtitle="ورود و خروج کالا به ترتیب تاریخ" dark_bg=active_nav_section.dark back_url=back_url|add:"?pick=kardex" %}
+  {% if wh_chips %}
+    <div class="flex gap-2 overflow-x-auto pb-0.5" aria-label="انبار">
+      {% for c in wh_chips %}<a href="{{ c.url }}" class="shrink-0 min-h-[36px] px-3.5 rounded-pill text-[13px] font-bold flex items-center {% if c.active %}bg-brand-600 text-white{% else %}bg-bg text-ink-soft{% endif %}"{% if c.active %} aria-current="page"{% endif %}>{{ c.label }}</a>{% endfor %}
+    </div>
+  {% endif %}
   {% if balance %}
   <section class="grid grid-cols-2 gap-2.5">
     <div class="report-box flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">موجودی</span><span class="text-[17px] font-extrabold text-ink">{{ balance.qty_milli|fa_qty }} {{ item.base_unit }}</span></div>

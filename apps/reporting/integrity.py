@@ -36,6 +36,9 @@ def _canonical_source(source_type: str, source_id: int) -> tuple[str, int]:
         return "cheque_event", source_id
     if source_type in ("cash_tx", "cash_tx_reversal") or source_type.startswith("cash_tx_"):
         return "cash_tx", source_id
+    if source_type.startswith("stock_transfer"):
+        # Batch 5-C3: the out side, the in side and their reversals are one transfer slip.
+        return "stock_transfer", source_id
     return source_type, source_id
 
 
@@ -46,6 +49,8 @@ def _je_source_filter(canonical_type: str, source_id: int) -> Q:
 
 
 def _sm_source_filter(canonical_type: str, source_id: int) -> Q:
+    if canonical_type == "stock_transfer":
+        return Q(source_type__startswith="stock_transfer", source_id=source_id)
     return Q(
         source_type__in=(canonical_type, f"{canonical_type}_reversal"),
         source_id=source_id,

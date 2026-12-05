@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% load static hesabb_tags %}
+{% block title %}انتقال بین انبارها — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<script src="{% static 'js/hesabb_forms.js' %}"></script>
+<div class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="انتقال بین انبارها" subtitle="کالا با همان بهای تمام‌شده از یک انبار به انبار دیگر می‌رود" dark_bg=section.dark %}
+
+  {% if error_message %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
+  {% endif %}
+
+  {% if warehouses|length < 2 %}
+    <div class="bg-surface rounded-card p-5 flex flex-col gap-3 items-center text-center">
+      <span class="text-[14px] text-ink-muted">برای انتقال، دست‌کم دو انبار فعال لازم است.</span>
+      <a href="{% url 'inventory:warehouse_list' %}" class="min-h-[48px] px-5 rounded-cta text-white text-[14px] font-extrabold flex items-center" style="background-color: {{ section.dark }}">ساختن انبار تازه</a>
+    </div>
+  {% elif can_post and rows %}
+  <form method="post" class="flex flex-col gap-3" x-data="{ q: '' }">
+    {% csrf_token %}
+    <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+
+    {% if review %}
+      <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 border-2 border-[#C4B5FD]">
+        <span class="text-[15px] font-extrabold text-ink">بازبینی پیش از ثبت</span>
+        <span class="text-[13.5px] text-ink-soft">از «{{ review.from.name }}» به «{{ review.to.name }}» · {{ review.date|fa_jalali }}</span>
+        {% for ln in review.lines %}
+          <div class="flex justify-between gap-3 text-[13.5px] border-b border-line last:border-0 py-2">
+            <span class="font-bold text-ink">{{ ln.item.name }}</span>
+            <span class="whitespace-nowrap {% if ln.short %}text-[#991B1B] font-bold{% else %}text-ink{% endif %}">{{ ln.qty|fa_qty }} {{ ln.item.base_unit }}{% if ln.short %} — موجود: {{ ln.have|fa_qty }}{% endif %}</span>
+          </div>
+        {% endfor %}
+        {% if review.blocked %}
+          <div class="text-[13px] text-[#991B1B] bg-[#FEF2F2] rounded-field px-3 py-2">موجودی انبار مبدأ برای ردیف‌های قرمز کافی نیست؛ تعداد را کم کنید.</div>
+        {% else %}
+          <button type="submit" name="action" value="post" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">ثبت انتقال</button>
+        {% endif %}
+      </section>
+    {% endif %}
+
+    <section class="bg-surface rounded-card p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>از انبار</span>
+        <select name="from_wh" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+          {% for wh in warehouses %}<option value="{{ wh.id }}" {% if form_values.from_wh == wh.id|stringformat:"d" %}selected{% endif %}>{{ wh.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>به انبار</span>
+        <select name="to_wh" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+          {% for wh in warehouses %}<option value="{{ wh.id }}" {% if form_values.to_wh == wh.id|stringformat:"d" %}selected{% endif %}>{{ wh.name }}</option>{% endfor %}
+        </select>
+      </label>
+      {% include "components/field_jdate.html" with value=form_values.effective_date_jalali input_id="transfer-date" label="تاریخ انتقال" %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>شرح (اختیاری)</span>
+        <input type="text" name="description" maxlength="255" value="{{ form_values.description }}" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface">
+      </label>
+    </section>
+
+    <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[15px] font-extrabold text-ink">کالاها</span>
+        <span class="text-[12px] text-ink-muted">خالی = منتقل نمی‌شود</span>
+      </div>
+      <input type="search" x-model="q" placeholder="جست‌وجوی نام یا کد کالا" aria-label="جست‌وجوی کالا" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
+      {% for row in rows %}
+        <div class="border border-line rounded-cta p-3 flex flex-col gap-2" x-show="!q || '{{ row.item.name|escapejs }} {{ row.item.code|escapejs }}'.includes(q.trim())">
+          <input type="hidden" name="item_id" value="{{ row.item.id }}">
+          <div class="flex justify-between gap-2">
+            <span class="text-[14.5px] font-bold text-ink">{{ row.item.name }} <span class="text-[12px] font-normal text-ink-muted">{{ row.item.code|fa_digits }}</span></span>
+          </div>
+          <span class="text-[12px] text-ink-muted">{% for name, q in row.per_wh %}{{ name }}: {{ q|fa_qty }}{% if not forloop.last %} · {% endif %}{% empty %}موجودی ندارد{% endfor %}</span>
+          <label class="flex flex-col gap-1 text-[12px] font-bold text-[#334155]">
+            <span>تعداد انتقال ({{ row.item.base_unit }})</span>
+            <input type="text" inputmode="decimal" name="qty" value="{{ row.qty }}" placeholder="—" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] font-bold text-ink bg-surface">
+          </label>
+        </div>
+      {% endfor %}
+    </section>
+
+    <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
+      <button type="submit" name="action" value="review" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+        <span>{% if review %}بازبینی دوباره{% else %}ادامه و بازبینی{% endif %}</span>{% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
+      </button>
+    </div>
+  </form>
+  {% elif not rows %}
+    <div class="bg-surface rounded-card p-6 text-center text-[14px] text-ink-muted">هنوز کالای انباری فعالی تعریف نشده است.</div>
+  {% endif %}
+
+  <section class="bg-surface rounded-card p-3.5 flex flex-col gap-1">
+    <span class="text-[15px] font-extrabold text-ink mb-1">انتقال‌های قبلی</span>
+    {% for tr in transfers %}
+      <a href="{% url 'inventory:transfer_detail' tr.id %}" class="flex justify-between items-center gap-3 min-h-[48px] border-b border-line last:border-0 text-[13.5px]">
+        <span class="font-bold {% if tr.status == 'reversed' %}text-ink-muted line-through{% else %}text-ink{% endif %}">شمارهٔ {{ tr.number|fa_digits }} · {{ tr.from_warehouse.name }} ← {{ tr.to_warehouse.name }}</span>
+        <span class="text-ink-muted whitespace-nowrap">{{ tr.effective_date|fa_jalali }}</span>
+      </a>
+    {% empty %}
+      <div class="py-4 text-center text-[13.5px] text-ink-muted">هنوز انتقالی ثبت نشده است.</div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

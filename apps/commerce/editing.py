@@ -80,6 +80,8 @@ def invoice_form_prefill(inv: Invoice, unit: str) -> tuple[dict[str, str], list[
         "direct_cost": amount_input_text(inv.direct_cost_rial, unit) if inv.direct_cost_rial else "",
         "description": inv.description,
         "replaces_id": str(inv.id),
+        # Batch 5-C3: same warehouse (when it is still active).
+        "warehouse_id": str(inv.warehouse_id) if inv.warehouse_id and inv.warehouse.is_active else "",
     }
     for key, _label, _kind in SHIP_FIELDS:
         values[f"ship_{key}"] = str((inv.shipping or {}).get(key, ""))

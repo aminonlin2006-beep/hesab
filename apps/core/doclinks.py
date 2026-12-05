@@ -16,6 +16,7 @@ _LABELS = (
     ("cheque", "چک"),
     ("cash_count", "شمارش صندوق"),
     ("stock_count", "انبارگردانی"),
+    ("stock_transfer", "انتقال بین انبارها"),
     ("opening", "اول دوره"),
     ("journal_entry", "سند حسابداری"),
     ("fiscal_year", "بستن سال"),
@@ -55,6 +56,8 @@ def _route(source_type: str, source_id) -> tuple[str, list]:
         return ("treasury:cash_count_list", [])
     if st.startswith("stock_count"):
         return ("inventory:stock_count_detail", [sid]) if sid else ("", [])
+    if st.startswith("stock_transfer"):
+        return ("inventory:transfer_detail", [sid]) if sid else ("", [])
     if st.startswith("journal_entry"):
         return ("ledger:entry_detail", [sid]) if sid else ("", [])
     if st.startswith("opening"):
@@ -112,6 +115,11 @@ def _describe(source_type: str, sid: int) -> tuple[str, object, str] | None:
             return (f"{ev.get_event_type_display()} {_fa(ch.serial)}", None, ch.party.name)
         ch = Cheque.objects.select_related("party").filter(pk=sid).first()
         return (f"{ch.get_kind_display()} {_fa(ch.serial)}", None, ch.party.name) if ch else None
+    if st.startswith("stock_transfer"):
+        from apps.inventory.models import StockTransfer
+
+        tr = StockTransfer.objects.select_related("from_warehouse", "to_warehouse").filter(pk=sid).first()
+        return ("انتقال کالا", tr.number, f"{tr.from_warehouse.name} ← {tr.to_warehouse.name}") if tr else None
     return None
 
 

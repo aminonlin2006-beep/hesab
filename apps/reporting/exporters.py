@@ -232,6 +232,19 @@ def build_portable_export_zip(
             "counted_qty_milli", "diff_qty_milli", "unit_valuation_rial", "movement_value_rial"
         )
     )
+    from apps.inventory.models import StockTransfer, StockTransferLine
+
+    stock_transfers = list(
+        StockTransfer.objects.filter(business=business).order_by("id").values(
+            "id", "fiscal_year_id", "number", "effective_date", "from_warehouse_id",
+            "to_warehouse_id", "status", "reversal_date", "description"
+        )
+    )
+    stock_transfer_lines = list(
+        StockTransferLine.objects.filter(transfer__business=business).order_by("id").values(
+            "id", "transfer_id", "line_no", "item_id", "qty_milli", "value_rial"
+        )
+    )
     invoices = list(
         Invoice.objects.filter(business=business).order_by("id").values(
             "id", "fiscal_year_id", "warehouse_id", "invoice_type", "status",
@@ -357,6 +370,8 @@ def build_portable_export_zip(
         "stock_movements": stock_movements,
         "stock_counts": stock_counts,
         "stock_count_lines": stock_count_lines,
+        "stock_transfers": stock_transfers,
+        "stock_transfer_lines": stock_transfer_lines,
         "invoices": invoices,
         "invoice_lines": invoice_lines,
         "opening_party_balances": opening_party_balances,

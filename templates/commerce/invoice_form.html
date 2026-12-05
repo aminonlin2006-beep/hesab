@@ -94,6 +94,14 @@
         <span class="h-12 rounded-field border-[1.5px] border-dashed border-[#CBD5E1] px-3 flex items-center text-[13px] font-medium text-ink-muted">پس از ثبت قطعی</span>
       </div>
     </div>
+    {% if warehouses %}
+      <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
+        <span>{% if form_values.invoice_type == "purchase" %}کالا به کدام انبار می‌رود{% else %}کالا از کدام انبار می‌رود{% endif %}</span>
+        <select name="warehouse_id" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] font-medium text-ink bg-surface">
+          {% for wh in warehouses %}<option value="{{ wh.id }}" {% if form_values.warehouse_id == wh.id|stringformat:"d" %}selected{% endif %}>{{ wh.name }}</option>{% endfor %}
+        </select>
+      </label>
+    {% endif %}
     {% if form_values.invoice_type == "sales" and not editing_invoice %}
       <div role="radiogroup" aria-label="نوع فروش" class="grid grid-cols-3 gap-1 bg-[#F1F5F9] rounded-field p-1">
         {% for value, label in sale_modes %}

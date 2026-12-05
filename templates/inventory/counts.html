@@ -13,10 +13,19 @@
     <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
   {% endif %}
 
+  {% if wh_chips %}
+    <div class="flex flex-col gap-1.5">
+      <span class="text-[12.5px] font-bold text-ink-soft px-1">شمارش کدام انبار؟</span>
+      <div class="flex gap-2 overflow-x-auto pb-0.5">
+        {% for c in wh_chips %}<a href="{{ c.url }}" class="shrink-0 min-h-[40px] px-3.5 rounded-pill text-[13px] font-bold flex items-center {% if c.active %}bg-brand-600 text-white{% else %}bg-surface text-ink-soft{% endif %}"{% if c.active %} aria-current="page"{% endif %}>{{ c.label }}</a>{% endfor %}
+      </div>
+    </div>
+  {% endif %}
   {% if "post_stock_count" in user_permissions and item_rows %}
   <form method="post" class="flex flex-col gap-3" x-data="{ q: '' }">
     {% csrf_token %}
     <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
+    <input type="hidden" name="wh" value="{{ form_values.wh }}">
     <section class="bg-surface rounded-card p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       {% include "components/field_jdate.html" with value=form_values.effective_date_jalali input_id="count-date" label="تاریخ شمارش" %}
       <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">

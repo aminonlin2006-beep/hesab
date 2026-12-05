@@ -790,6 +790,17 @@ def _compute_invoice_payload_hash(
     ).hexdigest()
 
 
+def _invoice_warehouse(business: Business, warehouse: Warehouse | None, reference_invoice: Invoice | None) -> Warehouse:
+    """Batch 5-C3: the chosen warehouse; a return goes back to its invoice's warehouse; else the default."""
+    if warehouse is not None:
+        if warehouse.business_id != business.id or not warehouse.is_active:
+            raise ValidationError("انبار انتخاب‌شده پیدا نشد یا غیرفعال است.")
+        return warehouse
+    if reference_invoice is not None and getattr(reference_invoice, "warehouse_id", None):
+        return reference_invoice.warehouse
+    return ensure_default_warehouse(business)
+
+
 def create_draft_invoice(
     *,
     business: Business,
@@ -821,7 +832,7 @@ def create_draft_invoice(
     if party_obj is None:
         raise ValidationError("شخص یافت نشد.")
 
-    wh = warehouse or ensure_default_warehouse(business)
+    wh = _invoice_warehouse(business, warehouse, reference_invoice)
     fy = FiscalYear.objects.filter(
         business=business, start_date__lte=effective_date, end_date__gte=effective_date
     ).first()
@@ -903,6 +914,7 @@ def preflight_invoice(
     direct_cost_rial: int = 0,
     refunded_direct_cost_rial: int = 0,
     reference_invoice: Invoice | None = None,
+    warehouse: Warehouse | None = None,
 ) -> dict[str, Any]:
     """Read-only preflight check (NEVER consumes idempotency_key or mutates state)."""
     if invoice is not None:
@@ -919,7 +931,7 @@ def preflight_invoice(
             for ln in invoice.lines.select_related("item", "expense_account", "reference_line").order_by("line_no", "id")
         ]
     else:
-        wh = ensure_default_warehouse(business)
+        wh = _invoice_warehouse(business, warehouse, reference_invoice)
         party = _resolve_party(business, party) if party is not None else None
         line_inputs = [_coerce_line(l) for l in (lines or [])]
 
@@ -1125,7 +1137,7 @@ def post_invoice(
         party_obj = _resolve_party(business, party)
         if party_obj is None:
             raise ValidationError("شخص یافت نشد.")
-        wh = warehouse or ensure_default_warehouse(business)
+        wh = _invoice_warehouse(business, warehouse, reference_invoice)
         line_inputs = [_coerce_line(l) for l in (lines or [])]
 
     # Discount permission & operator discount cap check

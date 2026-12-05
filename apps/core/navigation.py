@@ -89,6 +89,8 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "موجودی کالا", "url_name": "reporting:inventory", "query": "", "perm": "view_reports", "icon": "list"},
             {"label": "کاردکس کالا", "url_name": "inventory:item_list", "query": "pick=kardex", "perm": "view_profit_cost", "icon": "doc"},
             {"label": "انبارگردانی", "url_name": "inventory:stock_count_list", "query": "", "perm": "post_stock_count", "icon": "check"},
+            {"label": "انبارها", "url_name": "inventory:warehouse_list", "query": "", "perm": "view_reports", "icon": "home"},
+            {"label": "انتقال بین انبارها", "url_name": "inventory:transfer_list", "query": "", "perm": "post_document", "icon": "swap"},
         ],
     },
     {

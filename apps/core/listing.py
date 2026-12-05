@@ -59,6 +59,8 @@ _AUDIT_SUBJECTS = {
     "party_adjustment": "اصلاح حساب شخص",
     "opening_balance": "اطلاعات اول دوره",
     "stock_count": "انبارگردانی",
+    "stock_transfer": "انتقال بین انبارها",
+    "warehouse": "انبار",
     "party": "شخص",
     "item_policy": "فروش بیش از موجودی کالا",
     "item": "کالا",
