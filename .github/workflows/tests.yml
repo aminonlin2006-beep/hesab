@@ -1,0 +1,110 @@
+# Hesabb — automatic tests on PostgreSQL 16 (same versions as the server).
+# Runs on every push to dev / main, on pull requests into main, and by hand (Run workflow).
+# A red run means the commit is NOT ready. Open the run -> "Summary" shows the failing part.
+name: tests
+
+on:
+  push:
+    branches: [dev, main, "gem/**"]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-root
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.postgres
+      DJANGO_SECRET_KEY: ci-only-not-secret
+      DB_NAME: hesabb_dev
+      DB_USER: hesabb
+      DB_PASSWORD: ci-pass
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PGPASSWORD: ci-root
+      PYTHONDONTWRITEBYTECODE: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Protected files guard (Gemini rules, GEMINI.md section 3)
+        if: github.ref != 'refs/heads/main'
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="origin/main"
+          fi
+          python3 scripts/ci_guard.py "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install requirements
+        run: |
+          python -m pip install -q --upgrade pip
+          pip install -q -r requirements.txt
+          pip install -q ruff==0.16.9
+
+      - name: Lint (syntax errors and undefined names only)
+        run: ruff check --select E9,F63,F7,F82 --output-format concise .
+
+      - name: "Database role (as on the server: hesabb with CREATEDB)"
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE hesabb LOGIN PASSWORD 'ci-pass' CREATEDB;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE hesabb_dev OWNER hesabb;"
+          psql -h 127.0.0.1 -U postgres -d template1 -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+          psql -h 127.0.0.1 -U postgres -d hesabb_dev -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+
+      - name: Django check, migrations, collectstatic
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          python manage.py collectstatic --noinput | tail -1
+
+      - name: Migrate a fresh database and check integrity (like a deploy)
+        run: |
+          python manage.py migrate --noinput | tail -3
+          python manage.py check_integrity | tee /tmp/integ.log
+          grep -q "passed integrity" /tmp/integ.log
+
+      - name: All tests (pytest on a fresh test database)
+        run: |
+          set -o pipefail
+          python -m pytest --create-db -q --tb=short -rfE -p no:cacheprovider 2>&1 | tee /tmp/pytest.log
+
+      - name: Write test summary
+        if: always()
+        run: |
+          {
+            echo "### pytest (last 60 lines)"
+            echo '```'
+            tail -60 /tmp/pytest.log 2>/dev/null || echo "pytest did not run - see the failed step above"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

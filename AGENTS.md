@@ -14,3 +14,4 @@
 - **Stage Discipline:** Stop after each stage, report `pytest` results, and wait for user confirmation before starting the next stage.
 - **Cold‑Start Reading Order for AI Agents:** `README.md` → `AGENTS.md` → `docs/CODEBASE_MAP.md` → `docs/hesabb-accounting-architecture-v4.md`. Always begin here for any new AI coding agent joining the project.
 - **Project Status (as of this writing):** Stages 0‑8 complete; all 65 PostgreSQL tests passing (T‑01 through T‑25). Deployment assets (systemd, nginx, logrotate, backup/restore drill) installed on the VPS at `<VPS_IP>`.
+- **Agents other than Claude (Gemini etc.):** also read and obey `GEMINI.md` — branch `dev` only, protected files, tests via GitHub Actions (`.github/workflows/tests.yml`). It overrides this file where they differ.
