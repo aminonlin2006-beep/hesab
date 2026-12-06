@@ -215,6 +215,7 @@ def party_reports_view(request: HttpRequest) -> HttpResponse:
             "balances": balances,
             "statement": statement,
             "balance_share_text": _balance_share(business, selected_party) if statement else "",
+            "statement_public_links": __import__("apps.commerce.public_links", fromlist=["active_links_for_party"]).active_links_for_party(business, selected_party.id) if selected_party else [],
             "open_invs": open_invs,
             "advances": advances,
             "aging": aging,

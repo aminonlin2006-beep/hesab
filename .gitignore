@@ -8,3 +8,4 @@ media/
 
 bin/
 .pytest_cache/
+hesabb-*.sh

@@ -129,6 +129,7 @@
   </div>
   {% if statement.ending_words %}<p class="mt-2 text-[12.5px] text-ink-soft">ماندهٔ پایان به حروف: {{ statement.ending_words }} {% if statement.ending_sign > 0 %}(بدهکار){% else %}(بستانکار){% endif %}</p>{% endif %}
 </div>
+{% include "components/public_link_box.html" with link_kind="party_statement" link_party_id=statement.party.id link_fy_id=fy.id link_date_from=raw_from link_date_to=raw_to link_detail=statement.detail public_links=statement_public_links %}
 {% endif %}
 
 {% if open_invs and party_section != 'statement' %}

@@ -23,6 +23,25 @@
     </form>
   </section>
   <section class="report-box">
+    <h2 class="text-[15px] font-extrabold text-ink mb-2">لوگوی کسب‌وکار</h2>
+    <p class="mb-3 text-[12.5px] text-ink-soft">لوگو به‌صورت اختیاری در چاپ A4 فاکتور و صورت‌حساب نمایش داده می‌شود (jpg، png یا webp تا ۲ مگابایت).</p>
+    {% if business.logo %}
+    <div class="mb-3 flex items-center gap-3">
+      <img src="{% url 'core:business_logo' %}" alt="لوگوی {{ business.name }}" style="max-height:64px;max-width:160px;width:auto;object-fit:contain;" class="rounded-field border border-line bg-surface p-1">
+      <form method="post" action="{% url 'core:settings_logo' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="remove">
+        <button type="submit" class="min-h-[44px] px-4 rounded-field border border-[#FECACA] bg-[#FEF2F2] text-[13.5px] font-bold text-[#991B1B]">حذف لوگو</button>
+      </form>
+    </div>
+    {% endif %}
+    <form method="post" action="{% url 'core:settings_logo' %}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2.5">
+      {% csrf_token %}
+      <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" aria-label="انتخاب فایل لوگو" class="text-[13.5px] text-ink">
+      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">بارگذاری لوگو</button>
+    </form>
+  </section>
+  <section class="report-box">
     
     <p class="mb-5 text-xs text-ink-muted">ثبت هر تغییر مستلزم نوشتن دلیل است و در سوابق فعالیت کاربران نگهداری می‌شود.</p>
 

@@ -433,3 +433,7 @@ class ProvisionalCostSettlement(models.Model):
 
     def __str__(self) -> str:
         return f"Settlement #{self.id}: line {self.sale_line_id} diff={self.diff_rial} ({self.status})"
+
+
+# Batch 5-C2: revocable read-only public links live in their own module (registered here).
+from apps.commerce.public_links import PublicLink  # noqa: E402, F401

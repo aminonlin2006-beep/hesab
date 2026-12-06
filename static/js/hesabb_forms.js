@@ -113,7 +113,7 @@
   };
 
   // ------------------------------------------------------------------ invoice form
-  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1 }; }
+  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, lastPrice: null }; }
 
   window.hesabbInvoiceForm = function (cfg) {
     return {
@@ -135,7 +135,16 @@
       preview: { lines: [], totals: null, party_balance: '', errors: [] },
       seq: 0,
       searchSeq: 0,
-      init() { var self = this; this.$nextTick(function () { self.refresh(); }); },
+      init() { var self = this; this.$nextTick(function () { self.refresh(); self.rows.forEach(function (r) { if (r.item) self.fetchLastPrice(r); }); }); },
+      async fetchLastPrice(row) {
+        if (!cfg.lastPriceUrl || !row || !row.item) { if (row) row.lastPrice = null; return; }
+        try {
+          var qs = '?item_id=' + encodeURIComponent(row.item) + (this.party.id ? '&party_id=' + encodeURIComponent(this.party.id) : '');
+          var resp = await fetch(cfg.lastPriceUrl + qs, { headers: { 'X-Requested-With': 'fetch' } });
+          if (!resp.ok) return;
+          row.lastPrice = await resp.json();
+        } catch (e) { /* offline */ }
+      },
       async refresh() {
         var mine = ++this.seq;
         try {
@@ -170,7 +179,7 @@
       pickParty(p) {
         if (!p) return;
         this.party.id = String(p.id); this.party.name = p.name; this.party.q = p.name; this.party.open = false;
-        var self = this; this.$nextTick(function () { self.refresh(); });
+        var self = this; this.$nextTick(function () { self.refresh(); self.rows.forEach(function (r) { if (r.item) self.fetchLastPrice(r); }); });
       },
       // ---- items
       searchItem(row) {
@@ -182,6 +191,7 @@
         this.meta[String(it.id)] = { name: it.name, code: it.code, unit: it.unit, stock: it.stock, units: it.units || [] };
         row.item = String(it.id); row.q = it.name; row.open = false; row.unit = '';
         if ((!row.price || cfg.lockPrice) && it.price) row.price = it.price;
+        this.fetchLastPrice(row);
         var self = this; this.$nextTick(function () { self.refresh(); });
       },
       addRow() { this.rows.push(blankRow()); var self = this; this.$nextTick(function () { self.refresh(); }); },

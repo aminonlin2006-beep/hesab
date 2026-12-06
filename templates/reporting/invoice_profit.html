@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}سود هر فاکتور — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="سود هر فاکتور" subtitle="فروش خالص منهای بهای تمام‌شدهٔ کالای هر فاکتور فروش" dark_bg=section.dark %}
+  {% include "reporting/_filters.html" with show_dates=True export=True %}
+
+  {% if error %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error }}</div>
+  {% endif %}
+
+  {% include "reporting/_report_header.html" %}
+
+  {% if report %}
+    {% if report.has_provisional_profit_warning %}
+      <div class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-[13px] font-bold text-[#92400E]">
+        به دلیل وجود موجودی منفی پوشش‌نیافته، بهای تمام‌شدهٔ برخی فاکتورها موقت است و پس از ثبت خرید اصلاح می‌شود.
+      </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      <div class="report-box flex flex-col gap-1">
+        <span class="text-[12.5px] text-ink-soft">جمع فروش خالص</span>
+        <span class="text-[18px] font-extrabold text-ink">{{ report.total_net_sales|fa_money:report.display_currency }}</span>
+      </div>
+      <div class="report-box flex flex-col gap-1">
+        <span class="text-[12.5px] text-ink-soft">جمع بهای تمام‌شده</span>
+        <span class="text-[18px] font-extrabold text-ink">{{ report.total_cogs|fa_money:report.display_currency }}</span>
+      </div>
+      <div class="report-box flex flex-col gap-1">
+        <span class="text-[12.5px] text-ink-soft">جمع سود</span>
+        <span class="text-[18px] font-extrabold {% if report.total_profit < 0 %}text-[#B91C1C]{% else %}text-[#15803D]{% endif %}">{{ report.total_profit|fa_money:report.display_currency }}</span>
+      </div>
+    </div>
+
+    <section class="report-box">
+      <h2 class="mb-2 text-[15px] font-extrabold text-ink">فاکتورهای فروش</h2>
+      <div class="overflow-x-auto -mx-1 px-1">
+        <table class="report-table">
+          <thead>
+            <tr>
+              <th class="px-3 py-2 text-right">تاریخ</th>
+              <th class="px-3 py-2 text-right">شماره</th>
+              <th class="px-3 py-2 text-right">شخص</th>
+              <th class="px-3 py-2 text-right">فروش خالص</th>
+              <th class="px-3 py-2 text-right">بهای تمام‌شده</th>
+              <th class="px-3 py-2 text-right">سود</th>
+              <th class="px-3 py-2 text-right">درصد سود</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in display_rows %}
+            {% url "commerce:invoice_detail" r.invoice_id as inv_url %}
+            <tr data-href="{{ inv_url }}">
+              <td class="px-3 py-2 whitespace-nowrap">{{ r.date_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap"><a href="{{ inv_url }}" class="row-link font-bold">{{ r.number_fa }}</a></td>
+              <td class="px-3 py-2">{{ r.party_name }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ r.net_sales_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ r.cogs_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap font-bold {% if r.profit_rial < 0 %}text-[#B91C1C]{% else %}text-[#15803D]{% endif %}">{{ r.profit_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap text-ink-soft">{{ r.margin_fa }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="px-3 py-5 text-center text-ink-soft">فاکتور فروش ثبت‌شده‌ای در این بازه وجود ندارد.</td></tr>
+            {% endfor %}
+          </tbody>
+          {% if display_rows %}
+          <tfoot>
+            <tr>
+              <td colspan="3" class="px-3 py-2">جمع کل</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ report.total_net_sales|fa_money:report.display_currency }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ report.total_cogs|fa_money:report.display_currency }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ report.total_profit|fa_money:report.display_currency }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{% if report.total_margin_pct is not None %}{{ report.total_margin_pct|fa_digits }}٪{% else %}—{% endif %}</td>
+            </tr>
+          </tfoot>
+          {% endif %}
+        </table>
+      </div>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

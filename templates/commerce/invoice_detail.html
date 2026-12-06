@@ -79,6 +79,7 @@
   {% endif %}
 
   {% if invoice.status != 'draft' %}{% include "components/attachments.html" with doc_type="invoice" doc_id=invoice.id %}{% endif %}
+  {% include "components/public_link_box.html" with link_kind="invoice" link_invoice_id=invoice.id public_links=public_links %}
   {% if invoice.status == 'posted' and invoice.invoice_type in 'sales,purchase' and "post_document" in user_permissions %}
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2" x-data="{ edit: false }">
     <div class="flex items-center justify-between gap-2">

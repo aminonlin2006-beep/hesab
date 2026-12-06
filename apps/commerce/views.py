@@ -994,6 +994,7 @@ def invoice_detail_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
         "reminder": reminder_for(business, "invoice", inv.id),
         "share_text": invoice_share_text(inv, business.display_currency) if inv.status != Invoice.STATUS_REVERSED else "",
         "show_warehouse": bool(inv.warehouse_id) and _many_warehouses(business),
+        "public_links": __import__("apps.commerce.public_links", fromlist=["active_links_for_invoice"]).active_links_for_invoice(business, inv.id),
     }
     for hook in _INVOICE_DETAIL_CONTEXT_HOOKS:
         ctx.update(hook(business, inv))

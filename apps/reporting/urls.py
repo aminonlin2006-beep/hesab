@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from apps.reporting import contra_balances, history_views, views
+from apps.reporting import contra_balances, history_views, invoice_profit, item_performance, views, yoy_comparison
 
 app_name = "reporting"
 
@@ -17,6 +17,9 @@ urlpatterns = [
     path("management/", views.management_reports_view, name="management"),
     path("reconciliation/", views.reconciliation_report_view, name="reconciliation"),
     path("contra-balances/", contra_balances.contra_balances_view, name="contra_balances"),
+    path("invoice-profit/", invoice_profit.invoice_profit_view, name="invoice_profit"),
+    path("item-performance/", item_performance.item_performance_view, name="item_performance"),
+    path("yoy-comparison/", yoy_comparison.yoy_comparison_view, name="yoy_comparison"),
     path("imports/", views.import_workflow_view, name="imports"),
     path("imports/template/", views.import_template_view, name="import_template"),
     path("imports/history/", history_views.history_import_view, name="history_import"),

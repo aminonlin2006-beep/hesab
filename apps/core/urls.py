@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from apps.core import attachments, reminders, views
+from apps.core import attachments, logo, reminders, views
 
 app_name = "core"
 
@@ -21,5 +21,7 @@ urlpatterns = [
     path("businesses/", views.business_select_view, name="business_select"),
     path("settings/", views.business_settings_view, name="settings"),
     path("settings/mode/", views.business_mode_view, name="settings_mode"),
+    path("settings/logo/", logo.business_logo_upload_view, name="settings_logo"),
+    path("settings/logo/image/", logo.business_logo_file_view, name="business_logo"),
     path("audit/", views.audit_list_view, name="audit_list"),
 ]

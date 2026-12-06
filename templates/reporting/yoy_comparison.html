@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}مقایسه با سال قبل — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="مقایسه با سال قبل" subtitle="فروش، خرید و سود ماه‌به‌ماه سال مالی جاری در برابر سال قبل" dark_bg=section.dark %}
+  {% include "reporting/_filters.html" with show_dates=False %}
+
+  {% if error %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error }}</div>
+  {% endif %}
+
+  {% include "reporting/_report_header.html" %}
+
+  {% if report %}
+    {% if not report.has_previous %}
+      <section class="report-box py-6 text-center text-[14px] text-ink-soft">
+        سال مالی قبلی برای مقایسه ثبت نشده است.
+      </section>
+    {% else %}
+      <section class="report-box">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-[15px] font-extrabold text-ink">سال {{ report.fiscal_year.name }} در برابر سال {{ report.prev_fiscal_year.name }}</h2>
+          <span class="text-[12.5px] text-ink-soft">سود بر اساس اسناد درآمد، بهای تمام‌شده و هزینه بدون سند بستن حساب‌ها</span>
+        </div>
+        <div class="overflow-x-auto -mx-1 px-1">
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th class="px-3 py-2 text-right">ماه</th>
+                <th class="px-3 py-2 text-right">فروش ({{ report.fiscal_year.name }})</th>
+                <th class="px-3 py-2 text-right">فروش ({{ report.prev_fiscal_year.name }})</th>
+                <th class="px-3 py-2 text-right">خرید ({{ report.fiscal_year.name }})</th>
+                <th class="px-3 py-2 text-right">خرید ({{ report.prev_fiscal_year.name }})</th>
+                <th class="px-3 py-2 text-right">سود ({{ report.fiscal_year.name }})</th>
+                <th class="px-3 py-2 text-right">سود ({{ report.prev_fiscal_year.name }})</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in display_rows %}
+              <tr>
+                <td class="px-3 py-2 font-bold whitespace-nowrap">{{ r.month_name }}</td>
+                <td class="px-3 py-2 whitespace-nowrap font-bold">{{ r.curr_sales_fa }}</td>
+                <td class="px-3 py-2 whitespace-nowrap text-ink-soft">{{ r.prev_sales_fa }}</td>
+                <td class="px-3 py-2 whitespace-nowrap font-bold">{{ r.curr_purchase_fa }}</td>
+                <td class="px-3 py-2 whitespace-nowrap text-ink-soft">{{ r.prev_purchase_fa }}</td>
+                <td class="px-3 py-2 whitespace-nowrap font-bold {% if r.curr_profit < 0 %}text-[#B91C1C]{% else %}text-[#15803D]{% endif %}">{{ r.curr_profit_fa }}</td>
+                <td class="px-3 py-2 whitespace-nowrap text-ink-soft">{{ r.prev_profit_fa }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+            {% if display_totals %}
+            <tfoot>
+              <tr>
+                <td class="px-3 py-2">جمع سال</td>
+                <td class="px-3 py-2 whitespace-nowrap">{{ display_totals.curr_sales_fa }}</td>
+                <td class="px-3 py-2 whitespace-nowrap">{{ display_totals.prev_sales_fa }}</td>
+                <td class="px-3 py-2 whitespace-nowrap">{{ display_totals.curr_purchase_fa }}</td>
+                <td class="px-3 py-2 whitespace-nowrap">{{ display_totals.prev_purchase_fa }}</td>
+                <td class="px-3 py-2 whitespace-nowrap">{{ display_totals.curr_profit_fa }}</td>
+                <td class="px-3 py-2 whitespace-nowrap">{{ display_totals.prev_profit_fa }}</td>
+              </tr>
+            </tfoot>
+            {% endif %}
+          </table>
+        </div>
+      </section>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

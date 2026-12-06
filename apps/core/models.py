@@ -60,6 +60,14 @@ class User(AbstractUser):
         return self.display_name or self.username
 
 
+def _business_logo_path(instance, filename: str) -> str:
+    import uuid as _uuid
+    from pathlib import Path as _Path
+
+    ext = _Path(filename).suffix.lower()[:8]
+    return f"logos/{instance.pk or 'new'}/{_uuid.uuid4().hex}{ext}"
+
+
 class Business(models.Model):
     """Business entity and Section 16 configuration."""
 
@@ -137,6 +145,9 @@ class Business(models.Model):
     )
     modules = models.JSONField(
         "ماژول‌ها (روشن/خاموش و محل منو)", default=dict, blank=True
+    )
+    logo = models.FileField(
+        "لوگوی کسب‌وکار", upload_to=_business_logo_path, blank=True, default="", max_length=255
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
