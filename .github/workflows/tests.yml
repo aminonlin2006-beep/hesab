@@ -75,9 +75,10 @@ jobs:
       - name: Lint (syntax errors and undefined names only)
         run: ruff check --select E9,F63,F7,F82 --output-format concise .
 
-      - name: "Database role (as on the server: hesabb with CREATEDB)"
+      - name: "Database roles (as on the server: hesabb with CREATEDB, hesabb_migrator)"
         run: |
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE hesabb LOGIN PASSWORD 'ci-pass' CREATEDB;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE hesabb_migrator LOGIN PASSWORD 'ci-pass' SUPERUSER;"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE hesabb_dev OWNER hesabb;"
           psql -h 127.0.0.1 -U postgres -d template1 -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
           psql -h 127.0.0.1 -U postgres -d hesabb_dev -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
