@@ -164,7 +164,7 @@ def test_entry_detail_links_source_and_print_page(client, manager_user):
     assert reverse("commerce:invoice_detail", args=[inv.id]) in html and "فاکتور مبدأ" in html
     assert "حذف این سند" not in html  # system-made: reversed from the invoice page
     printed = client.get(reverse("commerce:invoice_print", args=[inv.id])).content.decode()
-    assert "صورتحساب داخلی — غیرمالیاتی" in printed and "پانصد هزار تومان" in printed and "window.print()" in printed
+    assert "صورتحساب داخلی — غیرمالیاتی" in printed and "پانصد هزار تومان" in printed and "data-hesabb-print" in printed
 
 
 @pytest.mark.django_db
@@ -205,7 +205,7 @@ def test_report_pages_share_filters_print_and_excel(client, manager_user):
         assert resp.status_code == 200, url
         html = resp.content.decode()
         assert f">{title}</h1>" in html.replace("\n", ""), url
-        assert "window.print()" in html and ">نمایش</button>" in html, url
+        assert "data-hesabb-print" in html and ">نمایش</button>" in html, url
         assert ("export=xlsx" in html) is excel, url
     html = client.get(reverse("reporting:sales_purchase"), {"kind": "sales", "date_from": "1405/09/01"}).content.decode()
     assert "kind=sales&amp;date_from=1405%2F09%2F01&amp;export=xlsx" in html

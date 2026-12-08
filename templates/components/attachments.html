@@ -12,7 +12,7 @@ Photos are shrunk on the phone before upload (static/js/hesabb_forms.js → hesa
         {% if a.is_image %}<img src="{% url 'core:attachment_file' a.id %}" alt="{{ a.name }}" loading="lazy" class="w-full h-full object-cover">{% else %}PDF{% endif %}
       </a>
       {% if "post_document" in user_permissions %}
-      <form method="post" action="{% url 'core:attachment_delete' a.id %}" onsubmit="return confirm('این پیوست حذف شود؟')">
+      <form method="post" action="{% url 'core:attachment_delete' a.id %}" data-hesabb-confirm="این پیوست حذف شود؟">
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
         <button type="submit" class="w-full min-h-[40px] text-[12px] font-bold text-[#B91C1C]">حذف</button>
       </form>
@@ -28,7 +28,7 @@ Photos are shrunk on the phone before upload (static/js/hesabb_forms.js → hesa
     <input type="hidden" name="next" value="{{ request.path }}">
     <label class="min-h-[44px] px-4 rounded-field border border-dashed border-[#94A3B8] text-[14px] font-bold text-ink-soft flex items-center justify-center gap-1.5 cursor-pointer">
       <span>+ افزودن عکس یا PDF</span>
-      <input type="file" name="file" accept="image/*,application/pdf" class="sr-only" onchange="hesabbShrinkUpload(this)">
+      <input type="file" name="file" accept="image/*,application/pdf" class="sr-only" data-hesabb-shrink>
     </label>
   </form>
   {% endif %}

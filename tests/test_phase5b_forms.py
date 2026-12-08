@@ -618,7 +618,7 @@ def test_return_form_rejects_too_many_and_comma(client, manager_user):
     biz, purch, item = _return_env(manager_user)
     client.force_login(manager_user)
     html = _return_post(client, purch, "11", "review").content.decode()
-    assert "از ماندهٔ قابل برگشت" in html and 'x-data="{ q: \'11\'' in html
+    assert "از ماندهٔ قابل برگشت" in html and 'x-data="hesabbReturnRow(\'11\'' in html
     html = _return_post(client, purch, "1,5", "review").content.decode()
     assert "برای اعشار از ممیز «٫» یا نقطه استفاده کنید" in html
     html = _return_post(client, purch, "", "review").content.decode()

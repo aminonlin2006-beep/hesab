@@ -12,9 +12,6 @@
 <form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4"
       x-data="hesabbMultiPay({
         direction: '{{ form_values.direction }}',
-        rows: JSON.parse(document.getElementById('mp-rows').textContent),
-        cash: JSON.parse(document.getElementById('mp-cash').textContent),
-        bank: JSON.parse(document.getElementById('mp-bank').textContent),
         party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
         partyUrl: '{% url "commerce:party_search" %}'
       })">

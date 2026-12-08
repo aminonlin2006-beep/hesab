@@ -29,7 +29,7 @@
             <span class="text-[11.5px] text-ink-soft">ساخته‌شده در {{ pl.created_at|fa_jalali }}</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <button type="button" onclick="hesabbShare(this)" data-share-title="لینک عمومی سند" data-share-text="{{ request.scheme }}://{{ request.get_host }}{{ pl.get_public_path }}" class="min-h-[44px] px-3 rounded-field border border-line bg-surface text-[13px] font-bold text-ink">کپی لینک</button>
+            <button type="button" data-hesabb-share data-share-title="لینک عمومی سند" data-share-text="{{ request.scheme }}://{{ request.get_host }}{{ pl.get_public_path }}" class="min-h-[44px] px-3 rounded-field border border-line bg-surface text-[13px] font-bold text-ink">کپی لینک</button>
             {% if "post_document" in user_permissions %}
             <form method="post" action="{% url 'commerce:public_link_revoke' pl.id %}">
               {% csrf_token %}

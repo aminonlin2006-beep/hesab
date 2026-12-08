@@ -20,7 +20,7 @@
     {% include "components/icon.html" with name="chart" size="24" %}
     <span>گزارش‌ها</span>
   </button>
-  <a href="{% url 'core:dashboard' %}#all-sections" @click="if (window.location.pathname === '{% url 'core:dashboard' %}') { $event.preventDefault(); document.getElementById('all-sections')?.scrollIntoView({behavior:'smooth'}); }" class="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11.5px] text-ink-soft font-medium">
+  <a href="{% url 'core:dashboard' %}#all-sections" @click="goAllSections($event, '{% url 'core:dashboard' %}')" class="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11.5px] text-ink-soft font-medium">
     {% include "components/icon.html" with name="grid" size="24" %}
     <span>همه بخش‌ها</span>
   </a>

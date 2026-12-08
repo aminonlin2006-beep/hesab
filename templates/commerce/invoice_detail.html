@@ -13,7 +13,7 @@
   {% endwith %}
 
   <div class="grid grid-cols-2 sm:flex gap-2">
-    {% if share_text %}<button type="button" onclick="hesabbShare(this)" data-share-title="{{ invoice.get_invoice_type_display }}" data-share-text="{{ share_text }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="outArrow" size="18" %}<span>ارسال</span></button>{% endif %}
+    {% if share_text %}<button type="button" data-hesabb-share data-share-title="{{ invoice.get_invoice_type_display }}" data-share-text="{{ share_text }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="outArrow" size="18" %}<span>ارسال</span></button>{% endif %}
     <a href="{% url 'commerce:invoice_print' invoice.id %}" target="_blank" rel="noopener" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
     {% if can_edit_invoice %}
       <a href="{% url 'commerce:invoice_create' %}?type={{ invoice.invoice_type }}&amp;edit={{ invoice.id }}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="edit" size="18" %}<span>ویرایش</span></a>

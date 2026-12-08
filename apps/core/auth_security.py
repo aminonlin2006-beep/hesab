@@ -19,7 +19,20 @@ def normalize_login_username(value: str) -> str:
 
 
 def login_is_locked(username: str, ip_address: str | None) -> bool:
-    """Return whether this username/IP pair has five recent failures without success."""
+    """Return whether this username has five recent failures without success.
+
+    Failures are counted per username across all IPs. The previous
+    per-(username, IP) keying never tripped for sources behind a rotating-IP
+    egress (each attempt arrived from a new IP), so a distributed guessing
+    attack could try indefinitely. The IP is still recorded on every audit
+    event; only the lockout decision ignores it.
+
+    Trade-off: five failed attempts for one username — even from different
+    IPs — lock the account for 15 minutes, so an attacker can deliberately
+    lock a real user's account for a short time. For a small app with a
+    handful of users this is the right trade: the lock is only 15 minutes
+    and a successful login resets the counter.
+    """
     normalized = normalize_login_username(username)
     if not normalized:
         return False
@@ -29,10 +42,6 @@ def login_is_locked(username: str, ip_address: str | None) -> bool:
         created_at__gte=since,
         details__username_normalized=normalized,
     )
-    if ip_address:
-        events = events.filter(ip_address=ip_address)
-    else:
-        events = events.filter(ip_address__isnull=True)
     recent = list(events.order_by("-created_at", "-id").values_list("event_type", flat=True)[:LOCKOUT_LIMIT + 1])
     failures = 0
     for event_type in recent:

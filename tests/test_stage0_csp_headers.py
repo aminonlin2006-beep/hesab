@@ -1,0 +1,58 @@
+"""Stage 0 hardening: strict nonce CSP headers (django-csp 4.0).
+
+The login page must carry an enforcing Content-Security-Policy header with
+no 'unsafe-inline'/'unsafe-eval' in script-src, and /admin/ must be excluded
+(Django's admin templates use inline scripts and break under the strict
+policy). The vendored Alpine must be the 3.17.6 CSP build — the 3.14.9 CSP
+build cannot run the app (probe 6: 1/12 cases passed).
+"""
+
+import os
+
+import pytest
+from django.urls import reverse
+
+
+def _script_src(header):
+    for part in header.split(";"):
+        if part.strip().startswith("script-src"):
+            return part
+    return ""
+
+
+@pytest.mark.django_db
+def test_login_page_carries_enforcing_csp_header(client):
+    response = client.get(reverse("core:login"))
+    assert response.status_code == 200
+    assert "Content-Security-Policy" in response
+    assert "Content-Security-Policy-Report-Only" not in response
+    header = response["Content-Security-Policy"]
+    assert "default-src 'self'" in header
+    assert "script-src 'self'" in header
+    script_src = _script_src(header)
+    assert "unsafe-inline" not in script_src
+    assert "unsafe-eval" not in script_src
+    assert "style-src 'self' 'unsafe-inline'" in header
+    assert "object-src 'none'" in header
+    assert "frame-ancestors 'none'" in header
+    assert "upgrade-insecure-requests" in header
+
+
+@pytest.mark.django_db
+def test_admin_is_excluded_from_csp(client):
+    response = client.get("/admin/login/")
+    assert response.status_code == 200
+    assert "Content-Security-Policy" not in response
+    assert "Content-Security-Policy-Report-Only" not in response
+
+
+def test_vendored_alpine_is_the_csp_build():
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(repo, "static", "lib", "alpine.min.js")
+    with open(path, "rb") as f:
+        data = f.read()
+    # @alpinejs/csp@3.17.6 dist/cdn.min.js (sha256 4f1fac7f...892, verified
+    # against the npm release 2026-12-08). The 3.14.9 CSP build cannot run
+    # the app, and the standard 3.14.9 build is only 44,758 bytes.
+    assert b"3.17.6" in data
+    assert len(data) > 70000

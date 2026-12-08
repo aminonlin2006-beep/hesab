@@ -635,17 +635,29 @@
     };
   };
 
+  // ------------------------------------------------------------------ CSP build: Alpine expressions cannot
+  // call JSON.parse/document (probe 6: "Undefined variable"), so the
+  // x-data factories read their json_script data here, in plain JS,
+  // instead of receiving it through x-data arguments.
+  function readJson(id) {
+    var el = document.getElementById(id);
+    if (!el) return null;
+    try { return JSON.parse(el.textContent); } catch (e) { return null; }
+  }
+
   // ------------------------------------------------------------------ invoice form
   function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, searching: false, lastPrice: null }; }
 
   window.hesabbInvoiceForm = function (cfg) {
+    var initRows = readJson('invoice-rows') || [];
+    var initMeta = readJson('invoice-item-meta') || {};
     return {
       isPurchase: !!cfg.isPurchase,
-      meta: cfg.meta || {},
-      rows: (cfg.rows || []).map(function (r) {
+      meta: initMeta,
+      rows: initRows.map(function (r) {
         var row = Object.assign(blankRow(), r);
         row.more = !!(r.discount || r.description);
-        row.q = (cfg.meta[r.item] && cfg.meta[r.item].name) || '';
+        row.q = (initMeta[r.item] && initMeta[r.item].name) || '';
         return row;
       }),
       party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false },
@@ -823,6 +835,13 @@
       },
       units(row) { var m = row.item && this.meta[row.item]; return (m && m.units) || []; },
       unitLabel(row) { var m = row.item && this.meta[row.item]; return m ? (row.unit || m.unit) : ''; },
+      // CSP: the unit <select> used a two-statement @change with an arrow
+      // function — both are unparseable in the CSP build, so it is a method.
+      unitChanged(row, event) {
+        row.unit = event.target.value;
+        var self = this;
+        this.$nextTick(function () { self.refresh(); });
+      },
       count() { return fa(this.rows.length); },
       fa: fa
     };
@@ -832,7 +851,10 @@
   window.hesabbTxForm = function (cfg) {
     return {
       txType: cfg.txType,
-      roles: cfg.roles || {},
+      // CSP: tx_form used to pass roles as JSON.parse(document...) in the
+      // x-data argument; the factory reads the json_script itself now.
+      // Forms that pass roles inline (cheque_form, cheque_detail) win.
+      roles: cfg.roles || readJson('tx-roles') || {},
       party: { id: cfg.party ? String(cfg.party.id) : '', name: cfg.party ? cfg.party.name : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1 },
       searchSeq: 0,
       loading: false,
@@ -888,14 +910,49 @@
                sayad: r.sayad || '', bank: r.bank || '', due: r.due || '' };
     }
     base.direction = cfg.direction;
-    base.cashAccounts = cfg.cash || [];
-    base.bankAccounts = cfg.bank || [];
-    base.rows = (cfg.rows && cfg.rows.length ? cfg.rows : [{}]).map(mk);
+    // CSP: rows/cash/bank used to arrive as JSON.parse(document...) in the
+    // x-data argument; the factory reads the json_script blocks itself now.
+    base.cashAccounts = readJson('mp-cash') || [];
+    base.bankAccounts = readJson('mp-bank') || [];
+    var initRows = readJson('mp-rows');
+    base.rows = (initRows && initRows.length ? initRows : [{}]).map(mk);
     base.add = function () { this.rows.push(mk({})); };
     base.remove = function (i) { if (this.rows.length > 1) this.rows.splice(i, 1); };
     base.needsAccount = function (r) { return r.method !== 'cheque' || this.direction === 'out'; };
     base.accountsFor = function (r) { return r.method === 'cash' ? this.cashAccounts : this.bankAccounts; };
     return base;
+  };
+
+  // ------------------------------------------------------------------ manual journal entry (CSP: the
+  // x-data literal used JSON.parse(document...) plus shorthand methods —
+  // both unparseable in the CSP build — so it is a factory now).
+  window.hesabbJournalForm = function () {
+    return {
+      rows: readJson('journal-rows') || [],
+      add() { this.rows.push({ account: '', debit: '', credit: '', description: '' }); },
+      remove(i) { if (this.rows.length > 2) this.rows.splice(i, 1); }
+    };
+  };
+
+  // ------------------------------------------------------------------ opening balances (same CSP reason as above)
+  window.hesabbOpeningForm = function () {
+    return {
+      rows: readJson('opening-rows') || [],
+      add() { this.rows.push({ kind: 'cash_bank', target: '', party_mode: 'ar', direction: 'debit', qty: '', amount: '', description: '' }); },
+      remove(i) { if (this.rows.length > 1) this.rows.splice(i, 1); }
+    };
+  };
+
+  // ------------------------------------------------------------------ invoice return rows (CSP: the per-row
+  // stepper cannot call the window.hesabbQtyStep global from an Alpine
+  // expression — it lives on this small component instead).
+  window.hesabbReturnRow = function (qty, remainingMilli) {
+    return {
+      q: qty || '',
+      max: (typeof remainingMilli === 'number' ? remainingMilli : 0) / 1000,
+      step(d) { this.q = window.hesabbQtyStep(this.q, d, this.max); },
+      all() { this.q = window.hesabbQtyStep(0, this.max, this.max); }
+    };
   };
 
   // ------------------------------------------------------------------ quantity stepper (returns, stock count)
@@ -913,6 +970,61 @@
     if (window.getSelection && String(window.getSelection()).length) return;
     window.location.href = tr.getAttribute('data-href');
   }) || true;
+
+  // ------------------------------------------------------------------ CSP build: Alpine expressions cannot
+  // resolve window globals (probe 6: "Undefined variable"), so every
+  // x-data factory is registered here and called by name in templates.
+  // Registered once, on alpine:init (this file also loads non-deferred
+  // inside some templates, so the guard keeps a second run harmless).
+  if (!window.hesabbAlpineRegistered) {
+    window.hesabbAlpineRegistered = true;
+    document.addEventListener('alpine:init', function () {
+      if (!window.Alpine) return;
+      window.Alpine.data('jdatePicker', window.jdatePicker);
+      window.Alpine.data('hesabbInvoiceForm', window.hesabbInvoiceForm);
+      window.Alpine.data('hesabbTxForm', window.hesabbTxForm);
+      window.Alpine.data('hesabbAdjForm', window.hesabbAdjForm);
+      window.Alpine.data('hesabbMultiPay', window.hesabbMultiPay);
+      window.Alpine.data('hesabbJournalForm', window.hesabbJournalForm);
+      window.Alpine.data('hesabbOpeningForm', window.hesabbOpeningForm);
+      window.Alpine.data('hesabbReturnRow', window.hesabbReturnRow);
+    });
+  }
+
+  // ------------------------------------------------------------------ former inline handlers (CSP: no
+  // onclick/onsubmit/onchange attributes). One delegated listener per
+  // event, driven by data-* attributes set in the templates.
+  if (!window.hesabbInlineHandlers) {
+    window.hesabbInlineHandlers = true;
+    document.addEventListener('click', function (e) {
+      var el = e.target.closest && e.target.closest('[data-hesabb-share]');
+      if (el) { window.hesabbShare(el); return; }
+      el = e.target.closest && e.target.closest('[data-hesabb-print]');
+      if (el) { window.print(); return; }
+      el = e.target.closest && e.target.closest('[data-hesabb-back]');
+      if (el) {
+        if (document.referrer && document.referrer.indexOf(location.host) !== -1 && history.length > 1) {
+          e.preventDefault();
+          history.back();
+        }
+        return;
+      }
+      el = e.target.closest && e.target.closest('[data-hesabb-fill-note]');
+      if (el) {
+        var label = el.closest('label');
+        var ta = label && label.querySelector('textarea');
+        if (ta) ta.value = el.textContent;
+      }
+    });
+    document.addEventListener('submit', function (e) {
+      var form = e.target && e.target.closest ? e.target.closest('form[data-hesabb-confirm]') : null;
+      if (form && !window.confirm(form.getAttribute('data-hesabb-confirm'))) e.preventDefault();
+    });
+    document.addEventListener('change', function (e) {
+      var input = e.target && e.target.closest ? e.target.closest('[data-hesabb-shrink]') : null;
+      if (input) window.hesabbShrinkUpload(input);
+    });
+  }
 })();
 
 // ------------------------------------------------------------------ batch 4: attachments + sharing

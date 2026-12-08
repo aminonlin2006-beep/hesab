@@ -191,14 +191,15 @@ def test_security_settings_and_vps_hosts():
 def test_pwa_rtl_viewport_and_static_only_worker():
     root = Path(__file__).resolve().parents[1]
     template = (root / "templates/base.html").read_text(encoding="utf-8")
+    shell = (root / "static/js/hesabb_shell.js").read_text(encoding="utf-8")
     worker = (root / "static/sw.js").read_text(encoding="utf-8")
     assert 'dir="rtl"' in template
     assert 'name="viewport"' in template
-    assert "navigator.serviceWorker.register" in template
+    assert "navigator.serviceWorker.register" in shell
     assert (root / "static/manifest.webmanifest").is_file()
     assert "request.method !== 'GET'" in worker
     assert "url.pathname.startsWith(STATIC_PREFIX)" in worker
-    assert "localStorage.clear()" in template and "sessionStorage.clear()" in template
+    assert "localStorage.clear()" in shell and "sessionStorage.clear()" in shell
     assert "lg:" in template or "md:" in template
 
 
