@@ -186,6 +186,58 @@
     return m ? m[1] : '';
   }
 
+  // ------------------------------------------------------------------
+  // One fetch wrapper for every non-download fetch in the app.
+  // `hesabbFetch` is the only place a raw fetch() is issued: it marks
+  // the request as ours (X-Requested-With) and, critically, it gives
+  // the request a deadline. A fetch() with no timeout can hang forever
+  // (hung connection, dropped transport) and every caller below restores
+  // its busy state only on settle — so a no-timeout fetch is an
+  // un-stickable busy button. With AbortController the promise always
+  // settles and the caller's finally always runs.
+  //
+  // Timeouts: 30 s for ordinary calls, 60 s for downloads (a report
+  // export can take time to generate server-side). The per-call
+  // `opts.timeoutMs` overrides; `opts.signal` is not supported —
+  // callers do not own the signal here.
+  var FETCH_TIMEOUT_MS = 30000;
+  var DOWNLOAD_TIMEOUT_MS = 60000;
+
+  function hesabbFetch(url, opts) {
+    opts = opts || {};
+    var timeoutMs = opts.timeoutMs;
+    if (typeof timeoutMs !== 'number' || timeoutMs <= 0) timeoutMs = FETCH_TIMEOUT_MS;
+    var headers = {};
+    if (opts.headers) {
+      for (var k in opts.headers) {
+        if (Object.prototype.hasOwnProperty.call(opts.headers, k)) headers[k] = opts.headers[k];
+      }
+    }
+    if (!headers['X-Requested-With']) headers['X-Requested-With'] = 'fetch';
+    var controller = null;
+    var timer = null;
+    var signal;
+    if (typeof AbortController === 'function') {
+      try {
+        controller = new AbortController();
+        signal = controller.signal;
+        timer = window.setTimeout(function () { controller.abort(); }, timeoutMs);
+      } catch (e) { /* AbortController unavailable: proceed without a deadline */ }
+    }
+    var request = { credentials: opts.credentials || 'same-origin', headers: headers };
+    if (opts.method) request.method = opts.method;
+    if (opts.body) request.body = opts.body;
+    if (signal) request.signal = signal;
+    function clear() {
+      // The round-3 test harness stubs `window` without clearTimeout;
+      // guard it so a stubbed environment never throws here.
+      if (timer != null) {
+        try { if (typeof window.clearTimeout === 'function') window.clearTimeout(timer); } catch (e) { /* never break settle */ }
+      }
+    }
+    return fetch(url, request).then(function (resp) { clear(); return resp; }, function (err) { clear(); throw err; });
+  }
+
   // Fetch a download instead of navigating to it, so success is known:
   // file received -> trigger the browser download and toast once;
   // anything else -> restore silently, no toast. `restore` is the
@@ -206,7 +258,11 @@
       opts.method = req.method || 'POST';
       if (req.body) opts.body = req.body;
     }
-    fetch(url, opts).then(function (resp) {
+    // Downloads get the longer deadline: the file is generated on the
+    // server and can be slow. The 10 s silent fallback and the 30 s
+    // watchdog below are pinned behaviour and still apply.
+    opts.timeoutMs = DOWNLOAD_TIMEOUT_MS;
+    hesabbFetch(url, opts).then(function (resp) {
       if (!resp.ok) { reportError(new Error('download HTTP ' + resp.status), 'download-fetch'); finish(false); return null; }
       var ct = '';
       try { ct = (resp.headers.get('content-type') || '').toLowerCase(); } catch (e) { /* no headers */ }
@@ -299,7 +355,7 @@
         }
       });
 
-      if (submitter) setBusyLabel(submitter, label);
+      if (submitter && !hasHtmxIndicator(submitter)) setBusyLabel(submitter, label);
 
       if (isDownload) {
         // Fetch the file instead of navigating: only a 2xx non-HTML
@@ -368,6 +424,15 @@
     // and «بررسی دوباره» was completely silent (2026-12-08 audit).
     // htmx's own lifecycle events cover both — and any future hx-*
     // action — in one place.
+    // True when the element declares an htmx indicator inside it
+    // (hx-indicator spinner child). htmx's own CSS reveals that child
+    // while the request runs; swapping the label over it would destroy
+    // the spinner, so the label swap is skipped there and the
+    // framework's visual is the feedback.
+    function hasHtmxIndicator(elt) {
+      try { return !!elt.querySelector('.htmx-indicator'); } catch (e) { return false; }
+    }
+
     function htmxBusy(elt) {
       if (!elt) return;
       if (elt.tagName === 'FORM') {
@@ -379,12 +444,12 @@
           if (!btn.disabled) { btn.setAttribute('data-busy-disabled', '1'); btn.disabled = true; }
         });
         var sub = elt.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
-        if (sub) setBusyLabel(sub, 'در حال بارگذاری…');
+        if (sub && !hasHtmxIndicator(sub)) setBusyLabel(sub, 'در حال بارگذاری…');
         return;
       }
       if (elt.tagName === 'BUTTON' || (elt.tagName === 'INPUT' && elt.type === 'submit')) {
         if (elt.hasAttribute('data-label') || elt.hasAttribute('data-label-html')) return;
-        setBusyLabel(elt, 'در حال بارگذاری…');
+        if (!hasHtmxIndicator(elt)) setBusyLabel(elt, 'در حال بارگذاری…');
         if (!elt.disabled) { elt.setAttribute('data-busy-disabled', '1'); elt.disabled = true; }
         return;
       }
@@ -419,6 +484,47 @@
     }
     document.addEventListener('htmx:responseError', htmxFailed);
     document.addEventListener('htmx:sendError', htmxFailed);
+    // htmx.config.timeout (30 s, set in base.html) settles a hung or
+    // dropped request as a timeout — same restore + error toast as any
+    // other failure. This is the guaranteed settle for htmx: no
+    // request can stay pending forever.
+    document.addEventListener('htmx:timeout', htmxFailed);
+
+    // Last resort for the one case htmx fires no event for: if
+    // XMLHttpRequest.send() throws synchronously, htmx never fires
+    // afterRequest/responseError/sendError, so even htmx's own
+    // indicator and disabled state would stick. A global error
+    // handler — event-driven, not a timer — restores exactly the
+    // elements this mechanism marked busy and reports the failure.
+    // It acts only when something is actually pending, so unrelated
+    // errors stay silent. Both hx actions are idempotent GETs, so a
+    // restore on a false positive is harmless.
+    window.addEventListener('error', function (event) {
+      var restored = false;
+      document.querySelectorAll('[data-label], [data-label-html]').forEach(function (el) {
+        if (el.tagName === 'BUTTON' || (el.tagName === 'INPUT' && el.type === 'submit')) {
+          restoreButton(el);
+          restored = true;
+        }
+      });
+      document.querySelectorAll('form[aria-busy="true"], a[data-download][aria-busy="true"]').forEach(function (el) {
+        if (el.tagName === 'FORM') restoreForm(el); else restoreLink(el);
+        restored = true;
+      });
+      document.querySelectorAll('.htmx-request').forEach(function (el) {
+        if (el.classList) el.classList.remove('htmx-request');
+        restored = true;
+      });
+      document.querySelectorAll('[data-disabled-by-htmx]').forEach(function (el) {
+        el.removeAttribute('data-disabled-by-htmx');
+        el.disabled = false;
+        restored = true;
+      });
+      if (restored) {
+        reportError((event && event.error) || new Error('uncaught error while a request was pending'), 'window-error');
+        window.hesabbToast(NET_ERROR_MSG, 'error');
+      }
+    });
   }
 
   // ------------------------------------------------------------------ Jalali calendar
@@ -559,7 +665,7 @@
         if (!cfg.lastPriceUrl || !row || !row.item) { if (row) row.lastPrice = null; return; }
         try {
           var qs = '?item_id=' + encodeURIComponent(row.item) + (this.party.id ? '&party_id=' + encodeURIComponent(this.party.id) : '');
-          var resp = await fetch(cfg.lastPriceUrl + qs, { headers: { 'X-Requested-With': 'fetch' } });
+          var resp = await hesabbFetch(cfg.lastPriceUrl + qs);
           if (!resp.ok) return;
           row.lastPrice = await resp.json();
         } catch (e) { /* silent: last price is only a hint, not a user action */ }
@@ -568,7 +674,7 @@
         var mine = ++this.seq;
         this.loading = true;
         try {
-          var resp = await fetch(cfg.previewUrl, { method: 'POST', body: new FormData(this.$refs.form), headers: { 'X-Requested-With': 'fetch' } });
+          var resp = await hesabbFetch(cfg.previewUrl, { method: 'POST', body: new FormData(this.$refs.form) });
           if (!resp.ok) {
             if (mine === this.seq) window.hesabbToast(NET_ERROR_MSG, 'error');
             return;
@@ -591,7 +697,7 @@
         // 2026-12-08: never seen in snapshots or an 8s wait).
         state.open = true;
         try {
-          var resp = await fetch(url + '?q=' + encodeURIComponent(state.q || '') + (extra || ''), { headers: { 'X-Requested-With': 'fetch' } });
+          var resp = await hesabbFetch(url + '?q=' + encodeURIComponent(state.q || '') + (extra || ''));
           if (!resp.ok) {
             if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
             return;
@@ -655,7 +761,7 @@
         var token = this.$refs.form.querySelector('[name=csrfmiddlewaretoken]');
         var resp;
         try {
-          resp = await fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': token ? token.value : '' } });
+          resp = await hesabbFetch(url, { method: 'POST', body: body, headers: { 'X-CSRFToken': token ? token.value : '' } });
         } catch (e) {
           throw new Error(NET_ERROR_MSG);
         }
@@ -738,7 +844,7 @@
         var mine = ++this.searchSeq, state = this.party;
         this.loading = true;
         try {
-          var resp = await fetch(cfg.partyUrl + '?role=' + this.role() + '&q=' + encodeURIComponent(state.q || ''), { headers: { 'X-Requested-With': 'fetch' } });
+          var resp = await hesabbFetch(cfg.partyUrl + '?role=' + this.role() + '&q=' + encodeURIComponent(state.q || ''));
           if (!resp.ok) {
             if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
             return;
