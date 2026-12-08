@@ -9,11 +9,12 @@
   // ------------------------------------------------------------------ Toast notifications
   // Same message shown at most once per 8s: fast typing / offline retries
   // used to stack identical network-error toasts.
-  var lastToastText = '', lastToastAt = 0;
-  window.hesabbToast = function (text, kind) {
+  var lastToastText = '', lastToastAt = 0, lastToastEl = null;
+  window.hesabbToast = function (text, kind, opts) {
     if (!text) return;
     var now = Date.now();
     if (String(text) === lastToastText && now - lastToastAt < 8000) return;
+    var prevText = lastToastText;
     lastToastText = String(text);
     lastToastAt = now;
     var root = document.getElementById('hesabb-toast-root');
@@ -21,6 +22,11 @@
       root = document.createElement('div');
       root.id = 'hesabb-toast-root';
       document.body.appendChild(root);
+    }
+    // A still-visible toast with the same text is replaced instead of
+    // stacked: a sticky toast would otherwise pile up on repeat actions.
+    if (lastToastEl && lastToastEl.parentNode && String(text) === prevText) {
+      lastToastEl.parentNode.removeChild(lastToastEl);
     }
     var k = kind || 'success';
     var cls = k === 'error'
@@ -52,7 +58,14 @@
     el.appendChild(span);
     el.appendChild(closeBtn);
     root.appendChild(el);
-    window.setTimeout(dismiss, 4000);
+    lastToastEl = el;
+    // Download confirmations stay until dismissed (opts.sticky): the toast
+    // used to auto-dismiss after 4s, but the file arrives ~1s after the
+    // click and the user looks back later — a 4s toast was already gone
+    // (staging re-test 2026-12-08: clicked once, waited 15s, no toast
+    // seen, although the file had arrived). Other toasts keep the 4s
+    // auto-dismiss.
+    if (!(opts && opts.sticky)) window.setTimeout(dismiss, 4000);
   };
 
   // ------------------------------------------------------------------ Global submit & download feedback
@@ -111,6 +124,12 @@
   // (network error, error status, an HTML login/error page) restores
   // silently with no toast. The focus handler stays as a fallback for
   // any download that bypasses fetch (modified click, target=_blank).
+  // Round 2 (2026-12-08): the fetch path worked — the toast fired — but
+  // it auto-dismissed after 4s while the browser test looked back after
+  // a 10–15s wait, so it was already gone (reproduced with the real page
+  // HTML + real JS in jsdom: toast visible ~0.5–4.5s after the click,
+  // gone by 5s). The download toast therefore stays until dismissed
+  // (sticky), so it is still on screen whenever the user looks back.
   var DOWNLOAD_DONE_MSG = 'فایل دانلود شد.';
 
   function downloadFilename(resp) {
@@ -137,7 +156,7 @@
       if (done) return;
       done = true;
       restore(element);
-      if (ok) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success');
+      if (ok) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success', { sticky: true });
     }
     var opts = { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } };
     if (req) {
@@ -276,7 +295,7 @@
       var restored = false;
       document.querySelectorAll('form[data-download][aria-busy="true"]').forEach(function (f) { restoreForm(f); restored = true; });
       document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(function (l) { restoreLink(l); restored = true; });
-      if (restored) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success');
+      if (restored) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success', { sticky: true });
     });
   }
 

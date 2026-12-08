@@ -7,9 +7,13 @@
 //
 // Usage: node tests/download_toast_harness.js <scenario> [js-path]
 //   scenarios: link-ok, link-404, link-html, link-error, form-ok,
-//              focus-fallback, double-click, slow-fetch
+//              focus-fallback, double-click, slow-fetch, link-ok-sticky,
+//              double-download-late
 // Prints one JSON line:
-//   {toasts, fetchCalls, downloads, busy, labelRestored, prevented}
+//   {toasts, toastsVisible, fetchCalls, downloads, busy, labelRestored, prevented}
+// `toasts` is every toast ever shown; `toastsVisible` is what is still in
+// the DOM at the end (round 2: a sticky toast must still be visible after
+// a 15s wait, and a repeat download must replace it, not stack it).
 // Exit 0 always (assertions live in tests/test_ui1_download_toast.py).
 'use strict';
 
@@ -42,6 +46,12 @@ function advance(ms) {
   }
   now = target;
 }
+
+// hesabbToast dedupes with Date.now(): align it with the virtual clock so
+// the 8s dedupe and the 4s dismiss share one timeline (in the browser both
+// use the real clock; without this, two downloads 10s apart in virtual
+// time would still be deduped by real time).
+Date.now = () => now;
 
 // ---------------------------------------------------------------- element stub
 const byId = {};
@@ -212,6 +222,16 @@ function collectToasts() {
     toasts.push(span ? span.textContent : '');
   }
 }
+// Toasts still in the DOM right now (round 2: a sticky download toast must
+// still be visible after a 15s wait; a replaced one must not stack).
+function toastsVisible() {
+  const root = documentStub.getElementById('hesabb-toast-root');
+  if (!root) return [];
+  return root.children.map((toastEl) => {
+    const span = toastEl.children[0];
+    return span ? span.textContent : '';
+  });
+}
 
 function dispatchDoc(type, ev) {
   for (const fn of docListeners[type] || []) fn(ev);
@@ -237,7 +257,7 @@ async function main() {
   let button = null;
   let prevented = false;
 
-  if (SCENARIO.startsWith('link') || SCENARIO === 'focus-fallback' || SCENARIO === 'double-click' || SCENARIO === 'slow-fetch') {
+  if (SCENARIO.startsWith('link') || SCENARIO === 'focus-fallback' || SCENARIO === 'double-click' || SCENARIO === 'slow-fetch' || SCENARIO === 'double-download-late') {
     link = makeElement('a');
     link.setAttribute('data-download', '');
     link.href = 'https://example.test/reporting/sales-purchase/?export=xlsx';
@@ -274,6 +294,26 @@ async function main() {
   await tick();
   collectToasts();
 
+  if (SCENARIO === 'link-ok-sticky') {
+    // Round 2: the download toast is sticky now — still on screen after
+    // a 15s wait (the old 4s auto-dismiss was already gone by then).
+    advance(15000);
+    collectToasts();
+  }
+
+  if (SCENARIO === 'double-download-late') {
+    // First download done; 10s later (past the 8s dedupe) a second
+    // download fires a fresh toast that REPLACES the first one instead
+    // of stacking next to it.
+    advance(10000);
+    collectToasts();
+    const ev2 = fakeEvent(link);
+    dispatchDoc('click', ev2);
+    await tick();
+    await tick();
+    collectToasts();
+  }
+
   if (SCENARIO === 'focus-fallback') {
     // No fetch resolution and no focus yet: nothing toasted, still busy.
     // A focus event (e.g. the download bypassed fetch) restores + toasts.
@@ -292,7 +332,7 @@ async function main() {
       // state instead of crashing, so the harness doubles as the
       // reproduction of the original bug.
       console.log(JSON.stringify({
-        toasts, fetchCalls: fetchCalls.length, downloads: [],
+        toasts, toastsVisible: toastsVisible(), fetchCalls: fetchCalls.length, downloads: [],
         busy: link.getAttribute('aria-busy'), labelRestored: link.innerHTML === 'خروجی اکسل',
         prevented, afterFallback, noFetchIssued: true,
       }));
@@ -305,6 +345,7 @@ async function main() {
     collectToasts();
     console.log(JSON.stringify({
       toasts,
+      toastsVisible: toastsVisible(),
       fetchCalls: fetchCalls.length,
       downloads: anchorClicks.map((a) => a.download),
       busy: link.getAttribute('aria-busy'),
@@ -317,6 +358,7 @@ async function main() {
 
   console.log(JSON.stringify({
     toasts,
+    toastsVisible: toastsVisible(),
     fetchCalls: fetchCalls.length,
     downloads: anchorClicks.map((a) => a.download),
     busy: link ? link.getAttribute('aria-busy') : form.getAttribute('aria-busy'),
