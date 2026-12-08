@@ -6,9 +6,14 @@ Failures found on staging (desktop 1920x1000, http://194.60.231.142.nip.io/):
    window.prompt (auto-dismissed by automated browsers, poor UX).
    Fixed with an in-page share dialog (textarea + execCommand copy).
 2. No toast ever appeared: hesabbToast was only called on error paths.
-   Downloads now toast on focus-restore; share/copy already toasted;
-   public-link creation keeps its Django-messages banner (one feedback
-   per action, not two).
+   Downloads first toasted on focus-restore, but a download navigation
+   does not blur the window in Chrome, so the focus handler never fired
+   and the 10s fallback restored silently (staging re-test 2026-12-08:
+   clicked twice, restored, no toast). Downloads are now fetched: a 2xx
+   non-HTML response proves the file arrived, so the toast fires once
+   then; failures restore silently. The focus handler stays as a
+   fallback for downloads that bypass fetch. See
+   tests/test_ui1_download_toast.py for the behaviour tests.
 3. Ledger reports showed "تهیه‌شده در —": _report_header.html rendered
    the span unconditionally although ledger reports set no generated_at.
    The span is now hidden when generated_at is absent (template only;
@@ -93,14 +98,19 @@ def test_share_fallback_is_in_page_dialog_not_prompt():
 
 
 def test_download_restore_toasts_once():
-    """A download has no Django-messages banner, so the focus-restore
-    (the only signal the browser handed the file over) toasts once.
-    The 10s fallback restores silently: no signal, no toast."""
+    """A download has no Django-messages banner, so the confirmed
+    download toasts once. The toast text lives in one constant
+    (DOWNLOAD_DONE_MSG) used by both the fetch-success path — the
+    primary signal, since a download navigation does not blur the
+    window in Chrome and the old focus-only toast never fired — and
+    the focus-restore fallback. The 10s fallback restores silently:
+    no signal, no toast."""
     src = _js()
     assert "فایل دانلود شد." in src
-    focus = src.index("addEventListener('focus'")
-    assert "فایل دانلود شد." in src[focus:]
     assert src.count("فایل دانلود شد.") == 1
+    assert "DOWNLOAD_DONE_MSG" in src
+    assert "downloadViaFetch" in src
+    assert src.count("hesabbToast(DOWNLOAD_DONE_MSG") == 2
 
 
 # ------------------------------------------------------------------ 3. report header

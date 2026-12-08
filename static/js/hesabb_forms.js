@@ -101,6 +101,72 @@
     }
   }
 
+  // Downloads: the browser gives no event when a file download finishes,
+  // and — unlike the old assumption — navigating to an attachment does NOT
+  // blur the window, so the focus handler below never fires for a
+  // download in Chrome: the button just restored silently after the 10s
+  // fallback (staging re-test 2026-12-08: clicked twice, restored, no
+  // toast). Fetch the file instead: a 2xx non-HTML response proves the
+  // server handed the file over, so toast once then. Anything else
+  // (network error, error status, an HTML login/error page) restores
+  // silently with no toast. The focus handler stays as a fallback for
+  // any download that bypasses fetch (modified click, target=_blank).
+  var DOWNLOAD_DONE_MSG = 'فایل دانلود شد.';
+
+  function downloadFilename(resp) {
+    var cd = '';
+    try { cd = resp.headers.get('content-disposition') || ''; } catch (e) { /* no headers */ }
+    var m = /filename\*\s*=\s*UTF-8''([^;\s]+)/i.exec(cd);
+    if (m) {
+      try { return decodeURIComponent(m[1]); } catch (e) { /* fall through */ }
+    }
+    m = /filename\s*=\s*"([^"]*)"/i.exec(cd);
+    if (m && m[1]) return m[1];
+    m = /filename\s*=\s*([^;\s]+)/i.exec(cd);
+    return m ? m[1] : '';
+  }
+
+  // Fetch a download instead of navigating to it, so success is known:
+  // file received -> trigger the browser download and toast once;
+  // anything else -> restore silently, no toast. `restore` is the
+  // form/link restore function; the 10s fallback may already have
+  // restored the button, which is fine (restore is idempotent).
+  function downloadViaFetch(url, req, element, restore) {
+    var done = false;
+    function finish(ok) {
+      if (done) return;
+      done = true;
+      restore(element);
+      if (ok) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success');
+    }
+    var opts = { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } };
+    if (req) {
+      opts.method = req.method || 'POST';
+      if (req.body) opts.body = req.body;
+    }
+    fetch(url, opts).then(function (resp) {
+      if (!resp.ok) { finish(false); return null; }
+      var ct = '';
+      try { ct = (resp.headers.get('content-type') || '').toLowerCase(); } catch (e) { /* no headers */ }
+      // An expired session redirects to the login page and a server error
+      // renders an HTML page: both come back 200 text/html, and neither
+      // is a file, so neither may toast.
+      if (ct.indexOf('text/html') !== -1) { finish(false); return null; }
+      return resp.blob().then(function (blob) {
+        var name = downloadFilename(resp) || 'download';
+        var objUrl = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = objUrl;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(objUrl); }, 1000);
+        finish(true);
+      });
+    }).catch(function () { finish(false); });
+  }
+
   if (!window.hesabbSubmitGuard) {
     window.hesabbSubmitGuard = true;
 
@@ -155,8 +221,13 @@
       }
 
       if (isDownload) {
-        // 10s fallback only: the download itself gives no completion event,
-        // so restore early when the window regains focus (see focus handler).
+        // Fetch the file instead of navigating: only a 2xx non-HTML
+        // response proves the download really started (see
+        // downloadViaFetch). The 10s fallback still restores the button
+        // silently if the server is slow; the toast fires when the file
+        // arrives, even after the fallback.
+        e.preventDefault();
+        downloadViaFetch(form.action, { method: method, body: new FormData(form) }, form, restoreForm);
         window.setTimeout(function () { restoreForm(form); }, 10000);
       }
     }, false);
@@ -164,6 +235,11 @@
     document.addEventListener('click', function (e) {
       var link = e.target && e.target.closest ? e.target.closest('a[data-download]') : null;
       if (!link || e.defaultPrevented) return;
+      // A modified click (new tab / window) or a targeted link is the
+      // browser's own download flow: leave it alone instead of fetching
+      // in this tab.
+      if ((e.button !== undefined && e.button !== 0) || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if (link.target && link.target !== '_self') return;
       if (link.getAttribute('aria-busy') === 'true') {
         e.preventDefault();
         return;
@@ -174,6 +250,12 @@
       link.innerHTML = '<span style="display:inline-flex;align-items:center;justify-content:center;gap:6px">' + SPINNER_SVG + '<span>در حال آماده‌سازی فایل…</span></span>';
       link.style.pointerEvents = 'none';
       link.style.opacity = '0.7';
+      // Fetch the file instead of navigating: only a 2xx non-HTML
+      // response proves the download really started (see
+      // downloadViaFetch). The 10s fallback still restores the link
+      // silently if the server is slow.
+      e.preventDefault();
+      downloadViaFetch(link.href, null, link, restoreLink);
       window.setTimeout(function () { restoreLink(link); }, 10000);
     }, false);
 
@@ -184,15 +266,17 @@
 
     // A download dialog takes focus away and returns it when dismissed;
     // restore the button then instead of waiting out the 10s fallback.
-    // Returning focus is the only signal that the browser handed the file
-    // to the user, so toast once here (the 10s fallback restores silently:
-    // no signal, no toast). Downloads have no Django-messages banner, so
-    // this toast is the one feedback for the action, not a duplicate.
+    // This is only a fallback now: downloads are fetched (see
+    // downloadViaFetch), which toasts on a confirmed file response. The
+    // focus path still toasts for any download that bypassed fetch
+    // (modified click, target=_blank). Downloads have no Django-messages
+    // banner, so this toast is the one feedback for the action, not a
+    // duplicate.
     window.addEventListener('focus', function () {
       var restored = false;
       document.querySelectorAll('form[data-download][aria-busy="true"]').forEach(function (f) { restoreForm(f); restored = true; });
       document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(function (l) { restoreLink(l); restored = true; });
-      if (restored) window.hesabbToast('فایل دانلود شد.', 'success');
+      if (restored) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success');
     });
   }
 
@@ -360,6 +444,11 @@
         var mine = ++this.searchSeq;
         this.loading = true;
         state.searching = true;
+        // Open the dropdown now: the «در حال جست‌وجو…» empty state lives
+        // inside it, and open was only set after results arrived — so on
+        // a fresh search the indicator was never visible (staging re-test
+        // 2026-12-08: never seen in snapshots or an 8s wait).
+        state.open = true;
         try {
           var resp = await fetch(url + '?q=' + encodeURIComponent(state.q || '') + (extra || ''), { headers: { 'X-Requested-With': 'fetch' } });
           if (!resp.ok) {
