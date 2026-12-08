@@ -42,8 +42,12 @@ _CSP_DIRECTIVES = {
     "base-uri": [SELF],
     "form-action": [SELF],
     "frame-ancestors": [NONE],
-    "upgrade-insecure-requests": True,
 }
+# upgrade-insecure-requests only when HTTPS is configured (HESABB_SECURE_SSL):
+# on an HTTP-only deployment there is no HTTPS to upgrade to, and the
+# directive would break every same-origin subresource. (CodeRabbit PR #3.)
+if HESABB_SECURE_SSL:
+    _CSP_DIRECTIVES["upgrade-insecure-requests"] = True
 _CSP_EXCLUDE_URL_PREFIXES = ["/admin"]
 if os.environ.get("HESABB_CSP_REPORT_ONLY", "false").strip().lower() in {"1", "true", "yes", "on"}:
     CONTENT_SECURITY_POLICY_REPORT_ONLY = {

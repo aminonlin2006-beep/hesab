@@ -1016,10 +1016,17 @@
         if (ta) ta.value = el.textContent;
       }
     });
+    // The confirm listener runs in the CAPTURE phase so it fires before
+    // the submit busy guard above (same target, bubble phase): on
+    // cancellation preventDefault() makes the guard return early via its
+    // defaultPrevented check, so the button is never disabled and the
+    // form never sticks busy. Accepted confirmations continue to the
+    // guard as before. (CodeRabbit PR #3: the bubble-phase order left a
+    // cancelled delete with a disabled button until reload.)
     document.addEventListener('submit', function (e) {
       var form = e.target && e.target.closest ? e.target.closest('form[data-hesabb-confirm]') : null;
       if (form && !window.confirm(form.getAttribute('data-hesabb-confirm'))) e.preventDefault();
-    });
+    }, true);
     document.addEventListener('change', function (e) {
       var input = e.target && e.target.closest ? e.target.closest('[data-hesabb-shrink]') : null;
       if (input) window.hesabbShrinkUpload(input);

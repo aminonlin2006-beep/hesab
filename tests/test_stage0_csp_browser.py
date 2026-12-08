@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import time
 import urllib.request
 
@@ -61,7 +62,9 @@ def _start_runserver():
     env["DB_HOST"] = "127.0.0.1"
     env["DB_PORT"] = "5432"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    venv_python = os.path.expanduser("~/workspace/hesab-test-venv/bin/python")
+    # Same interpreter as pytest (the venv running the suite), not a
+    # hardcoded venv path. (CodeRabbit PR #3.)
+    venv_python = sys.executable
     proc = subprocess.Popen(
         [venv_python, os.path.join(REPO, "manage.py"), "runserver",
          "127.0.0.1:8124", "--insecure", "--noreload"],

@@ -35,7 +35,11 @@ def test_login_page_carries_enforcing_csp_header(client):
     assert "style-src 'self' 'unsafe-inline'" in header
     assert "object-src 'none'" in header
     assert "frame-ancestors 'none'" in header
-    assert "upgrade-insecure-requests" in header
+    # upgrade-insecure-requests is ABSENT by default: the test env is
+    # HTTP-only (HESABB_SECURE_SSL unset) and the directive is only sent
+    # when HTTPS is configured (CodeRabbit PR #3 finding 1); presence
+    # with HESABB_SECURE_SSL=1 is covered by test_stage0_csp_upgrade.py.
+    assert "upgrade-insecure-requests" not in header
 
 
 @pytest.mark.django_db

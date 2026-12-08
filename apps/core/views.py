@@ -44,7 +44,22 @@ def login_view(request: HttpRequest) -> HttpResponse:
         attempted_username = (request.POST.get("username") or "").strip()
         if login_is_locked(attempted_username, ip_addr):
             audit_login_failure(attempted_username, ip_addr, locked=True)
-            form.add_error(None, "تلاش‌های ورود بیش از حد بوده است؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.")
+            # Locked already: do NOT validate the bound form. Rendering
+            # form.non_field_errors would run AuthenticationForm.clean()
+            # (a credential check) and show the invalid-login error next
+            # to the lockout message — even when the password was right.
+            # An unbound form renders no errors and triggers no
+            # authentication; the message travels as template context
+            # because the guest layout has no messages block (base.html
+            # renders messages only when authenticated). (CodeRabbit PR #3.)
+            return render(
+                request,
+                "core/login.html",
+                {
+                    "form": HesabbAuthenticationForm(request),
+                    "lockout_message": "تلاش‌های ورود بیش از حد بوده است؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.",
+                },
+            )
         elif form.is_valid():
             user = form.get_user()
             auth_login(request, user)
