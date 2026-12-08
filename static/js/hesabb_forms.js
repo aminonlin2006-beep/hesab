@@ -9,11 +9,12 @@
   // ------------------------------------------------------------------ Toast notifications
   // Same message shown at most once per 8s: fast typing / offline retries
   // used to stack identical network-error toasts.
-  var lastToastText = '', lastToastAt = 0;
-  window.hesabbToast = function (text, kind) {
+  var lastToastText = '', lastToastAt = 0, lastToastEl = null;
+  window.hesabbToast = function (text, kind, opts) {
     if (!text) return;
     var now = Date.now();
     if (String(text) === lastToastText && now - lastToastAt < 8000) return;
+    var prevText = lastToastText;
     lastToastText = String(text);
     lastToastAt = now;
     var root = document.getElementById('hesabb-toast-root');
@@ -21,6 +22,11 @@
       root = document.createElement('div');
       root.id = 'hesabb-toast-root';
       document.body.appendChild(root);
+    }
+    // A still-visible toast with the same text is replaced instead of
+    // stacked: a sticky toast would otherwise pile up on repeat actions.
+    if (lastToastEl && lastToastEl.parentNode && String(text) === prevText) {
+      lastToastEl.parentNode.removeChild(lastToastEl);
     }
     var k = kind || 'success';
     var cls = k === 'error'
@@ -52,7 +58,14 @@
     el.appendChild(span);
     el.appendChild(closeBtn);
     root.appendChild(el);
-    window.setTimeout(dismiss, 4000);
+    lastToastEl = el;
+    // Download confirmations stay until dismissed (opts.sticky): the toast
+    // used to auto-dismiss after 4s, but the file arrives ~1s after the
+    // click and the user looks back later — a 4s toast was already gone
+    // (staging re-test 2026-12-08: clicked once, waited 15s, no toast
+    // seen, although the file had arrived). Other toasts keep the 4s
+    // auto-dismiss.
+    if (!(opts && opts.sticky)) window.setTimeout(dismiss, 4000);
   };
 
   // ------------------------------------------------------------------ Global submit & download feedback
@@ -62,6 +75,17 @@
     '<path d="M12 3a9 9 0 0 1 9 9">' +
     '<animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"/>' +
     '</path></svg>';
+
+  function setBusyLabel(el, label) {
+    if (el.tagName === 'INPUT') {
+      if (!el.hasAttribute('data-label')) el.setAttribute('data-label', el.value);
+      el.value = label;
+    } else {
+      if (!el.hasAttribute('data-label')) el.setAttribute('data-label', (el.textContent || '').trim());
+      if (!el.hasAttribute('data-label-html')) el.setAttribute('data-label-html', el.innerHTML);
+      el.innerHTML = '<span style="display:inline-flex;align-items:center;justify-content:center;gap:6px">' + SPINNER_SVG + '<span>' + label + '</span></span>';
+    }
+  }
 
   function restoreButton(btn) {
     if (!btn) return;
@@ -111,7 +135,43 @@
   // (network error, error status, an HTML login/error page) restores
   // silently with no toast. The focus handler stays as a fallback for
   // any download that bypasses fetch (modified click, target=_blank).
+  // Round 2 (2026-12-08): the fetch path worked — the toast fired — but
+  // it auto-dismissed after 4s while the browser test looked back after
+  // a 10–15s wait, so it was already gone (reproduced with the real page
+  // HTML + real JS in jsdom: toast visible ~0.5–4.5s after the click,
+  // gone by 5s). The download toast therefore stays until dismissed
+  // (sticky), so it is still on screen whenever the user looks back.
   var DOWNLOAD_DONE_MSG = 'فایل دانلود شد.';
+  var DOWNLOAD_ERROR_MSG = 'دانلود انجام نشد؛ دوباره تلاش کنید.';
+
+  // Log a client-side failure for diagnosis (console + GlitchTip when
+  // the Sentry-ready code is deployed). Never throws, never toasts by
+  // itself: a 404 / login page / network error still restores silently,
+  // as the round-1 tests pin — the log is the signal, not a toast.
+  function reportError(err, stage) {
+    try {
+      if (window.console && console.error) console.error('hesabb: failed at ' + stage, err);
+    } catch (e) { /* logging must never break the page */ }
+    try {
+      if (window.Sentry && window.Sentry.captureException) window.Sentry.captureException(err, { tags: { stage: stage } });
+    } catch (e) { /* Sentry is optional */ }
+  }
+
+  // If the fetch never settles at all (hung connection), the 10s
+  // fallback only restores the button and nothing ever reports back.
+  // The watchdog below is the only voice that case has: after 30s, if
+  // the download is still pending, restore and say so. (30s, not 10s:
+  // the round-1 slow-fetch test pins that the 10s fallback is silent
+  // and the toast still fires when a slow file finally arrives.)
+  function downloadWatchdog(element, restore) {
+    window.setTimeout(function () {
+      if (element && element.hasAttribute && element.hasAttribute('data-download-pending')) {
+        element.removeAttribute('data-download-pending');
+        restore(element);
+        window.hesabbToast(DOWNLOAD_ERROR_MSG, 'error');
+      }
+    }, 30000);
+  }
 
   function downloadFilename(resp) {
     var cd = '';
@@ -126,6 +186,58 @@
     return m ? m[1] : '';
   }
 
+  // ------------------------------------------------------------------
+  // One fetch wrapper for every non-download fetch in the app.
+  // `hesabbFetch` is the only place a raw fetch() is issued: it marks
+  // the request as ours (X-Requested-With) and, critically, it gives
+  // the request a deadline. A fetch() with no timeout can hang forever
+  // (hung connection, dropped transport) and every caller below restores
+  // its busy state only on settle — so a no-timeout fetch is an
+  // un-stickable busy button. With AbortController the promise always
+  // settles and the caller's finally always runs.
+  //
+  // Timeouts: 30 s for ordinary calls, 60 s for downloads (a report
+  // export can take time to generate server-side). The per-call
+  // `opts.timeoutMs` overrides; `opts.signal` is not supported —
+  // callers do not own the signal here.
+  var FETCH_TIMEOUT_MS = 30000;
+  var DOWNLOAD_TIMEOUT_MS = 60000;
+
+  function hesabbFetch(url, opts) {
+    opts = opts || {};
+    var timeoutMs = opts.timeoutMs;
+    if (typeof timeoutMs !== 'number' || timeoutMs <= 0) timeoutMs = FETCH_TIMEOUT_MS;
+    var headers = {};
+    if (opts.headers) {
+      for (var k in opts.headers) {
+        if (Object.prototype.hasOwnProperty.call(opts.headers, k)) headers[k] = opts.headers[k];
+      }
+    }
+    if (!headers['X-Requested-With']) headers['X-Requested-With'] = 'fetch';
+    var controller = null;
+    var timer = null;
+    var signal;
+    if (typeof AbortController === 'function') {
+      try {
+        controller = new AbortController();
+        signal = controller.signal;
+        timer = window.setTimeout(function () { controller.abort(); }, timeoutMs);
+      } catch (e) { /* AbortController unavailable: proceed without a deadline */ }
+    }
+    var request = { credentials: opts.credentials || 'same-origin', headers: headers };
+    if (opts.method) request.method = opts.method;
+    if (opts.body) request.body = opts.body;
+    if (signal) request.signal = signal;
+    function clear() {
+      // The round-3 test harness stubs `window` without clearTimeout;
+      // guard it so a stubbed environment never throws here.
+      if (timer != null) {
+        try { if (typeof window.clearTimeout === 'function') window.clearTimeout(timer); } catch (e) { /* never break settle */ }
+      }
+    }
+    return fetch(url, request).then(function (resp) { clear(); return resp; }, function (err) { clear(); throw err; });
+  }
+
   // Fetch a download instead of navigating to it, so success is known:
   // file received -> trigger the browser download and toast once;
   // anything else -> restore silently, no toast. `restore` is the
@@ -136,16 +248,22 @@
     function finish(ok) {
       if (done) return;
       done = true;
+      if (element) element.removeAttribute('data-download-pending');
       restore(element);
-      if (ok) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success');
+      if (ok) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success', { sticky: true });
     }
+    if (element) element.setAttribute('data-download-pending', '1');
     var opts = { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } };
     if (req) {
       opts.method = req.method || 'POST';
       if (req.body) opts.body = req.body;
     }
-    fetch(url, opts).then(function (resp) {
-      if (!resp.ok) { finish(false); return null; }
+    // Downloads get the longer deadline: the file is generated on the
+    // server and can be slow. The 10 s silent fallback and the 30 s
+    // watchdog below are pinned behaviour and still apply.
+    opts.timeoutMs = DOWNLOAD_TIMEOUT_MS;
+    hesabbFetch(url, opts).then(function (resp) {
+      if (!resp.ok) { reportError(new Error('download HTTP ' + resp.status), 'download-fetch'); finish(false); return null; }
       var ct = '';
       try { ct = (resp.headers.get('content-type') || '').toLowerCase(); } catch (e) { /* no headers */ }
       // An expired session redirects to the login page and a server error
@@ -153,18 +271,46 @@
       // is a file, so neither may toast.
       if (ct.indexOf('text/html') !== -1) { finish(false); return null; }
       return resp.blob().then(function (blob) {
-        var name = downloadFilename(resp) || 'download';
-        var objUrl = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.href = objUrl;
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.setTimeout(function () { URL.revokeObjectURL(objUrl); }, 1000);
+        // Round 3 (2026-12-08): the file has arrived — toast NOW,
+        // before the browser download trigger. a.click() on a blob
+        // link can throw in a real browser (diagnosed from the 20:04
+        // staging re-test: fetch succeeded, no toast, button restored)
+        // and the old code swallowed the throw in the outer catch, so
+        // the toast — wired after the click — never fired.
         finish(true);
+        var name = downloadFilename(resp) || 'download';
+        var objUrl;
+        try {
+          objUrl = URL.createObjectURL(blob);
+        } catch (e) {
+          reportError(e, 'download-createObjectURL');
+          // Plain navigation still downloads the file; the fetch
+          // confirmation already toasted above.
+          window.location.assign(url);
+          return;
+        }
+        try {
+          var a = document.createElement('a');
+          a.href = objUrl;
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.setTimeout(function () { URL.revokeObjectURL(objUrl); }, 1000);
+        } catch (e) {
+          reportError(e, 'download-anchorClick');
+          window.location.assign(objUrl);
+          window.setTimeout(function () { URL.revokeObjectURL(objUrl); }, 1000);
+        }
       });
-    }).catch(function () { finish(false); });
+    }).catch(function (err) {
+      // Network error, blob() failure, or anything else before the file
+      // arrived: silent restore (a login page / 404 must not toast),
+      // but logged — a silent failure with no signal is what hid the
+      // round-2 cause for a whole day.
+      reportError(err, 'download-fetch');
+      finish(false);
+    });
   }
 
   if (!window.hesabbSubmitGuard) {
@@ -209,16 +355,7 @@
         }
       });
 
-      if (submitter) {
-        if (submitter.tagName === 'INPUT') {
-          if (!submitter.hasAttribute('data-label')) submitter.setAttribute('data-label', submitter.value);
-          submitter.value = label;
-        } else {
-          if (!submitter.hasAttribute('data-label')) submitter.setAttribute('data-label', (submitter.textContent || '').trim());
-          if (!submitter.hasAttribute('data-label-html')) submitter.setAttribute('data-label-html', submitter.innerHTML);
-          submitter.innerHTML = '<span style="display:inline-flex;align-items:center;justify-content:center;gap:6px">' + SPINNER_SVG + '<span>' + label + '</span></span>';
-        }
-      }
+      if (submitter && !hasHtmxIndicator(submitter)) setBusyLabel(submitter, label);
 
       if (isDownload) {
         // Fetch the file instead of navigating: only a 2xx non-HTML
@@ -229,6 +366,7 @@
         e.preventDefault();
         downloadViaFetch(form.action, { method: method, body: new FormData(form) }, form, restoreForm);
         window.setTimeout(function () { restoreForm(form); }, 10000);
+        downloadWatchdog(form, restoreForm);
       }
     }, false);
 
@@ -245,9 +383,7 @@
         return;
       }
       link.setAttribute('aria-busy', 'true');
-      if (!link.hasAttribute('data-label')) link.setAttribute('data-label', (link.textContent || '').trim());
-      if (!link.hasAttribute('data-label-html')) link.setAttribute('data-label-html', link.innerHTML);
-      link.innerHTML = '<span style="display:inline-flex;align-items:center;justify-content:center;gap:6px">' + SPINNER_SVG + '<span>در حال آماده‌سازی فایل…</span></span>';
+      setBusyLabel(link, 'در حال آماده‌سازی فایل…');
       link.style.pointerEvents = 'none';
       link.style.opacity = '0.7';
       // Fetch the file instead of navigating: only a 2xx non-HTML
@@ -257,11 +393,12 @@
       e.preventDefault();
       downloadViaFetch(link.href, null, link, restoreLink);
       window.setTimeout(function () { restoreLink(link); }, 10000);
+      downloadWatchdog(link, restoreLink);
     }, false);
 
     window.addEventListener('pageshow', function () {
-      document.querySelectorAll('form[aria-busy="true"]').forEach(restoreForm);
-      document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(restoreLink);
+      document.querySelectorAll('form[aria-busy="true"]').forEach(function (f) { f.removeAttribute('data-download-pending'); restoreForm(f); });
+      document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(function (l) { l.removeAttribute('data-download-pending'); restoreLink(l); });
     });
 
     // A download dialog takes focus away and returns it when dismissed;
@@ -274,9 +411,119 @@
     // duplicate.
     window.addEventListener('focus', function () {
       var restored = false;
-      document.querySelectorAll('form[data-download][aria-busy="true"]').forEach(function (f) { restoreForm(f); restored = true; });
-      document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(function (l) { restoreLink(l); restored = true; });
-      if (restored) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success');
+      document.querySelectorAll('form[data-download][aria-busy="true"]').forEach(function (f) { f.removeAttribute('data-download-pending'); restoreForm(f); restored = true; });
+      document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(function (l) { l.removeAttribute('data-download-pending'); restoreLink(l); restored = true; });
+      if (restored) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success', { sticky: true });
+    });
+
+    // htmx requests have no feedback of their own: the submit handler
+    // above only covers plain forms (and htmx intercepts the submit, so
+    // for an hx-get form it may never even run), and an hx-get button
+    // is not a form at all. The audit filter stayed busy with
+    // «در حال بارگذاری…» after the first filter until a page reload,
+    // and «بررسی دوباره» was completely silent (2026-12-08 audit).
+    // htmx's own lifecycle events cover both — and any future hx-*
+    // action — in one place.
+    // True when the element declares an htmx indicator inside it
+    // (hx-indicator spinner child). htmx's own CSS reveals that child
+    // while the request runs; swapping the label over it would destroy
+    // the spinner, so the label swap is skipped there and the
+    // framework's visual is the feedback.
+    function hasHtmxIndicator(elt) {
+      try { return !!elt.querySelector('.htmx-indicator'); } catch (e) { return false; }
+    }
+
+    function htmxBusy(elt) {
+      if (!elt) return;
+      if (elt.tagName === 'FORM') {
+        // The submit handler may already have busied this form (a plain
+        // submit reaches it before htmx does); never double-apply.
+        if (elt.getAttribute('aria-busy') === 'true') return;
+        elt.setAttribute('aria-busy', 'true');
+        elt.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]').forEach(function (btn) {
+          if (!btn.disabled) { btn.setAttribute('data-busy-disabled', '1'); btn.disabled = true; }
+        });
+        var sub = elt.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+        if (sub && !hasHtmxIndicator(sub)) setBusyLabel(sub, 'در حال بارگذاری…');
+        return;
+      }
+      if (elt.tagName === 'BUTTON' || (elt.tagName === 'INPUT' && elt.type === 'submit')) {
+        if (elt.hasAttribute('data-label') || elt.hasAttribute('data-label-html')) return;
+        if (!hasHtmxIndicator(elt)) setBusyLabel(elt, 'در حال بارگذاری…');
+        if (!elt.disabled) { elt.setAttribute('data-busy-disabled', '1'); elt.disabled = true; }
+        return;
+      }
+      if (elt.getAttribute('aria-busy') !== 'true') {
+        elt.setAttribute('aria-busy', 'true');
+        elt.style.pointerEvents = 'none';
+        elt.style.opacity = '0.7';
+      }
+    }
+
+    function htmxRestore(elt) {
+      if (!elt) return;
+      if (elt.tagName === 'FORM') { restoreForm(elt); return; }
+      if (elt.tagName === 'BUTTON' || (elt.tagName === 'INPUT' && elt.type === 'submit')) { restoreButton(elt); return; }
+      elt.removeAttribute('aria-busy');
+      elt.style.pointerEvents = '';
+      elt.style.opacity = '';
+    }
+
+    document.addEventListener('htmx:beforeRequest', function (e) {
+      htmxBusy(e.detail && e.detail.elt);
+    });
+    document.addEventListener('htmx:afterRequest', function (e) {
+      htmxRestore(e.detail && e.detail.elt);
+    });
+    // A failed htmx request used to fail silently (no toast, and the
+    // button stayed busy until reload): restore and say so.
+    function htmxFailed(e) {
+      htmxRestore(e.detail && e.detail.elt);
+      reportError(new Error('htmx request failed'), 'htmx');
+      window.hesabbToast(NET_ERROR_MSG, 'error');
+    }
+    document.addEventListener('htmx:responseError', htmxFailed);
+    document.addEventListener('htmx:sendError', htmxFailed);
+    // htmx.config.timeout (30 s, set in base.html) settles a hung or
+    // dropped request as a timeout — same restore + error toast as any
+    // other failure. This is the guaranteed settle for htmx: no
+    // request can stay pending forever.
+    document.addEventListener('htmx:timeout', htmxFailed);
+
+    // Last resort for the one case htmx fires no event for: if
+    // XMLHttpRequest.send() throws synchronously, htmx never fires
+    // afterRequest/responseError/sendError, so even htmx's own
+    // indicator and disabled state would stick. A global error
+    // handler — event-driven, not a timer — restores exactly the
+    // elements this mechanism marked busy and reports the failure.
+    // It acts only when something is actually pending, so unrelated
+    // errors stay silent. Both hx actions are idempotent GETs, so a
+    // restore on a false positive is harmless.
+    window.addEventListener('error', function (event) {
+      var restored = false;
+      document.querySelectorAll('[data-label], [data-label-html]').forEach(function (el) {
+        if (el.tagName === 'BUTTON' || (el.tagName === 'INPUT' && el.type === 'submit')) {
+          restoreButton(el);
+          restored = true;
+        }
+      });
+      document.querySelectorAll('form[aria-busy="true"], a[data-download][aria-busy="true"]').forEach(function (el) {
+        if (el.tagName === 'FORM') restoreForm(el); else restoreLink(el);
+        restored = true;
+      });
+      document.querySelectorAll('.htmx-request').forEach(function (el) {
+        if (el.classList) el.classList.remove('htmx-request');
+        restored = true;
+      });
+      document.querySelectorAll('[data-disabled-by-htmx]').forEach(function (el) {
+        el.removeAttribute('data-disabled-by-htmx');
+        el.disabled = false;
+        restored = true;
+      });
+      if (restored) {
+        reportError((event && event.error) || new Error('uncaught error while a request was pending'), 'window-error');
+        window.hesabbToast(NET_ERROR_MSG, 'error');
+      }
     });
   }
 
@@ -418,7 +665,7 @@
         if (!cfg.lastPriceUrl || !row || !row.item) { if (row) row.lastPrice = null; return; }
         try {
           var qs = '?item_id=' + encodeURIComponent(row.item) + (this.party.id ? '&party_id=' + encodeURIComponent(this.party.id) : '');
-          var resp = await fetch(cfg.lastPriceUrl + qs, { headers: { 'X-Requested-With': 'fetch' } });
+          var resp = await hesabbFetch(cfg.lastPriceUrl + qs);
           if (!resp.ok) return;
           row.lastPrice = await resp.json();
         } catch (e) { /* silent: last price is only a hint, not a user action */ }
@@ -427,7 +674,7 @@
         var mine = ++this.seq;
         this.loading = true;
         try {
-          var resp = await fetch(cfg.previewUrl, { method: 'POST', body: new FormData(this.$refs.form), headers: { 'X-Requested-With': 'fetch' } });
+          var resp = await hesabbFetch(cfg.previewUrl, { method: 'POST', body: new FormData(this.$refs.form) });
           if (!resp.ok) {
             if (mine === this.seq) window.hesabbToast(NET_ERROR_MSG, 'error');
             return;
@@ -450,7 +697,7 @@
         // 2026-12-08: never seen in snapshots or an 8s wait).
         state.open = true;
         try {
-          var resp = await fetch(url + '?q=' + encodeURIComponent(state.q || '') + (extra || ''), { headers: { 'X-Requested-With': 'fetch' } });
+          var resp = await hesabbFetch(url + '?q=' + encodeURIComponent(state.q || '') + (extra || ''));
           if (!resp.ok) {
             if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
             return;
@@ -514,7 +761,7 @@
         var token = this.$refs.form.querySelector('[name=csrfmiddlewaretoken]');
         var resp;
         try {
-          resp = await fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': token ? token.value : '' } });
+          resp = await hesabbFetch(url, { method: 'POST', body: body, headers: { 'X-CSRFToken': token ? token.value : '' } });
         } catch (e) {
           throw new Error(NET_ERROR_MSG);
         }
@@ -597,7 +844,7 @@
         var mine = ++this.searchSeq, state = this.party;
         this.loading = true;
         try {
-          var resp = await fetch(cfg.partyUrl + '?role=' + this.role() + '&q=' + encodeURIComponent(state.q || ''), { headers: { 'X-Requested-With': 'fetch' } });
+          var resp = await hesabbFetch(cfg.partyUrl + '?role=' + this.role() + '&q=' + encodeURIComponent(state.q || ''));
           if (!resp.ok) {
             if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
             return;

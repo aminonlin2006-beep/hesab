@@ -106,7 +106,7 @@
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
     <div class="flex items-center justify-between gap-3">
       <span class="text-[15px] font-extrabold text-ink">تبدیل پیش‌فاکتور به فاکتور قطعی</span>
-      <button type="button" hx-get="{% url 'commerce:invoice_preflight' invoice.id %}" hx-target="#preflight-box" class="min-h-[40px] px-3 rounded-field border border-[#CBD5E1] text-[13px] font-bold text-ink">بررسی دوباره</button>
+      <button type="button" hx-get="{% url 'commerce:invoice_preflight' invoice.id %}" hx-target="#preflight-box" hx-disabled-elt="this" class="min-h-[40px] px-3 rounded-field border border-[#CBD5E1] text-[13px] font-bold text-ink"><span class="htmx-indicator" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="display:inline-block;vertical-align:middle;flex-shrink:0"><circle cx="12" cy="12" r="9" opacity="0.25"></circle><path d="M12 3a9 9 0 0 1 9 9"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"/></path></svg></span>بررسی دوباره</button>
     </div>
     <div id="preflight-box">{% include "commerce/partials/preflight_box.html" %}</div>
     <form method="post" action="{% url 'commerce:invoice_post' invoice.id %}" class="flex flex-col gap-2.5">
