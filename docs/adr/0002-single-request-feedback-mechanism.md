@@ -104,3 +104,16 @@ which is where the guarantee lives.
   Chrome for a fresh same-origin XHR) and is now instrumented
   (`window.onerror` → `reportError` → GlitchTip), so if it ever
   happens the stack is captured and a targeted fix becomes possible.
+
+## Note (2026-12-08, round 5)
+
+The `{# ... #}` comment first added above the `htmx-config` meta in
+`base.html` leaked as visible text at the top of every page: Django's
+`{# #}` is a **single-line** comment — the lexer does not match it
+across newlines, so a multi-line `{# ... #}` renders literally, and
+text inside `<head>` is moved by the HTML parser to the top of
+`<body>`. Multi-line template notes must use
+`{% comment %}...{% endcomment %}`; this one was removed instead,
+because the meta tag is self-explanatory and this ADR is the record
+of why the 30 s deadline exists. Pinned by
+`tests/test_feedback_round5.py`.

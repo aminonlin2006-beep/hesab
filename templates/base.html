@@ -3,9 +3,6 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  {# htmx request deadline (ADR 0002): every htmx request settles within
-     30 s — a hung or dropped request fires htmx:timeout / afterRequest,
-     so no button can stay busy forever. #}
   <meta name="htmx-config" content='{"timeout": 30000}'>
   <title>{% block title %}حساب — سامانه حسابداری{% endblock %}</title>
   <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
