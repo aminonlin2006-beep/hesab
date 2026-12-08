@@ -8,4 +8,8 @@ media/
 
 bin/
 .pytest_cache/
+.coverage
+.coverage.*
+.mypy_cache/
+htmlcov/
 hesabb-*.sh

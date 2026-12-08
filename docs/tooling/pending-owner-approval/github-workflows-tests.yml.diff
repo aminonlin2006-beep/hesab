@@ -1,0 +1,128 @@
+diff --git a/.github/workflows/tests.yml b/.github/workflows/tests.yml
+index 6dd261c..b86e415 100644
+--- a/.github/workflows/tests.yml
++++ b/.github/workflows/tests.yml
+@@ -1,6 +1,9 @@
+ # Hesabb — automatic tests on PostgreSQL 16 (same versions as the server).
+ # Runs on every push to dev / main, on pull requests into main, and by hand (Run workflow).
+ # A red run means the commit is NOT ready. Open the run -> "Summary" shows the failing part.
++# Jobs: test (guard + ruff + Django checks + pytest), tooling (mypy, djlint,
++# bandit, pip-audit — see docs/tooling/pending-owner-approval/) and e2e
++# (Playwright smoke tests in a real browser — see e2e/README.md).
+ name: tests
+ 
+ on:
+@@ -70,6 +73,7 @@ jobs:
+         run: |
+           python -m pip install -q --upgrade pip
+           pip install -q -r requirements.txt
++          pip install -q -r requirements-dev.txt
+           pip install -q ruff==0.16.9
+ 
+       - name: Lint (syntax errors and undefined names only)
+@@ -109,3 +113,105 @@ jobs:
+             tail -60 /tmp/pytest.log 2>/dev/null || echo "pytest did not run - see the failed step above"
+             echo '```'
+           } >> "$GITHUB_STEP_SUMMARY"
++
++  tooling:
++    runs-on: ubuntu-24.04
++    timeout-minutes: 15
++
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          fetch-depth: 0
++
++      - uses: actions/setup-python@v5
++        with:
++          python-version: "3.12"
++          cache: pip
++
++      - name: Install requirements
++        run: |
++          python -m pip install -q --upgrade pip
++          pip install -q -r requirements.txt
++          pip install -q -r requirements-dev.txt
++
++      - name: Lint (syntax errors and undefined names only)
++        run: ruff check --select E9,F63,F7,F82 --output-format concise .
++
++      - name: Type check (gradual — see mypy.ini)
++        run: python -m mypy apps/core/types.py apps/core/listing.py apps/core/templatetags/hesabb_tags.py config/error_tracking.py
++
++      - name: Template lint (djlint, lint only)
++        run: python -m djlint --lint --profile django templates/
++
++      - name: Security lint (bandit, report-only for now)
++        run: python -m bandit -r apps config scripts -c .bandit -q || true
++
++      - name: Dependency audit (pip-audit, report-only for now)
++        run: python -m pip_audit -r requirements.txt -r requirements-dev.txt || true
++
++  e2e:
++    runs-on: ubuntu-24.04
++    timeout-minutes: 30
++
++    services:
++      postgres:
++        image: postgres:16
++        env:
++          POSTGRES_PASSWORD: ci-root
++        ports:
++          - 5432:5432
++        options: >-
++          --health-cmd "pg_isready -U postgres"
++          --health-interval 5s
++          --health-timeout 5s
++          --health-retries 20
++
++    env:
++      DJANGO_SETTINGS_MODULE: config.settings.postgres
++      DJANGO_SECRET_KEY: ci-only-not-secret
++      DB_NAME: hesabb_dev
++      DB_USER: hesabb
++      DB_PASSWORD: ci-pass
++      DB_HOST: 127.0.0.1
++      DB_PORT: "5432"
++      PGPASSWORD: ci-root
++      PYTHONDONTWRITEBYTECODE: "1"
++
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          fetch-depth: 0
++
++      - uses: actions/setup-python@v5
++        with:
++          python-version: "3.12"
++          cache: pip
++
++      - name: Install requirements
++        run: |
++          python -m pip install -q --upgrade pip
++          pip install -q -r requirements.txt
++          pip install -q -r requirements-dev.txt
++
++      - name: "Database roles (as on the server: hesabb with CREATEDB, hesabb_migrator)"
++        run: |
++          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE hesabb LOGIN PASSWORD 'ci-pass' CREATEDB;"
++          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE hesabb_migrator LOGIN PASSWORD 'ci-pass' SUPERUSER;"
++          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE hesabb_dev OWNER hesabb;"
++          psql -h 127.0.0.1 -U postgres -d template1 -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
++          psql -h 127.0.0.1 -U postgres -d hesabb_dev -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
++
++      - name: Django check, migrations, collectstatic
++        run: |
++          python manage.py check
++          python manage.py makemigrations --check --dry-run
++          python manage.py collectstatic --noinput | tail -1
++
++      - name: Migrate a fresh database
++        run: python manage.py migrate --noinput | tail -3
++
++      - name: Install Chromium for Playwright
++        run: python -m playwright install --with-deps chromium
++
++      - name: End-to-end smoke tests (real browser)
++        run: python -m pytest e2e/ --create-db -q -p no:cacheprovider

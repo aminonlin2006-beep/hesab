@@ -1,0 +1,1 @@
+{"blank_line_after_tag":"load,extends,include","exclude":"staticfiles,node_modules,.git,media","format_css":false,"format_js":false,"ignore":"H014,H015,H016,H017,H019,H020,H021,H022,H023,H024,H025,H026,H030,T001,T002,T003","indent":2,"max_attribute_length":120,"max_line_length":120,"profile":"django"}

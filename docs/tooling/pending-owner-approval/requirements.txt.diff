@@ -1,0 +1,11 @@
+diff --git a/requirements.txt b/requirements.txt
+index c513573..79600fd 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -14,5 +14,6 @@ psycopg-binary==3.3.9
+ Pygments==2.21.0
+ pytest==9.2.0
+ pytest-django==4.14.0
++sentry-sdk==3.0.2
+ sqlparse==0.6.1
+ typing_extensions==4.16.0

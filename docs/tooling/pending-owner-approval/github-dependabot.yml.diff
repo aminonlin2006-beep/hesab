@@ -1,0 +1,34 @@
+diff --git a/.github/dependabot.yml b/.github/dependabot.yml
+new file mode 100644
+index 0000000..85666f0
+--- /dev/null
++++ b/.github/dependabot.yml
+@@ -0,0 +1,28 @@
++# Dependabot — weekly dependency updates, as pull requests into dev.
++# Free on GitHub. Security updates arrive as separate PRs automatically.
++version: 2
++updates:
++  - package-ecosystem: "pip"
++    directory: "/"
++    schedule:
++      interval: "weekly"
++      day: "monday"
++      time: "06:00"
++      timezone: "Asia/Tehran"
++    target-branch: "dev"
++    open-pull-requests-limit: 5
++    labels: ["dependencies"]
++    # Django major upgrades change behaviour; review them by hand.
++    ignore:
++      - dependency-name: "Django"
++        update-types: ["version-update:semver-major"]
++  - package-ecosystem: "github-actions"
++    directory: "/"
++    schedule:
++      interval: "weekly"
++      day: "monday"
++      time: "06:00"
++      timezone: "Asia/Tehran"
++    target-branch: "dev"
++    open-pull-requests-limit: 5
++    labels: ["dependencies"]

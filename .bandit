@@ -1,0 +1,15 @@
+# Hesabb — bandit (Python security linter) configuration.
+# Run:  bandit -r apps config scripts -c .bandit
+#   or: scripts/check_tooling.sh
+# Report-only in CI for now (see docs/tooling/pending-owner-approval/).
+# B101 (assert) is skipped: pytest uses assert everywhere by design.
+# B110/B112 (try/except/pass, try/except/continue) are skipped: the codebase
+# degrades gracefully on bad input on purpose (AGENTS.md rule 7).
+exclude_dirs:
+  - "tests"
+  - "staticfiles"
+  - "media"
+skips:
+  - "B101"
+  - "B110"
+  - "B112"

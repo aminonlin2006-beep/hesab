@@ -1,0 +1,44 @@
+# Hesabb — development-only tooling dependencies.
+#
+# These packages are NEVER needed on the server or in production:
+# they run on a developer machine and in GitHub Actions only.
+# Install:  pip install -r requirements-dev.txt
+#
+# requirements.txt is guard-protected and intentionally untouched:
+# the only runtime dependency Phase 1 needs is sentry-sdk, which lives
+# in docs/tooling/pending-owner-approval/requirements.txt.diff until
+# the owner approves it (the server runs requirements.txt, not this file).
+#
+# Pinned to the versions verified locally on 2026-12-08 (Python 3.12).
+# Bump one package at a time, re-run scripts/check_tooling.sh, and commit
+# the lock change with the test result in the commit message.
+
+# Type checking (gradual — see mypy.ini).
+mypy==2.4.1
+django-stubs==6.1.3
+django-stubs-ext==6.1.3
+
+# Template linting (lint only, never reformats — see .djlintrc).
+djlint==1.54.5
+
+# Security linting and dependency auditing (report-only in CI for now).
+bandit==1.9.4
+pip-audit==2.10.1
+
+# Faster tests + coverage (see .coveragerc; pytest.ini addopts change is
+# pending owner approval in docs/tooling/pending-owner-approval/).
+pytest-xdist==3.8.0
+coverage==7.18.0
+pytest-cov==7.1.0
+
+# Real-browser end-to-end tests (see e2e/README.md).
+# Browsers are NOT in this file: run `playwright install chromium` once.
+playwright==1.65.3
+
+# Error tracking client (GlitchTip-compatible, Sentry SDK).
+# The server needs this too — see the pending requirements.txt diff.
+sentry-sdk==3.0.2
+
+# Pre-commit hooks (see .pre-commit-config.yaml).
+pre-commit==4.7.0
+detect-secrets==1.5.0

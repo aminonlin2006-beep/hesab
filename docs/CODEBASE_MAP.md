@@ -272,22 +272,22 @@ static/
 | `deploy/hesabb-backup.cron` | Daily 03:30 Tehran‑tz backup | `CRON_TZ=Asia/Tehran` |
 | `.env` (on VPS) | `DB_NAME=hesabb_dev`, `DB_USER=hesabb`, `DB_HOST=127.0.0.1`, `DB_PORT=5432`, `DB_PASSWORD=<set by operator>`, `SECRET_KEY=<django secret>` | Never commit real values |
 
-**Backup‑restore notes:**  
-- `backup.sh` produces `/var/backups/hesabb/hesabb-YYYYMMDDTHHMMSSZ.sql.gz.enc`.  
-- `restore_test.sh` creates an isolated temp DB, pre‑creates `btree_gist`, restores the dump (with `CREATE EXTENSION` line stripped), then compares exact `pg_stat_user_tables` row counts against the source.  
+**Backup‑restore notes:**
+- `backup.sh` produces `/var/backups/hesabb/hesabb-YYYYMMDDTHHMMSSZ.sql.gz.enc`.
+- `restore_test.sh` creates an isolated temp DB, pre‑creates `btree_gist`, restores the dump (with `CREATE EXTENSION` line stripped), then compares exact `pg_stat_user_tables` row counts against the source.
 - Cleanup removes the temp DB with `dropdb -U postgres -f`.
 
 ---
 
 ## Cold‑Start Reading Order for AI Agents
 
-1. `README.md` – high‑level overview, stack, invariants, setup commands.  
-2. `AGENTS.md` – project‑wide rules, safe‑change policies, what must not be guessed.  
-3. `docs/CODEBASE_MAP.md` – this file – full annotated tree, app maps, trigger map, test map, runbook.  
-4. `docs/hesabb-accounting-architecture-v4.md` – the authoritative spec (P‑01 … P‑25, T‑01 … T‑25).  
+1. `README.md` – high‑level overview, stack, invariants, setup commands.
+2. `AGENTS.md` – project‑wide rules, safe‑change policies, what must not be guessed.
+3. `docs/CODEBASE_MAP.md` – this file – full annotated tree, app maps, trigger map, test map, runbook.
+4. `docs/hesabb-accounting-architecture-v4.md` – the authoritative spec (P‑01 … P‑25, T‑01 … T‑25).
 
 Any future change that touches a model, migration, service, view, or URL must follow the “safe‑change” checklist in `AGENTS.md` and be reflected in `CODEBASE_MAP.md` and the spec.
 
---- 
+---
 
 *End of CODEBASE_MAP.md*

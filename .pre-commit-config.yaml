@@ -1,0 +1,55 @@
+# Hesabb — pre-commit hooks.
+# Run locally:  pre-commit install   (once)
+#                pre-commit run --all-files
+# The hooks never rewrite code on their own: ruff fixes only safe issues,
+# djlint runs in --lint mode (no reformatting of the 110 templates).
+# CI cannot run pre-commit yet: .github/workflows/tests.yml is guard-protected;
+# see docs/tooling/pending-owner-approval/ for the ready-to-apply CI diff.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        # Never touch vendored libraries or IDE metadata.
+        exclude: ^(static/lib/|\.polydev/)
+      - id: end-of-file-fixer
+        exclude: ^(static/lib/|\.polydev/)
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-xml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]
+      - id: debug-statements
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+      - id: check-case-conflict
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.9
+    hooks:
+      # Same scope as CI (E9, F63, F7, F82) plus safe auto-fixes only.
+      # No ruff-format hook: the codebase is not ruff-formatted (158 files
+      # would change) and reformatting it is a separate owner decision.
+      # Note: the hook entry already runs `ruff check`; do not add "check"
+      # to args or ruff treats it as a filename.
+      - id: ruff
+        args: ["--select", "E9,F63,F7,F82", "--fix"]
+
+  - repo: https://github.com/Riverside-Healthcare/djLint
+    rev: v1.54.5
+    hooks:
+      # Lint only: never reformats templates.
+      # Keep the rev in sync with djlint in requirements-dev.txt (1.54.5):
+      # older djLint versions flag rules (H006, H031) that 1.54.5 removed,
+      # which made the hook fail on unchanged main-branch templates.
+      - id: djlint-django
+        args: ["--lint", "--profile", "django"]
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: ["--baseline", ".secrets.baseline"]
+        exclude: ^(docs/tooling/pending-owner-approval/.*|\.secrets\.baseline)$

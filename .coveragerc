@@ -1,0 +1,24 @@
+# Hesabb — coverage configuration (pytest-cov).
+# Run:  pytest -n auto --cov=apps --cov-report=term-missing
+#   or: scripts/check_tooling.sh  (runs the same command)
+# Report-only: no --cov-fail-under yet. Raise the floor only after the
+# current coverage is measured and the owner agrees on a target.
+[run]
+source = apps
+omit =
+    */migrations/*
+    */tests/*
+    */test_*.py
+    config/settings/*
+    apps/*/admin.py
+branch = True
+
+[report]
+show_missing = True
+skip_covered = False
+exclude_lines =
+    pragma: no cover
+    def __repr__
+    raise AssertionError
+    raise NotImplementedError
+    if __name__ == .__main__.:
