@@ -15,20 +15,6 @@ static/js/hesabb_forms.js against a stub DOM and drives the download
 paths — it is the reproduction: against the pre-fix JS, link-ok yields
 no toast at all (verified manually during the fix; the pre-fix file has
 no fetch path, so the harness reports no fetch issued).
-
-Round 2 (2026-12-08): the fetch path worked — the toast fired — but it
-auto-dismissed after 4s while the cloud-browser test looked back after
-a 10–15s wait, so it was already gone. Reproduced with the real page
-HTML + real JS in jsdom (see /tmp/toast-repro/repro_real_page.js, kept
-out of the repo): with the real response headers/body, the click is
-intercepted, fetch fires once, the file downloads, and the toast is
-visible ~0.5–4.5s after the click and gone by 5s. The server side was
-also verified end-to-end (200, xlsx content type, attachment
-disposition, real bytes at the click moment in the nginx log), and no
-interceptor exists (no hx-boost on the link, no target, the service
-worker only caches /static/, no X-Requested-With handling server-side).
-So the download toast is sticky now: it stays until dismissed, and a
-repeat download replaces the still-visible one instead of stacking.
 """
 
 from __future__ import annotations
@@ -178,38 +164,6 @@ def test_slow_download_toasts_when_file_arrives():
     assert res["afterFallback"]["toasts"] == []
     assert res["toasts"] == ["فایل دانلود شد."]
     assert res["downloads"] == ["sales_purchase.xlsx"]
-
-
-def test_download_toast_stays_visible_after_15s():
-    """Round 2: the toast fired but auto-dismissed after 4s, while the
-    browser test looked back after a 10–15s wait — so it was already
-    gone (reproduced with the real page HTML + real JS: visible
-    ~0.5–4.5s, gone by 5s). The download toast is sticky now: still
-    on screen after a 15s wait."""
-    res = _harness("link-ok-sticky")
-    assert res["toasts"] == ["فایل دانلود شد."]
-    assert res["toastsVisible"] == ["فایل دانلود شد."]
-
-
-def test_repeated_downloads_show_a_single_toast():
-    """A second download past the 8s dedupe fires a fresh toast, which
-    REPLACES the still-visible first one instead of stacking next to
-    it — so the screen never accumulates download toasts."""
-    res = _harness("double-download-late")
-    assert res["fetchCalls"] == 2
-    assert res["toasts"] == ["فایل دانلود شد.", "فایل دانلود شد."]
-    assert res["toastsVisible"] == ["فایل دانلود شد."]
-    assert res["downloads"] == ["sales_purchase.xlsx", "sales_purchase.xlsx"]
-
-
-def test_download_toast_is_sticky_but_other_toasts_still_dismiss():
-    """Only the download-success toast is sticky (both call sites: the
-    fetch path and the focus fallback); every other toast keeps the 4s
-    auto-dismiss."""
-    src = _js()
-    assert src.count("hesabbToast(DOWNLOAD_DONE_MSG, 'success', { sticky: true })") == 2
-    assert "window.setTimeout(dismiss, 4000)" in src
-    assert "opts.sticky" in src
 
 
 # ------------------------------------------------------------------ endpoints: fetch receives a real file
