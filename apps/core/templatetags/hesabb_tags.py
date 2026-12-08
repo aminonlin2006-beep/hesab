@@ -25,7 +25,28 @@ def fa_digits(value) -> str:
 def fa_jalali(value) -> str:
     if value is None:
         return "—"
-    return format_jalali(value, persian_digits=True)
+    import datetime as _dt
+
+    if isinstance(value, _dt.date):
+        # datetime is a subclass of date; format_jalali handles both.
+        return format_jalali(value, persian_digits=True)
+    import jdatetime as _jd
+
+    if isinstance(value, _jd.date):
+        return format_jalali(value.togregorian(), persian_digits=True)
+    if isinstance(value, str):
+        # A Jalali date string ("1405/09/01", Persian digits allowed) is
+        # already Jalali: validate it and format it back with Persian
+        # digits. Anything else (e.g. "Nov. 22, 2026", the string that
+        # {% firstof %} used to produce) is not a date: show "—", never
+        # raise in a template filter — same rule as fa_jalali_datetime.
+        from apps.core.types import jalali_to_gregorian
+
+        try:
+            return format_jalali(jalali_to_gregorian(value), persian_digits=True)
+        except (ValueError, TypeError):
+            return "—"
+    return "—"
 
 
 _FA_SEPARATORS = str.maketrans({",": "٬", ".": "٫"})
