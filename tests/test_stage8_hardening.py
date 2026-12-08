@@ -196,6 +196,10 @@ def test_pwa_rtl_viewport_and_static_only_worker():
     assert 'dir="rtl"' in template
     assert 'name="viewport"' in template
     assert "navigator.serviceWorker.register" in shell
+    # base.html must load hesabb_shell.js (and before Alpine — the
+    # dashboard sheet only works if the shell component is registered
+    # before Alpine starts; CodeRabbit PR #3, round 2).
+    assert "hesabb_shell.js" in template
     assert (root / "static/manifest.webmanifest").is_file()
     assert "request.method !== 'GET'" in worker
     assert "url.pathname.startsWith(STATIC_PREFIX)" in worker

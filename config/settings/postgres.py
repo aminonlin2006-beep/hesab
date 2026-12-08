@@ -33,7 +33,18 @@ _CSP_DIRECTIVES = {
     "default-src": [SELF],
     "script-src": [SELF, NONCE],
     "style-src": [SELF, UNSAFE_INLINE],
-    "img-src": [SELF],
+    "img-src": [SELF, "blob:"],
+    # NOTE: django-csp 4.0 has no BLOB constant, so the literal is used —
+    # and it must be the BARE scheme "blob:", NOT "'blob:'": a quoted
+    # scheme-source is invalid and the browser ignores it (proven by the
+    # real-browser probe: "contains an invalid source: ''blob:''").
+    # 'blob:' is required by hesabbShrinkUpload (static/js/hesabb_forms.js):
+    # it decodes the selected photo from a blob: URL (URL.createObjectURL)
+    # before resizing. Without it the decoder takes its error path and the
+    # ORIGINAL file is submitted, so a photo that would have been resized
+    # below the 8 MiB server limit (apps/core/attachments.py MAX_BYTES)
+    # can be rejected. Narrow to img-src only; script-src is untouched
+    # (CodeRabbit PR #3, round 2).
     "font-src": [SELF],
     "connect-src": [SELF],
     "worker-src": [SELF],

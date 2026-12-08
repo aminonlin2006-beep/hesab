@@ -35,6 +35,13 @@ def test_login_page_carries_enforcing_csp_header(client):
     assert "style-src 'self' 'unsafe-inline'" in header
     assert "object-src 'none'" in header
     assert "frame-ancestors 'none'" in header
+    # img-src allows blob: so hesabbShrinkUpload can decode the selected
+    # photo from a blob: URL before resizing; without it the decoder takes
+    # its error path and the original file is submitted (CodeRabbit PR #3,
+    # round 2 — a photo that would have shrunk below the 8 MiB server
+    # limit could then be rejected). The scheme must be BARE "blob:" —
+    # a quoted "'blob:'" is an invalid source the browser ignores.
+    assert "img-src 'self' blob:" in header
     # upgrade-insecure-requests is ABSENT by default: the test env is
     # HTTP-only (HESABB_SECURE_SSL unset) and the directive is only sent
     # when HTTPS is configured (CodeRabbit PR #3 finding 1); presence
