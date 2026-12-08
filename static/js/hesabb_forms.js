@@ -184,9 +184,15 @@
 
     // A download dialog takes focus away and returns it when dismissed;
     // restore the button then instead of waiting out the 10s fallback.
+    // Returning focus is the only signal that the browser handed the file
+    // to the user, so toast once here (the 10s fallback restores silently:
+    // no signal, no toast). Downloads have no Django-messages banner, so
+    // this toast is the one feedback for the action, not a duplicate.
     window.addEventListener('focus', function () {
-      document.querySelectorAll('form[data-download][aria-busy="true"]').forEach(restoreForm);
-      document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(restoreLink);
+      var restored = false;
+      document.querySelectorAll('form[data-download][aria-busy="true"]').forEach(function (f) { restoreForm(f); restored = true; });
+      document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(function (l) { restoreLink(l); restored = true; });
+      if (restored) window.hesabbToast('فایل دانلود شد.', 'success');
     });
   }
 
@@ -299,7 +305,7 @@
   };
 
   // ------------------------------------------------------------------ invoice form
-  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, lastPrice: null }; }
+  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, searching: false, lastPrice: null }; }
 
   window.hesabbInvoiceForm = function (cfg) {
     return {
@@ -311,7 +317,7 @@
         row.q = (cfg.meta[r.item] && cfg.meta[r.item].name) || '';
         return row;
       }),
-      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1 },
+      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false },
       saleMode: cfg.saleMode || 'credit',
       finAccount: cfg.finAccount ? String(cfg.finAccount) : '',
       modeChanged() {
@@ -353,6 +359,7 @@
       async lookup(url, state, extra) {
         var mine = ++this.searchSeq;
         this.loading = true;
+        state.searching = true;
         try {
           var resp = await fetch(url + '?q=' + encodeURIComponent(state.q || '') + (extra || ''), { headers: { 'X-Requested-With': 'fetch' } });
           if (!resp.ok) {
@@ -365,10 +372,11 @@
           state.active = state.results.length ? 0 : -1;
           state.open = true;
         } catch (e) {
-          state.results = [];
+          // Keep the previous results: a failed search is not "nothing
+          // found", and the toast already reports the connection failure.
           if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
         } finally {
-          if (mine === this.searchSeq) this.loading = false;
+          if (mine === this.searchSeq) { this.loading = false; state.searching = false; }
         }
       },
       move(state, delta) {
@@ -600,18 +608,22 @@ window.hesabbShrinkUpload = function (input) {
 };
 
 // «ارسال»: the phone's share sheet (WhatsApp, Bale, Telegram, SMS…); on desktop or on error, copy to clipboard.
+// On plain HTTP neither navigator.share nor navigator.clipboard exists, so the
+// last resort is an in-page dialog with the text selectable: window.prompt is
+// auto-dismissed by automated browsers and is poor UX on desktop too, which
+// made the share buttons look dead on staging.
 window.hesabbShare = function (button) {
   var text = button.getAttribute('data-share-text') || '';
-  var title = button.getAttribute('data-share-title') || '';
+  var title = button.getAttribute('data-share-title') || 'اشتراک‌گذاری';
   function copyText() {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
         window.hesabbToast('متن کپی شد؛ در پیام‌رسان بچسبانید.', 'success');
       }).catch(function () {
-        window.prompt('این متن را کپی کنید:', text);
+        showShareDialog(text, title);
       });
     } else {
-      window.prompt('این متن را کپی کنید:', text);
+      showShareDialog(text, title);
     }
   }
   if (navigator.share) {
@@ -623,3 +635,75 @@ window.hesabbShare = function (button) {
   }
   copyText();
 };
+
+// In-page share dialog (HTTP fallback): shows the text in a selectable box
+// with a copy button. Copying uses textarea.select() + execCommand('copy'),
+// which works without a secure context. One dialog at a time; closes on
+// «بستن», backdrop click or Escape. A successful copy toasts (one feedback).
+function showShareDialog(text, title) {
+  closeShareDialog();
+  var overlay = document.createElement('div');
+  overlay.id = 'hesabb-share-dialog';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', title);
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,23,42,0.45);padding:16px;';
+  var box = document.createElement('div');
+  box.style.cssText = 'background:#fff;border-radius:14px;padding:16px;width:100%;max-width:28rem;box-shadow:0 10px 30px rgba(15,23,42,0.25);display:flex;flex-direction:column;gap:10px;';
+  var heading = document.createElement('div');
+  heading.textContent = title;
+  heading.style.cssText = 'font-weight:800;font-size:15px;color:#0f172a;';
+  var area = document.createElement('textarea');
+  area.readOnly = true;
+  area.value = text;
+  area.rows = 6;
+  area.dir = 'auto';
+  area.setAttribute('aria-label', 'متن قابل اشتراک‌گذاری');
+  area.style.cssText = 'width:100%;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px;font-size:13.5px;line-height:1.7;color:#0f172a;background:#f8fafc;resize:vertical;';
+  var hint = document.createElement('div');
+  hint.textContent = 'متن را انتخاب و کپی کنید، یا دکمهٔ «کپی متن» را بزنید.';
+  hint.style.cssText = 'font-size:12.5px;color:#64748b;';
+  var actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;gap:8px;justify-content:flex-start;';
+  var copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.textContent = 'کپی متن';
+  copyBtn.style.cssText = 'min-height:44px;padding:0 16px;border-radius:10px;background:#4f46e5;color:#fff;font-weight:700;font-size:14px;border:0;cursor:pointer;';
+  var closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = 'بستن';
+  closeBtn.style.cssText = 'min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid #cbd5e1;background:#fff;font-weight:700;font-size:14px;color:#334155;cursor:pointer;';
+  copyBtn.addEventListener('click', function () {
+    area.focus();
+    area.select();
+    var copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+    if (copied) {
+      window.hesabbToast('متن کپی شد؛ در پیام‌رسان بچسبانید.', 'success');
+      closeShareDialog();
+    } else {
+      hint.textContent = 'کپی خودکار نشد؛ متن انتخاب شده است — با Ctrl+C کپی کنید.';
+    }
+  });
+  closeBtn.addEventListener('click', closeShareDialog);
+  overlay.addEventListener('click', function (e) { if (e.target === overlay) closeShareDialog(); });
+  actions.appendChild(copyBtn);
+  actions.appendChild(closeBtn);
+  box.appendChild(heading);
+  box.appendChild(area);
+  box.appendChild(hint);
+  box.appendChild(actions);
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  area.focus();
+  area.select();
+}
+
+function closeShareDialog() {
+  var old = document.getElementById('hesabb-share-dialog');
+  if (old && old.parentNode) old.parentNode.removeChild(old);
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') closeShareDialog();
+});

@@ -11,6 +11,10 @@ Root causes fixed here, without touching protected files:
   first ("Nov. 22, 2026"), so fa_jalali got a str instead of a date and
   raised TypeError. Fixed with {% if %}/{% elif %} (keeps the date
   object, skips missing variables) plus a fa_jalali that never raises.
+- Staging fix: ledger reports set no generated_at, so the header showed
+  "تهیه‌شده در —". The span is now hidden when generated_at is absent
+  (see test_journal_and_trial_balance_hide_generated_at, which replaces
+  the old assertion that the span was present with a dash).
 """
 
 from __future__ import annotations
@@ -40,14 +44,17 @@ def test_fa_jalali_datetime_accepts_missing_value():
 
 
 @pytest.mark.django_db
-def test_journal_and_trial_balance_render_without_generated_at(client, manager_user):
+def test_journal_and_trial_balance_hide_generated_at(client, manager_user):
+    """Staging fix: ledger reports set no generated_at. The header used to
+    render "تهیه‌شده در —" (a dash); now the span is hidden entirely.
+    This replaces the old assertion that the span was present."""
     biz, _customer, _service, _cash, _bank = _cash_env(manager_user)
     _login(client, manager_user, biz)
 
-    for name in ("ledger:report_journal", "ledger:report_trial_balance"):
+    for name in ("ledger:report_journal", "ledger:report_trial_balance", "ledger:report_turnover"):
         resp = client.get(reverse(name))
         assert resp.status_code == 200
-        assert "تهیه‌شده در" in resp.content.decode("utf-8")
+        assert "تهیه‌شده در" not in resp.content.decode("utf-8")
 
 
 @pytest.mark.django_db
