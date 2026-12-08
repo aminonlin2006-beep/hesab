@@ -52,3 +52,18 @@ def test_party_reports_render_without_gp_rep(client, manager_user):
 
     resp = client.get(reverse("reporting:parties"), {"section": "statement", "party_id": customer.id})
     assert resp.status_code == 200
+
+
+@pytest.mark.django_db
+def test_sales_purchase_report_renders_with_date_filter(client, manager_user):
+    """Run 48060129392: _filters.html raised VariableDoesNotExist for
+    'statement' here, because sales/purchase pages have no statement var."""
+    biz, _customer, _service, _cash, _bank = _cash_env(manager_user)
+    _login(client, manager_user, biz)
+
+    resp = client.get(
+        reverse("reporting:sales_purchase"),
+        {"kind": "sales", "date_from": "1405/09/01"},
+    )
+    assert resp.status_code == 200
+    assert "بازهٔ گزارش" in resp.content.decode("utf-8")

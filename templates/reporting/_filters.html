@@ -55,10 +55,14 @@ then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, va
     {% endif %}
   </div>
   {% if show_dates and raw_from or show_dates and raw_to %}
-    {% with eff_from=report.date_from|default:statement.date_from|default:balances.date_from|default:fy.start_date eff_to=report.date_to|default:statement.date_to|default:balances.date_to|default:fy.end_date %}
-      {% if eff_from or eff_to %}
-        <p class="text-[12.5px] text-ink-soft pt-1.5 border-t border-line">بازهٔ گزارش: از {{ eff_from|fa_jalali }} تا {{ eff_to|fa_jalali }}</p>
-      {% endif %}
-    {% endwith %}
+    {# firstof (not |default:) on purpose: a |default: argument is resolved
+       eagerly, so naming an absent variable (statement on sales/purchase
+       pages, gp_rep on party pages) raises VariableDoesNotExist even when
+       an earlier value exists. firstof skips missing variables instead. #}
+    {% firstof report.date_from statement.date_from balances.date_from fy.start_date as eff_from %}
+    {% firstof report.date_to statement.date_to balances.date_to fy.end_date as eff_to %}
+    {% if eff_from or eff_to %}
+      <p class="text-[12.5px] text-ink-soft pt-1.5 border-t border-line">بازهٔ گزارش: از {{ eff_from|fa_jalali }} تا {{ eff_to|fa_jalali }}</p>
+    {% endif %}
   {% endif %}
 </form>
