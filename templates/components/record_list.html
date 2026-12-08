@@ -1,4 +1,4 @@
-{% comment %}
+{% load hesabb_tags %}{% comment %}
 List of records: cards below lg, a table (scrolling inside its box) from lg up.
 records: dicts with title, url, meta, date, amount, badge (status, label), cells (desktop), links [(label, url)].
 columns: desktop header labels for cells. show_badge / show_links add the trailing columns.
@@ -33,7 +33,7 @@ columns: desktop header labels for cells. show_badge / show_links add the traili
       <thead>
         <tr class="bg-[#F8FAFC] text-right text-ink-muted">
           {% for c in columns %}<th class="p-2.5 font-medium whitespace-nowrap">{{ c }}</th>{% endfor %}
-          {% if show_badge %}<th class="p-2.5 font-medium">وضعیت</th>{% endif %}
+          {% if show_badge and records|has_any_badge %}<th class="p-2.5 font-medium">وضعیت</th>{% endif %}
           {% if show_links %}<th class="p-2.5 font-medium"><span class="sr-only">عملیات</span></th>{% endif %}
         </tr>
       </thead>
@@ -43,7 +43,7 @@ columns: desktop header labels for cells. show_badge / show_links add the traili
             {% for cell in r.cells %}
               <td class="p-2.5 {% if forloop.first %}whitespace-nowrap{% endif %}">{% if forloop.first and r.url %}<a href="{{ r.url }}" class="inline-flex items-center min-h-[40px] font-bold text-brand-700 hover:underline">{{ cell }}</a>{% else %}{{ cell }}{% endif %}</td>
             {% endfor %}
-            {% if show_badge %}<td class="p-2.5">{% if r.badge %}{% include "components/badge_status.html" with status=r.badge.0 label=r.badge.1 %}{% endif %}</td>{% endif %}
+            {% if show_badge and records|has_any_badge %}<td class="p-2.5">{% if r.badge %}{% include "components/badge_status.html" with status=r.badge.0 label=r.badge.1 %}{% endif %}</td>{% endif %}
             {% if show_links %}<td class="p-2.5 whitespace-nowrap"><span class="inline-flex gap-1">{% for label, link in r.links %}<a href="{{ link }}" class="min-h-[40px] px-2.5 rounded-field inline-flex items-center font-bold text-brand-700 hover:bg-bg">{{ label }}</a>{% endfor %}</span></td>{% endif %}
           </tr>
         {% endfor %}

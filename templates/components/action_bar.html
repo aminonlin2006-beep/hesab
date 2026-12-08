@@ -1,9 +1,9 @@
-<div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
+<div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5" style="padding-bottom: env(safe-area-inset-bottom)">
   {% if secondary_label %}
-    <button type="submit" name="{{ secondary_name|default:'action' }}" value="{{ secondary_value|default:'draft' }}" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">{{ secondary_label }}</button>
+    <button type="submit" name="{{ secondary_name|default:'action' }}" value="{{ secondary_value|default:'draft' }}" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4 active:scale-[0.98]">{{ secondary_label }}</button>
   {% endif %}
   {% if primary_label %}
-    <button type="submit" name="{{ primary_name|default:'action' }}" value="{{ primary_value|default:'review' }}" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2 {% if not secondary_label %}col-span-2{% endif %}" style="background-color: {{ primary_bg|default:'#4F46E5' }}">
+    <button type="submit" name="{{ primary_name|default:'action' }}" value="{{ primary_value|default:'review' }}" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2 active:scale-[0.98] {% if not secondary_label %}col-span-2{% endif %}" style="background-color: {{ primary_bg|default:'#4F46E5' }}">
       <span>{{ primary_label }}</span>
       {% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
     </button>

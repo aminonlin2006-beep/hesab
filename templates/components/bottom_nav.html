@@ -1,4 +1,4 @@
-<nav aria-label="منوی اصلی" class="lg:hidden fixed bottom-0 right-0 left-0 z-30 h-[76px] bg-surface border-t border-line grid grid-cols-5 items-center px-1">
+<nav aria-label="منوی اصلی" class="lg:hidden fixed bottom-0 right-0 left-0 z-30 h-[76px] bg-surface border-t border-line grid grid-cols-5 items-center px-1" style="padding-bottom: env(safe-area-inset-bottom)">
   <a href="{% url 'core:dashboard' %}" class="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11.5px] {% if request.resolver_match.view_name == 'core:dashboard' %}text-brand-600 font-bold{% else %}text-ink-soft font-medium{% endif %}">
     {% include "components/icon.html" with name="home" size="24" %}
     <span>خانه</span>

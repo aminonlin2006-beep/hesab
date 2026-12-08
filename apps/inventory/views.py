@@ -127,6 +127,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
             messages.error(request, form_error_message(exc))
 
     from django.db.models import Q
+    from django.db.models.functions import Length
     from django.urls import reverse
 
     from apps.commerce.previews import amount_input_text
@@ -138,7 +139,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
         Item.objects.filter(business=business)
         .select_related("revenue_account")
         .prefetch_related("unit_conversions", "stock_balances")
-        .order_by("code")
+        .order_by(Length("code"), "code")
     )
     pick_kardex = request.GET.get("pick") == "kardex"
     kind = request.GET.get("kind", "")
@@ -152,7 +153,10 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
     if query:
         code = normalize_digits(query)
         items = items.filter(Q(name__icontains=query) | Q(code__icontains=code) | Q(barcode=code))
-    items = list(items[:300])
+    from apps.core.listing import paginate_list
+
+    page_obj, pagination = paginate_list(request, items)
+    items = list(page_obj.object_list)
     revenue_accounts = Account.objects.filter(
         business=business,
         is_postable=True,
@@ -208,6 +212,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
             "editing_price": amount_input_text(editing.default_sale_price, unit) if editing and editing.default_sale_price else "",
             "can_edit": can_edit,
             "can_policy": can_policy,
+            "pagination": pagination,
             "form_open": request.method == "POST",
             "kind_chips": [] if pick_kardex else chips(base, "kind", [("", "همه"), (Item.TYPE_GOODS, "کالا"), (Item.TYPE_SERVICE, "خدمت")], kind, keep={"q": query}),
             "filter_hidden": [("kind", kind), ("pick", "kardex" if pick_kardex else "")],
@@ -430,11 +435,14 @@ def stock_count_list_view(request: HttpRequest) -> HttpResponse:
         except (ValueError, TypeError, ValidationError) as exc:
             error_message = form_error_message(exc)
 
-    counts = (
+    from apps.core.listing import paginate_list
+
+    counts_qs = (
         StockCount.objects.filter(business=business)
         .select_related("warehouse", "fiscal_year", "journal_entry")
-        .order_by("-effective_date", "-id")[:50]
+        .order_by("-effective_date", "-id")
     )
+    counts, pagination = paginate_list(request, counts_qs)
     return render(
         request,
         "inventory/counts.html",
@@ -442,6 +450,7 @@ def stock_count_list_view(request: HttpRequest) -> HttpResponse:
             "business": business,
             "section": section,
             "counts": counts,
+            "pagination": pagination,
             "item_rows": item_rows,
             "form_values": form_values,
             "error_message": error_message,

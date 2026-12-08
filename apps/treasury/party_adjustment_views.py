@@ -97,13 +97,16 @@ def party_adjustment_list_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_MANUAL_JOURNAL, resource_type="PartyAdjustment", ip_address=extract_client_ip(request)
     )
-    adjustments = (
-        PA.objects.filter(business=business).select_related("party", "contra_account").order_by("-effective_date", "-id")[:200]
+    from apps.core.listing import paginate_list
+
+    adjustments_qs = (
+        PA.objects.filter(business=business).select_related("party", "contra_account").order_by("-effective_date", "-id")
     )
+    adjustments, pagination = paginate_list(request, adjustments_qs)
     return render(
         request,
         "treasury/party_adjustments.html",
-        {"business": business, "adjustments": adjustments, "section": _section(), "help_text": HELP_TEXT, "labels": DIRECTION_LABELS},
+        {"business": business, "adjustments": adjustments, "pagination": pagination, "section": _section(), "help_text": HELP_TEXT, "labels": DIRECTION_LABELS},
     )
 
 

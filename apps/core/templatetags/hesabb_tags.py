@@ -25,7 +25,28 @@ def fa_digits(value) -> str:
 def fa_jalali(value) -> str:
     if value is None:
         return "—"
-    return format_jalali(value, persian_digits=True)
+    import datetime as _dt
+
+    if isinstance(value, _dt.date):
+        # datetime is a subclass of date; format_jalali handles both.
+        return format_jalali(value, persian_digits=True)
+    import jdatetime as _jd
+
+    if isinstance(value, _jd.date):
+        return format_jalali(value.togregorian(), persian_digits=True)
+    if isinstance(value, str):
+        # A Jalali date string ("1405/09/01", Persian digits allowed) is
+        # already Jalali: validate it and format it back with Persian
+        # digits. Anything else (e.g. "Nov. 22, 2026", the string that
+        # {% firstof %} used to produce) is not a date: show "—", never
+        # raise in a template filter — same rule as fa_jalali_datetime.
+        from apps.core.types import jalali_to_gregorian
+
+        try:
+            return format_jalali(jalali_to_gregorian(value), persian_digits=True)
+        except (ValueError, TypeError):
+            return "—"
+    return "—"
 
 
 _FA_SEPARATORS = str.maketrans({",": "٬", ".": "٫"})
@@ -221,3 +242,29 @@ def attachments_list(context, doc_type, doc_id) -> list:
         {"id": a.pk, "name": a.original_name or "پیوست", "is_image": is_image(a)}
         for a in attachments_for(business, doc_type, doc_id)
     ]
+
+
+@register.filter
+def fa_jalali_datetime(value) -> str:
+    """Jalali date + HH:MM in Asia/Tehran timezone with Persian digits."""
+    if value is None:
+        return "—"
+    import datetime as _dt
+    from apps.core.types import TEHRAN_TZ
+
+    if isinstance(value, _dt.datetime):
+        dt = value.astimezone(TEHRAN_TZ) if value.tzinfo is not None else value
+        date_part = format_jalali(dt, persian_digits=True)
+        time_part = to_persian_digits(f"{dt.hour:02d}:{dt.minute:02d}")
+        return f"{date_part} {time_part}"
+    if isinstance(value, _dt.date):
+        return format_jalali(value, persian_digits=True)
+    # Ledger reports (journal, trial balance) have no generated_at key, so the
+    # template passes '' here; never let a non-date value raise in the filter.
+    return "—"
+
+
+@register.filter
+def has_any_badge(records) -> bool:
+    """True if at least one record dict in the list carries a non-empty badge."""
+    return any(bool(r.get("badge")) for r in (records or []))

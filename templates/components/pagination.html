@@ -1,0 +1,29 @@
+{% load hesabb_tags %}
+{% if pagination and pagination.total_count %}
+<nav aria-label="صفحه‌بندی" class="bg-surface rounded-card border border-line px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+  <span class="text-ink-soft">نمایش {{ pagination.start_index|fa_digits }} تا {{ pagination.end_index|fa_digits }} از {{ pagination.total_count|fa_digits }}</span>
+  {% if pagination.num_pages > 1 %}
+  <div class="flex flex-wrap items-center gap-1">
+    {% if pagination.page_obj.has_previous %}
+      <a href="?{% if pagination.base_query %}{{ pagination.base_query }}&amp;{% endif %}{{ pagination.page_param }}={{ pagination.page_obj.previous_page_number }}" class="min-h-[40px] px-3 rounded-field border border-line bg-bg font-bold text-ink flex items-center">قبلی</a>
+    {% else %}
+      <span class="min-h-[40px] px-3 rounded-field border border-line bg-bg text-ink-muted flex items-center" style="opacity:0.5" aria-disabled="true">قبلی</span>
+    {% endif %}
+    {% for num in pagination.page_range %}
+      {% if num == pagination.ellipsis %}
+        <span class="px-2 text-ink-muted">…</span>
+      {% elif num == pagination.page_obj.number %}
+        <span aria-current="page" class="min-h-[40px] px-3 rounded-field bg-brand-600 text-white font-bold flex items-center">{{ num|fa_digits }}</span>
+      {% else %}
+        <a href="?{% if pagination.base_query %}{{ pagination.base_query }}&amp;{% endif %}{{ pagination.page_param }}={{ num }}" class="min-h-[40px] px-3 rounded-field border border-line bg-surface font-bold text-ink hover:bg-bg flex items-center">{{ num|fa_digits }}</a>
+      {% endif %}
+    {% endfor %}
+    {% if pagination.page_obj.has_next %}
+      <a href="?{% if pagination.base_query %}{{ pagination.base_query }}&amp;{% endif %}{{ pagination.page_param }}={{ pagination.page_obj.next_page_number }}" class="min-h-[40px] px-3 rounded-field border border-line bg-bg font-bold text-ink flex items-center">بعدی</a>
+    {% else %}
+      <span class="min-h-[40px] px-3 rounded-field border border-line bg-bg text-ink-muted flex items-center" style="opacity:0.5" aria-disabled="true">بعدی</span>
+    {% endif %}
+  </div>
+  {% endif %}
+</nav>
+{% endif %}

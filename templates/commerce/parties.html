@@ -55,5 +55,6 @@
   {% include "components/list_filters.html" with hidden=balance_hidden search_placeholder="جست‌وجو با نام یا تلفن" query=query chips=balance_chips %}
 
   {% include "components/record_list.html" with records=records columns=list_columns show_badge=True show_links=True empty_title="شخصی پیدا نشد" %}
+  {% include "components/pagination.html" %}
 </div>
 {% endblock %}

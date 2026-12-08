@@ -118,3 +118,31 @@ def audit_event_label(event_type: str) -> str:
             label = _AUDIT_SUBJECTS[subject] + (f": {action}" if action and not rejected else "")
             return label + (" — رد شد" if rejected else "")
     return event_type
+
+
+def paginate_list(request, object_list, per_page: int = 50, page_param: str = "page") -> tuple[Any, dict[str, Any]]:
+    """Paginate any queryset or sequence (50/page) while keeping existing GET filters."""
+    from django.core.paginator import Paginator
+
+    paginator = Paginator(object_list, per_page)
+    page_obj = paginator.get_page(request.GET.get(page_param))
+    params = request.GET.copy()
+    params.pop(page_param, None)
+    base_query = params.urlencode()
+    page_range = (
+        list(paginator.get_elided_page_range(page_obj.number, on_each_side=1, on_ends=1))
+        if paginator.num_pages > 1
+        else []
+    )
+    pagination = {
+        "page_obj": page_obj,
+        "base_query": base_query,
+        "page_param": page_param,
+        "page_range": page_range,
+        "ellipsis": paginator.ELLIPSIS,
+        "total_count": paginator.count,
+        "start_index": page_obj.start_index() if paginator.count else 0,
+        "end_index": page_obj.end_index() if paginator.count else 0,
+        "num_pages": paginator.num_pages,
+    }
+    return page_obj, pagination

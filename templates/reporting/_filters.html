@@ -1,3 +1,4 @@
+{% load hesabb_tags %}
 {% comment %}
 Report filter bar (Phase 5c): fiscal year, optional Jalali date range, optional party or account,
 then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, value)] kept in the query.
@@ -28,8 +29,8 @@ then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, va
         </select></label>
     {% endif %}
     {% if show_dates %}
-      {% include "components/field_jdate.html" with value=raw_from name="date_from" label="از تاریخ" input_id="date-from" optional=True %}
-      {% include "components/field_jdate.html" with value=raw_to name="date_to" label="تا تاریخ" input_id="date-to" optional=True %}
+      {% include "components/field_jdate.html" with value=raw_from name="date_from" label="از تاریخ" input_id="date-from" optional=True placeholder="خالی = از ابتدای سال" %}
+      {% include "components/field_jdate.html" with value=raw_to name="date_to" label="تا تاریخ" input_id="date-to" optional=True placeholder="خالی = تا امروز" %}
     {% endif %}
     {% if show_level %}
       <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>سطح حساب‌ها</span>
@@ -50,7 +51,17 @@ then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, va
     <button type="submit" class="min-h-[44px] px-5 rounded-field text-white text-[14px] font-bold" style="background-color: {{ active_nav_section.dark|default:'#4F46E5' }}">نمایش</button>
     <button type="button" onclick="window.print()" class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink">چاپ</button>
     {% if export %}
-      <a href="?{% if request.GET %}{{ request.GET.urlencode }}&amp;{% endif %}export=xlsx" class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink flex items-center">خروجی اکسل</a>
+      <a href="?{% if request.GET %}{{ request.GET.urlencode }}&amp;{% endif %}export=xlsx" data-download class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink flex items-center">خروجی اکسل</a>
     {% endif %}
   </div>
+  {% if show_dates and raw_from or show_dates and raw_to %}
+    {% comment %}Do NOT use firstof ... as eff here. firstof renders the
+       value to a string first (render_value_in_context), so eff_from would
+       be the str "Nov. 22, 2026" instead of a date, and fa_jalali then
+       raises TypeError (CI run 48064757082: 4 failed). if/elif keeps the
+       date object, and silently skips a missing variable (report on party
+       pages, statement/balances on sales pages) — which is what the
+       default filter chain could not do.{% endcomment %}
+    <p class="text-[12.5px] text-ink-soft pt-1.5 border-t border-line">بازهٔ گزارش: از {% if report.date_from %}{{ report.date_from|fa_jalali }}{% elif statement.date_from %}{{ statement.date_from|fa_jalali }}{% elif balances.date_from %}{{ balances.date_from|fa_jalali }}{% elif fy.start_date %}{{ fy.start_date|fa_jalali }}{% else %}—{% endif %} تا {% if report.date_to %}{{ report.date_to|fa_jalali }}{% elif statement.date_to %}{{ statement.date_to|fa_jalali }}{% elif balances.date_to %}{{ balances.date_to|fa_jalali }}{% elif fy.end_date %}{{ fy.end_date|fa_jalali }}{% else %}—{% endif %}</p>
+  {% endif %}
 </form>

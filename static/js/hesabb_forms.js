@@ -4,6 +4,282 @@
 (function () {
   'use strict';
 
+  var NET_ERROR_MSG = 'اتصال برقرار نیست؛ دوباره امتحان کنید';
+
+  // ------------------------------------------------------------------ Toast notifications
+  // Same message shown at most once per 8s: fast typing / offline retries
+  // used to stack identical network-error toasts.
+  var lastToastText = '', lastToastAt = 0;
+  window.hesabbToast = function (text, kind) {
+    if (!text) return;
+    var now = Date.now();
+    if (String(text) === lastToastText && now - lastToastAt < 8000) return;
+    lastToastText = String(text);
+    lastToastAt = now;
+    var root = document.getElementById('hesabb-toast-root');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'hesabb-toast-root';
+      document.body.appendChild(root);
+    }
+    var k = kind || 'success';
+    var cls = k === 'error'
+      ? 'bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]'
+      : (k === 'warning'
+        ? 'bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]'
+        : 'bg-[#DCFCE7] border-[#BBF7D0] text-[#166534]');
+    var el = document.createElement('div');
+    el.setAttribute('role', k === 'error' ? 'alert' : 'status');
+    el.className = 'rounded-card px-4 py-2.5 text-[13.5px] font-medium border shadow-xl flex items-center justify-between gap-2 ' + cls;
+    el.style.pointerEvents = 'auto';
+    el.style.maxWidth = '28rem';
+    el.style.width = '100%';
+    var span = document.createElement('span');
+    span.textContent = String(text);
+    span.className = 'flex-1 min-w-0';
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', 'بستن پیام');
+    closeBtn.textContent = '×';
+    closeBtn.className = 'w-11 h-11 rounded-field flex items-center justify-center shrink-0 text-[18px] font-bold';
+    var removed = false;
+    function dismiss() {
+      if (removed) return;
+      removed = true;
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }
+    closeBtn.addEventListener('click', dismiss);
+    el.appendChild(span);
+    el.appendChild(closeBtn);
+    root.appendChild(el);
+    window.setTimeout(dismiss, 4000);
+  };
+
+  // ------------------------------------------------------------------ Global submit & download feedback
+  var SPINNER_SVG =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0">' +
+    '<circle cx="12" cy="12" r="9" opacity="0.25"></circle>' +
+    '<path d="M12 3a9 9 0 0 1 9 9">' +
+    '<animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"/>' +
+    '</path></svg>';
+
+  function restoreButton(btn) {
+    if (!btn) return;
+    if (btn.hasAttribute('data-busy-disabled')) {
+      btn.disabled = false;
+      btn.removeAttribute('data-busy-disabled');
+    }
+    if (btn.hasAttribute('data-label-html')) {
+      btn.innerHTML = btn.getAttribute('data-label-html');
+      btn.removeAttribute('data-label-html');
+      btn.removeAttribute('data-label');
+    } else if (btn.hasAttribute('data-label')) {
+      if (btn.tagName === 'INPUT') btn.value = btn.getAttribute('data-label');
+      else btn.textContent = btn.getAttribute('data-label');
+      btn.removeAttribute('data-label');
+    }
+  }
+
+  function restoreForm(form) {
+    if (!form) return;
+    form.removeAttribute('aria-busy');
+    form.querySelectorAll('input[data-busy-hidden="1"]').forEach(function (inp) {
+      if (inp.parentNode) inp.parentNode.removeChild(inp);
+    });
+    form.querySelectorAll('button, input[type="submit"]').forEach(restoreButton);
+  }
+
+  function restoreLink(link) {
+    if (!link) return;
+    link.removeAttribute('aria-busy');
+    link.style.pointerEvents = '';
+    link.style.opacity = '';
+    if (link.hasAttribute('data-label-html')) {
+      link.innerHTML = link.getAttribute('data-label-html');
+      link.removeAttribute('data-label-html');
+      link.removeAttribute('data-label');
+    }
+  }
+
+  // Downloads: the browser gives no event when a file download finishes,
+  // and — unlike the old assumption — navigating to an attachment does NOT
+  // blur the window, so the focus handler below never fires for a
+  // download in Chrome: the button just restored silently after the 10s
+  // fallback (staging re-test 2026-12-08: clicked twice, restored, no
+  // toast). Fetch the file instead: a 2xx non-HTML response proves the
+  // server handed the file over, so toast once then. Anything else
+  // (network error, error status, an HTML login/error page) restores
+  // silently with no toast. The focus handler stays as a fallback for
+  // any download that bypasses fetch (modified click, target=_blank).
+  var DOWNLOAD_DONE_MSG = 'فایل دانلود شد.';
+
+  function downloadFilename(resp) {
+    var cd = '';
+    try { cd = resp.headers.get('content-disposition') || ''; } catch (e) { /* no headers */ }
+    var m = /filename\*\s*=\s*UTF-8''([^;\s]+)/i.exec(cd);
+    if (m) {
+      try { return decodeURIComponent(m[1]); } catch (e) { /* fall through */ }
+    }
+    m = /filename\s*=\s*"([^"]*)"/i.exec(cd);
+    if (m && m[1]) return m[1];
+    m = /filename\s*=\s*([^;\s]+)/i.exec(cd);
+    return m ? m[1] : '';
+  }
+
+  // Fetch a download instead of navigating to it, so success is known:
+  // file received -> trigger the browser download and toast once;
+  // anything else -> restore silently, no toast. `restore` is the
+  // form/link restore function; the 10s fallback may already have
+  // restored the button, which is fine (restore is idempotent).
+  function downloadViaFetch(url, req, element, restore) {
+    var done = false;
+    function finish(ok) {
+      if (done) return;
+      done = true;
+      restore(element);
+      if (ok) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success');
+    }
+    var opts = { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } };
+    if (req) {
+      opts.method = req.method || 'POST';
+      if (req.body) opts.body = req.body;
+    }
+    fetch(url, opts).then(function (resp) {
+      if (!resp.ok) { finish(false); return null; }
+      var ct = '';
+      try { ct = (resp.headers.get('content-type') || '').toLowerCase(); } catch (e) { /* no headers */ }
+      // An expired session redirects to the login page and a server error
+      // renders an HTML page: both come back 200 text/html, and neither
+      // is a file, so neither may toast.
+      if (ct.indexOf('text/html') !== -1) { finish(false); return null; }
+      return resp.blob().then(function (blob) {
+        var name = downloadFilename(resp) || 'download';
+        var objUrl = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = objUrl;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(objUrl); }, 1000);
+        finish(true);
+      });
+    }).catch(function () { finish(false); });
+  }
+
+  if (!window.hesabbSubmitGuard) {
+    window.hesabbSubmitGuard = true;
+
+    document.addEventListener('submit', function (e) {
+      var form = e.target;
+      if (!form || form.tagName !== 'FORM') return;
+      if (e.defaultPrevented) return;
+      if (form.hasAttribute('data-no-busy')) return;
+      if (form.target && form.target !== '_self') return;
+      if (form.getAttribute('aria-busy') === 'true') {
+        e.preventDefault();
+        return;
+      }
+
+      var isDownload = form.hasAttribute('data-download');
+      var method = (form.getAttribute('method') || 'get').toLowerCase();
+      var label = isDownload
+        ? 'در حال آماده‌سازی فایل…'
+        : (method === 'get' ? 'در حال بارگذاری…' : 'در حال ثبت…');
+
+      // Without e.submitter (very old browsers) we cannot know which named button was clicked,
+      // so we do not disable anything: a wrong action value would be worse than a double click.
+      if (!e.submitter && form.querySelector('button[name], input[type="submit"][name]')) return;
+      var submitter = e.submitter || form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+      if (submitter && submitter.name) {
+        var hidden = document.createElement('input');
+        hidden.type = 'hidden';
+        hidden.name = submitter.name;
+        hidden.value = submitter.value || '';
+        hidden.setAttribute('data-busy-hidden', '1');
+        form.appendChild(hidden);
+      }
+
+      form.setAttribute('aria-busy', 'true');
+      var buttons = form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]');
+      buttons.forEach(function (btn) {
+        if (!btn.disabled) {
+          btn.setAttribute('data-busy-disabled', '1');
+          btn.disabled = true;
+        }
+      });
+
+      if (submitter) {
+        if (submitter.tagName === 'INPUT') {
+          if (!submitter.hasAttribute('data-label')) submitter.setAttribute('data-label', submitter.value);
+          submitter.value = label;
+        } else {
+          if (!submitter.hasAttribute('data-label')) submitter.setAttribute('data-label', (submitter.textContent || '').trim());
+          if (!submitter.hasAttribute('data-label-html')) submitter.setAttribute('data-label-html', submitter.innerHTML);
+          submitter.innerHTML = '<span style="display:inline-flex;align-items:center;justify-content:center;gap:6px">' + SPINNER_SVG + '<span>' + label + '</span></span>';
+        }
+      }
+
+      if (isDownload) {
+        // Fetch the file instead of navigating: only a 2xx non-HTML
+        // response proves the download really started (see
+        // downloadViaFetch). The 10s fallback still restores the button
+        // silently if the server is slow; the toast fires when the file
+        // arrives, even after the fallback.
+        e.preventDefault();
+        downloadViaFetch(form.action, { method: method, body: new FormData(form) }, form, restoreForm);
+        window.setTimeout(function () { restoreForm(form); }, 10000);
+      }
+    }, false);
+
+    document.addEventListener('click', function (e) {
+      var link = e.target && e.target.closest ? e.target.closest('a[data-download]') : null;
+      if (!link || e.defaultPrevented) return;
+      // A modified click (new tab / window) or a targeted link is the
+      // browser's own download flow: leave it alone instead of fetching
+      // in this tab.
+      if ((e.button !== undefined && e.button !== 0) || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if (link.target && link.target !== '_self') return;
+      if (link.getAttribute('aria-busy') === 'true') {
+        e.preventDefault();
+        return;
+      }
+      link.setAttribute('aria-busy', 'true');
+      if (!link.hasAttribute('data-label')) link.setAttribute('data-label', (link.textContent || '').trim());
+      if (!link.hasAttribute('data-label-html')) link.setAttribute('data-label-html', link.innerHTML);
+      link.innerHTML = '<span style="display:inline-flex;align-items:center;justify-content:center;gap:6px">' + SPINNER_SVG + '<span>در حال آماده‌سازی فایل…</span></span>';
+      link.style.pointerEvents = 'none';
+      link.style.opacity = '0.7';
+      // Fetch the file instead of navigating: only a 2xx non-HTML
+      // response proves the download really started (see
+      // downloadViaFetch). The 10s fallback still restores the link
+      // silently if the server is slow.
+      e.preventDefault();
+      downloadViaFetch(link.href, null, link, restoreLink);
+      window.setTimeout(function () { restoreLink(link); }, 10000);
+    }, false);
+
+    window.addEventListener('pageshow', function () {
+      document.querySelectorAll('form[aria-busy="true"]').forEach(restoreForm);
+      document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(restoreLink);
+    });
+
+    // A download dialog takes focus away and returns it when dismissed;
+    // restore the button then instead of waiting out the 10s fallback.
+    // This is only a fallback now: downloads are fetched (see
+    // downloadViaFetch), which toasts on a confirmed file response. The
+    // focus path still toasts for any download that bypassed fetch
+    // (modified click, target=_blank). Downloads have no Django-messages
+    // banner, so this toast is the one feedback for the action, not a
+    // duplicate.
+    window.addEventListener('focus', function () {
+      var restored = false;
+      document.querySelectorAll('form[data-download][aria-busy="true"]').forEach(function (f) { restoreForm(f); restored = true; });
+      document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(function (l) { restoreLink(l); restored = true; });
+      if (restored) window.hesabbToast(DOWNLOAD_DONE_MSG, 'success');
+    });
+  }
+
   // ------------------------------------------------------------------ Jalali calendar
   var BREAKS = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
   function div(a, b) { return ~~(a / b); }
@@ -113,7 +389,7 @@
   };
 
   // ------------------------------------------------------------------ invoice form
-  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, lastPrice: null }; }
+  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, searching: false, lastPrice: null }; }
 
   window.hesabbInvoiceForm = function (cfg) {
     return {
@@ -125,7 +401,7 @@
         row.q = (cfg.meta[r.item] && cfg.meta[r.item].name) || '';
         return row;
       }),
-      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1 },
+      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false },
       saleMode: cfg.saleMode || 'credit',
       finAccount: cfg.finAccount ? String(cfg.finAccount) : '',
       modeChanged() {
@@ -135,6 +411,8 @@
       preview: { lines: [], totals: null, party_balance: '', errors: [] },
       seq: 0,
       searchSeq: 0,
+      loading: false,
+      saving: false,
       init() { var self = this; this.$nextTick(function () { self.refresh(); self.rows.forEach(function (r) { if (r.item) self.fetchLastPrice(r); }); }); },
       async fetchLastPrice(row) {
         if (!cfg.lastPriceUrl || !row || !row.item) { if (row) row.lastPrice = null; return; }
@@ -143,28 +421,52 @@
           var resp = await fetch(cfg.lastPriceUrl + qs, { headers: { 'X-Requested-With': 'fetch' } });
           if (!resp.ok) return;
           row.lastPrice = await resp.json();
-        } catch (e) { /* offline */ }
+        } catch (e) { /* silent: last price is only a hint, not a user action */ }
       },
       async refresh() {
         var mine = ++this.seq;
+        this.loading = true;
         try {
           var resp = await fetch(cfg.previewUrl, { method: 'POST', body: new FormData(this.$refs.form), headers: { 'X-Requested-With': 'fetch' } });
-          if (!resp.ok) return;
+          if (!resp.ok) {
+            if (mine === this.seq) window.hesabbToast(NET_ERROR_MSG, 'error');
+            return;
+          }
           var json = await resp.json();
           if (mine === this.seq) this.preview = json;
-        } catch (e) { /* offline: totals still appear on the review page */ }
+        } catch (e) {
+          if (mine === this.seq) window.hesabbToast(NET_ERROR_MSG, 'error');
+        } finally {
+          if (mine === this.seq) this.loading = false;
+        }
       },
       async lookup(url, state, extra) {
         var mine = ++this.searchSeq;
+        this.loading = true;
+        state.searching = true;
+        // Open the dropdown now: the «در حال جست‌وجو…» empty state lives
+        // inside it, and open was only set after results arrived — so on
+        // a fresh search the indicator was never visible (staging re-test
+        // 2026-12-08: never seen in snapshots or an 8s wait).
+        state.open = true;
         try {
           var resp = await fetch(url + '?q=' + encodeURIComponent(state.q || '') + (extra || ''), { headers: { 'X-Requested-With': 'fetch' } });
-          if (!resp.ok) return;
+          if (!resp.ok) {
+            if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
+            return;
+          }
           var json = await resp.json();
           if (mine !== this.searchSeq) return;
           state.results = json.results || [];
           state.active = state.results.length ? 0 : -1;
           state.open = true;
-        } catch (e) { state.results = []; }
+        } catch (e) {
+          // Keep the previous results: a failed search is not "nothing
+          // found", and the toast already reports the connection failure.
+          if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
+        } finally {
+          if (mine === this.searchSeq) { this.loading = false; state.searching = false; }
+        }
       },
       move(state, delta) {
         if (!state.results.length) return;
@@ -210,7 +512,12 @@
         var body = new FormData();
         Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
         var token = this.$refs.form.querySelector('[name=csrfmiddlewaretoken]');
-        var resp = await fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': token ? token.value : '' } });
+        var resp;
+        try {
+          resp = await fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': token ? token.value : '' } });
+        } catch (e) {
+          throw new Error(NET_ERROR_MSG);
+        }
         var json = {};
         try { json = await resp.json(); } catch (e) { /* not json */ }
         if (!resp.ok) throw new Error(json.error || 'ثبت انجام نشد.');
@@ -222,9 +529,12 @@
         return !this.party.results.some(function (p) { return p.name === q; });
       },
       async quickParty() {
+        if (this.saving) return;
         this.quickError = '';
+        this.saving = true;
         try { this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: this.party.q.trim() })); }
-        catch (e) { this.quickError = e.message; }
+        catch (e) { this.quickError = e.message; window.hesabbToast(e.message, 'error'); }
+        finally { this.saving = false; }
       },
       // batch 3: a permanent «+ شخص جدید» with a mini form (name + mobile)
       newParty: { open: false, name: '', phone: '' },
@@ -234,13 +544,16 @@
         var self = this; this.$nextTick(function () { if (self.$refs.newPartyName) self.$refs.newPartyName.focus(); });
       },
       async saveNewParty() {
+        if (this.saving) return;
         this.quickError = '';
         var name = (this.newParty.name || '').trim();
         if (name.length < 2) { this.quickError = 'نام شخص را بنویسید.'; return; }
+        this.saving = true;
         try {
           this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: name, phone: (this.newParty.phone || '').trim() }));
           this.newParty.open = false;
-        } catch (e) { this.quickError = e.message; }
+        } catch (e) { this.quickError = e.message; window.hesabbToast(e.message, 'error'); }
+        finally { this.saving = false; }
       },
       // batch 3: «+ کالای جدید» under every row while no item is picked
       canAddItem(row) { return !!cfg.quickItemUrl && !row.item; },
@@ -254,9 +567,12 @@
         return !(row.results || []).some(function (it) { return it.name === q; });
       },
       async quickItem(row) {
+        if (this.saving) return;
         this.quickError = '';
+        this.saving = true;
         try { this.pickItem(row, await this.quickPost(cfg.quickItemUrl, { name: row.q.trim(), type: this.isPurchase ? 'purchase' : 'sales' })); }
-        catch (e) { this.quickError = e.message; }
+        catch (e) { this.quickError = e.message; window.hesabbToast(e.message, 'error'); }
+        finally { this.saving = false; }
       },
       units(row) { var m = row.item && this.meta[row.item]; return (m && m.units) || []; },
       unitLabel(row) { var m = row.item && this.meta[row.item]; return m ? (row.unit || m.unit) : ''; },
@@ -272,19 +588,29 @@
       roles: cfg.roles || {},
       party: { id: cfg.party ? String(cfg.party.id) : '', name: cfg.party ? cfg.party.name : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1 },
       searchSeq: 0,
+      loading: false,
       role() { return this.roles[this.txType] || ''; },
       needsParty() { return !!this.role(); },
       typeChanged() { this.party.id = ''; this.party.name = ''; this.party.q = ''; this.party.results = []; },
       async searchParty() {
         if (this.party.id && this.party.q !== this.party.name) { this.party.id = ''; }
         var mine = ++this.searchSeq, state = this.party;
+        this.loading = true;
         try {
           var resp = await fetch(cfg.partyUrl + '?role=' + this.role() + '&q=' + encodeURIComponent(state.q || ''), { headers: { 'X-Requested-With': 'fetch' } });
-          if (!resp.ok) return;
+          if (!resp.ok) {
+            if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
+            return;
+          }
           var json = await resp.json();
           if (mine !== this.searchSeq) return;
           state.results = json.results || []; state.active = state.results.length ? 0 : -1; state.open = true;
-        } catch (e) { state.results = []; }
+        } catch (e) {
+          state.results = [];
+          if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
+        } finally {
+          if (mine === this.searchSeq) this.loading = false;
+        }
       },
       move(delta) {
         var st = this.party; if (!st.results.length) return;
@@ -370,12 +696,103 @@ window.hesabbShrinkUpload = function (input) {
   img.src = url;
 };
 
-// «ارسال»: the phone's share sheet (WhatsApp, Bale, Telegram, SMS…); on desktop the text is copied.
+// «ارسال»: the phone's share sheet (WhatsApp, Bale, Telegram, SMS…); on desktop or on error, copy to clipboard.
+// On plain HTTP neither navigator.share nor navigator.clipboard exists, so the
+// last resort is an in-page dialog with the text selectable: window.prompt is
+// auto-dismissed by automated browsers and is poor UX on desktop too, which
+// made the share buttons look dead on staging.
 window.hesabbShare = function (button) {
   var text = button.getAttribute('data-share-text') || '';
-  var title = button.getAttribute('data-share-title') || '';
-  if (navigator.share) { navigator.share({ title: title, text: text }).catch(function () {}); return; }
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(text).then(function () { alert('متن کپی شد؛ در پیام‌رسان بچسبانید.'); });
-  } else { window.prompt('این متن را کپی کنید:', text); }
+  var title = button.getAttribute('data-share-title') || 'اشتراک‌گذاری';
+  function copyText() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        window.hesabbToast('متن کپی شد؛ در پیام‌رسان بچسبانید.', 'success');
+      }).catch(function () {
+        showShareDialog(text, title);
+      });
+    } else {
+      showShareDialog(text, title);
+    }
+  }
+  if (navigator.share) {
+    navigator.share({ title: title, text: text }).catch(function (err) {
+      if (err && err.name === 'AbortError') return;
+      copyText();
+    });
+    return;
+  }
+  copyText();
 };
+
+// In-page share dialog (HTTP fallback): shows the text in a selectable box
+// with a copy button. Copying uses textarea.select() + execCommand('copy'),
+// which works without a secure context. One dialog at a time; closes on
+// «بستن», backdrop click or Escape. A successful copy toasts (one feedback).
+function showShareDialog(text, title) {
+  closeShareDialog();
+  var overlay = document.createElement('div');
+  overlay.id = 'hesabb-share-dialog';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', title);
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,23,42,0.45);padding:16px;';
+  var box = document.createElement('div');
+  box.style.cssText = 'background:#fff;border-radius:14px;padding:16px;width:100%;max-width:28rem;box-shadow:0 10px 30px rgba(15,23,42,0.25);display:flex;flex-direction:column;gap:10px;';
+  var heading = document.createElement('div');
+  heading.textContent = title;
+  heading.style.cssText = 'font-weight:800;font-size:15px;color:#0f172a;';
+  var area = document.createElement('textarea');
+  area.readOnly = true;
+  area.value = text;
+  area.rows = 6;
+  area.dir = 'auto';
+  area.setAttribute('aria-label', 'متن قابل اشتراک‌گذاری');
+  area.style.cssText = 'width:100%;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px;font-size:13.5px;line-height:1.7;color:#0f172a;background:#f8fafc;resize:vertical;';
+  var hint = document.createElement('div');
+  hint.textContent = 'متن را انتخاب و کپی کنید، یا دکمهٔ «کپی متن» را بزنید.';
+  hint.style.cssText = 'font-size:12.5px;color:#64748b;';
+  var actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;gap:8px;justify-content:flex-start;';
+  var copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.textContent = 'کپی متن';
+  copyBtn.style.cssText = 'min-height:44px;padding:0 16px;border-radius:10px;background:#4f46e5;color:#fff;font-weight:700;font-size:14px;border:0;cursor:pointer;';
+  var closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = 'بستن';
+  closeBtn.style.cssText = 'min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid #cbd5e1;background:#fff;font-weight:700;font-size:14px;color:#334155;cursor:pointer;';
+  copyBtn.addEventListener('click', function () {
+    area.focus();
+    area.select();
+    var copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+    if (copied) {
+      window.hesabbToast('متن کپی شد؛ در پیام‌رسان بچسبانید.', 'success');
+      closeShareDialog();
+    } else {
+      hint.textContent = 'کپی خودکار نشد؛ متن انتخاب شده است — با Ctrl+C کپی کنید.';
+    }
+  });
+  closeBtn.addEventListener('click', closeShareDialog);
+  overlay.addEventListener('click', function (e) { if (e.target === overlay) closeShareDialog(); });
+  actions.appendChild(copyBtn);
+  actions.appendChild(closeBtn);
+  box.appendChild(heading);
+  box.appendChild(area);
+  box.appendChild(hint);
+  box.appendChild(actions);
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  area.focus();
+  area.select();
+}
+
+function closeShareDialog() {
+  var old = document.getElementById('hesabb-share-dialog');
+  if (old && old.parentNode) old.parentNode.removeChild(old);
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') closeShareDialog();
+});

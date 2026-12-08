@@ -339,7 +339,10 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
         if normalized.isascii() and normalized.isdecimal() and len(normalized) <= 18:
             matches |= Q(number=int(normalized))
         transactions = transactions.filter(matches)
-    transactions = list(transactions.order_by("-effective_date", "-id")[:100])
+    from apps.core.listing import paginate_list
+
+    page_obj, pagination = paginate_list(request, transactions.order_by("-effective_date", "-id"))
+    transactions = list(page_obj.object_list)
 
     unit = business.display_currency
     records = []
@@ -374,6 +377,7 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
                 reverse("treasury:tx_list"), {"group": group, "q": query}, show_deleted,
             ),
             "filter_hidden": [("group", group)],
+            "pagination": pagination,
             "list_columns": ["شماره", "نوع", "شخص یا حساب", "صندوق یا بانک", "تاریخ", "مبلغ"],
             "section": section("treasury"),
         },

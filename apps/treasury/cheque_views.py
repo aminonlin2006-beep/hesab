@@ -103,7 +103,10 @@ def cheque_list_view(request: HttpRequest) -> HttpResponse:
         digits = normalize_digits(query)
         qs = qs.filter(Q(party__name__icontains=query) | Q(serial__icontains=digits) | Q(sayad_id__icontains=digits)
                        | Q(bank_name__icontains=query))
-    cheques = list(qs.order_by("due_date", "id")[:150])
+    from apps.core.listing import paginate_list
+
+    page_obj, pagination = paginate_list(request, qs.order_by("due_date", "id"))
+    cheques = list(page_obj.object_list)
     unit = business.display_currency
     today = today_tehran()
     records = []
@@ -134,6 +137,7 @@ def cheque_list_view(request: HttpRequest) -> HttpResponse:
                             kind, keep={"state": state, "q": query}),
         "state_chips": chips(base, "state", STATUS_FILTERS, state, keep={"kind": kind, "q": query}),
         "filter_hidden": [("kind", kind), ("state", state)],
+        "pagination": pagination,
         "totals_text": {k: fa_money(v, unit) for k, v in totals.items()},
         "list_columns": ["شمارهٔ چک", "نوع", "شخص", "بانک", "سررسید", "مبلغ"],
         "section": section("bank"),

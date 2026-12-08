@@ -380,7 +380,10 @@ def business_settings_view(request: HttpRequest) -> HttpResponse:
             initial=BusinessSettingsForm.initial_from_business(business)
         )
 
-    history = SettingChange.objects.filter(business=business).select_related("actor")[:30]
+    from apps.core.listing import paginate_list
+
+    history_qs = SettingChange.objects.filter(business=business).select_related("actor").order_by("-id")
+    history, pagination = paginate_list(request, history_qs)
     from apps.core.modules import module_enabled, registered_modules
 
     module_rows = [
@@ -395,6 +398,7 @@ def business_settings_view(request: HttpRequest) -> HttpResponse:
             "business": business,
             "form": form,
             "history": history,
+            "pagination": pagination,
             "module_rows": module_rows,
         },
     )
@@ -458,9 +462,10 @@ def audit_list_view(request: HttpRequest) -> HttpResponse:
     if event_type_filter:
         events = events.filter(event_type__icontains=event_type_filter)
 
-    from apps.core.listing import audit_event_label, fa_date, section, status_badge
+    from apps.core.listing import audit_event_label, fa_date, paginate_list, section, status_badge
 
-    events = list(events[:100])
+    page_obj, pagination = paginate_list(request, events.order_by("-id"))
+    events = list(page_obj.object_list)
     records = [
         {
             "title": audit_event_label(ev.event_type),
@@ -478,6 +483,7 @@ def audit_list_view(request: HttpRequest) -> HttpResponse:
         "list_columns": ["تاریخ", "کاربر", "رویداد", "کد رویداد"],
         "status_filter": status_filter,
         "event_type_filter": event_type_filter,
+        "pagination": pagination,
         "section": section("settings"),
     }
     if getattr(request, "htmx", False):
