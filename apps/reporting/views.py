@@ -632,15 +632,23 @@ def import_workflow_view(request: HttpRequest) -> HttpResponse:
                 except ValidationError as exc:
                     error_message = exc.message if hasattr(exc, "message") else str(exc)
 
-    batches = list(
-        ImportBatch.objects.filter(business=business).exclude(import_type=ImportBatch.TYPE_HISTORY).select_related("created_by")[:20]
+    from apps.core.listing import paginate_list
+
+    batches_qs = (
+        ImportBatch.objects.filter(business=business)
+        .exclude(import_type=ImportBatch.TYPE_HISTORY)
+        .select_related("created_by")
+        .order_by("-id")
     )
+    batches_page, pagination = paginate_list(request, batches_qs)
+    batches = list(batches_page.object_list)
     return render(
         request,
         "reporting/imports.html",
         {
             "business": business,
             "batches": batches,
+            "pagination": pagination,
             "selected_batch": selected_batch,
             "can_opening": can_opening,
             "error_message": error_message,

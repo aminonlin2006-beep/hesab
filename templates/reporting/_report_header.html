@@ -15,6 +15,6 @@
   <span>از {{ report.date_from|fa_jalali }} تا {{ report.date_to|fa_jalali }}</span>
   <span>مبالغ به {% if report.display_currency == "toman" %}تومان{% else %}ریال{% endif %}</span>
   <span>{{ report.status_scope }}</span>
-  <span>تهیه‌شده در {{ report.generated_at|date:"Y/m/d H:i"|fa_digits }}</span>
+  <span>تهیه‌شده در {{ report.generated_at|fa_jalali_datetime }}</span>
 </div>
 {% endif %}

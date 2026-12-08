@@ -7,7 +7,9 @@
 {% block content %}
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
 <div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
-  {% url "ledger:entry_list" as back_url %}
+  {% url "ledger:entry_list" as list_back_url %}
+  {% with doc_back=entry.source_type|doc_url:entry.source_id %}
+  {% with back_url=doc_back|default:list_back_url %}
   {% if entry.number %}
     {% with number=entry.number|fa_digits %}
       {% include "components/page_header.html" with title="سند "|add:number subtitle=entry.description dark_bg=section.dark back_url=back_url status=entry.status status_label=entry.get_status_display %}
@@ -15,6 +17,8 @@
   {% else %}
     {% include "components/page_header.html" with title="سند پیش‌نویس" subtitle=entry.description dark_bg=section.dark back_url=back_url status=entry.status status_label=entry.get_status_display %}
   {% endif %}
+  {% endwith %}
+  {% endwith %}
 
   <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
     <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ entry.effective_date|fa_jalali }}</span></div>

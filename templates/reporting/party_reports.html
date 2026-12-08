@@ -17,6 +17,7 @@
 {% with report=balances %}{% include "reporting/_report_header.html" %}{% endwith %}
 
 {% if balances and party_section != 'statement' %}
+<p class="px-1 text-[12.5px] text-ink-soft">مانده‌ها و سن بدهی تا تاریخ {{ balances.date_to|fa_jalali }} حساب شده‌اند.</p>
 <div class="report-box">
   <h2 class="mb-2 text-[15px] font-extrabold text-ink">ماندهٔ اشخاص (دریافتنی ۱۱۰۴ / پرداختنی ۲۱۰۱)</h2>
   <div class="overflow-x-auto -mx-1 px-1">
@@ -56,7 +57,7 @@
 {% endif %}
 
 {% if statement and party_section != 'aging' %}
-<div class="report-box">
+<div class="report-box" x-data="{ all: false }">
   <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
     <h2 class="text-[15px] font-extrabold text-ink">صورت‌حساب: {{ statement.party.name }}</h2>
     <div class="flex flex-wrap gap-2 print:hidden">
@@ -76,8 +77,9 @@
     ماندهٔ قبل: <b class="text-ink">{{ statement.opening_balance|fa_money:statement.display_currency }} {{ statement.opening_side }}</b>
     · بد = او به شما بدهکار است · بس = شما به او بدهکارید
   </p>
+  <button type="button" @click="all = !all" class="lg:hidden mb-2 min-h-[40px] px-3 rounded-field bg-bg text-[13px] font-bold text-brand-700 print:hidden" x-text="all ? 'ستون‌های اصلی' : 'نمایش همهٔ ستون‌ها'">نمایش همهٔ ستون‌ها</button>
   <div class="overflow-x-auto -mx-1 px-1">
-    <table class="report-table">
+    <table class="report-table" :class="all && 'show-all'">
       <thead>
         <tr>
           <th class="px-3 py-2 text-right">تاریخ</th>

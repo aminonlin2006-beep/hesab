@@ -19,5 +19,6 @@
   {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="جست‌وجو با شماره، نام شخص یا شرح" query=query chips=group_chips %}
 
   {% include "components/record_list.html" with records=records columns=list_columns show_badge=True empty_title="سندی پیدا نشد" empty_subtitle="هنوز سند دریافت و پرداختی با این فیلتر نیست." %}
+  {% include "components/pagination.html" %}
 </div>
 {% endblock %}

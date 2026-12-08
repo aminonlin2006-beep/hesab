@@ -1,7 +1,7 @@
 <div class="relative flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]" x-data="jdatePicker('{{ value|escapejs }}')" @click.outside="open = false" @keydown.escape="open = false">
   <label for="{{ input_id|default:'jdate' }}">{{ label|default:"تاریخ" }}</label>
   <div class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] bg-surface flex items-center gap-1 pr-3 pl-1">
-    <input id="{{ input_id|default:'jdate' }}" x-ref="dateInput" type="text" inputmode="numeric" name="{{ name|default:'effective_date_jalali' }}" x-model="value"{% if not optional %} required{% endif %} placeholder="۱۴۰۵/۰۹/۱۲" class="flex-1 min-w-0 h-full bg-transparent border-0 text-[15px] font-medium text-ink focus:outline-none">
+    <input id="{{ input_id|default:'jdate' }}" x-ref="dateInput" type="text" inputmode="numeric" name="{{ name|default:'effective_date_jalali' }}" x-model="value"{% if not optional %} required{% endif %} placeholder="{{ placeholder|default:'مثلاً ۱۴۰۵/۰۱/۱۵' }}" class="flex-1 min-w-0 h-full bg-transparent border-0 text-[15px] font-medium text-ink focus:outline-none">
     <button type="button" @click="toggle()" aria-label="باز کردن تقویم" class="w-10 h-10 rounded-[10px] flex items-center justify-center text-brand-600">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M9 3v4M15 3v4"></path></svg>
     </button>

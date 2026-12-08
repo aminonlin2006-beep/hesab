@@ -28,10 +28,17 @@
     {% if business.logo %}
     <div class="mb-3 flex items-center gap-3">
       <img src="{% url 'core:business_logo' %}" alt="لوگوی {{ business.name }}" style="max-height:64px;max-width:160px;width:auto;object-fit:contain;" class="rounded-field border border-line bg-surface p-1">
-      <form method="post" action="{% url 'core:settings_logo' %}">
+      <form method="post" action="{% url 'core:settings_logo' %}" x-data="{ confirmRemove: false }" class="flex flex-col gap-2">
         {% csrf_token %}
         <input type="hidden" name="action" value="remove">
-        <button type="submit" class="min-h-[44px] px-4 rounded-field border border-[#FECACA] bg-[#FEF2F2] text-[13.5px] font-bold text-[#991B1B]">حذف لوگو</button>
+        <button type="button" x-show="!confirmRemove" @click="confirmRemove = true" class="self-start min-h-[44px] px-4 rounded-field border border-[#FECACA] bg-[#FEF2F2] text-[13.5px] font-bold text-[#991B1B]">حذف لوگو</button>
+        <div x-show="confirmRemove" x-cloak class="flex flex-col gap-2 max-w-sm">
+          {% include "components/confirm_box.html" with tone="danger" title="حذف لوگوی کسب‌وکار" message="لوگو از چاپ فاکتورها و صورت‌حساب‌ها برداشته می‌شود." %}
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" @click="confirmRemove = false" class="min-h-[44px] rounded-field border border-[#CBD5E1] text-[13.5px] font-bold text-[#334155]">انصراف</button>
+            <button type="submit" class="min-h-[44px] rounded-field bg-[#B91C1C] text-white text-[13.5px] font-bold">بله، حذف شود</button>
+          </div>
+        </div>
       </form>
     </div>
     {% endif %}
@@ -121,6 +128,7 @@
         </tbody>
       </table>
     </div>
+    <div class="mt-3">{% include "components/pagination.html" %}</div>
   </section>
 </div>
 </div>

@@ -2,16 +2,24 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% block title %}حساب — سامانه حسابداری{% endblock %}</title>
   <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'js/hesabb_forms.js' %}" defer></script>
   <script src="{% static 'lib/htmx.min.js' %}" defer></script>
   <script src="{% static 'lib/alpine.min.js' %}" defer></script>
-  <style>[x-cloak]{display:none !important;}</style>
+  <style>
+    [x-cloak]{display:none !important;}
+    :focus-visible{outline:2px solid #4F46E5;outline-offset:2px;}
+    .hesabb-skip{position:absolute;top:-100px;right:16px;z-index:60;background:#4F46E5;color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;font-size:14px;}
+    .hesabb-skip:focus{top:12px;}
+    #hesabb-toast-root{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom, 0px));z-index:50;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;}
+    @media (min-width:1024px){#hesabb-toast-root{bottom:24px;}}
+  </style>
 </head>
 <body class="min-h-screen bg-bg text-ink antialiased" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' x-data="hesabbShell()">
+  <a href="#main" class="hesabb-skip">پرش به محتوا</a>
   {% if request.user.is_authenticated and not public_view %}
     {{ nav_sections|json_script:"hesabb-nav-sections" }}
     {{ quick_sheet_actions|json_script:"hesabb-quick-sheet" }}
@@ -50,7 +58,7 @@
         {% endblock %}
 
         <header class="hidden lg:flex items-center gap-3 px-6 pt-5 pb-2">
-          <h1 class="text-[24px] font-extrabold text-ink flex-1 truncate">{% block desktop_page_title %}{% block page_title %}{{ active_nav_item_label|default:"حساب" }}{% endblock %}{% endblock %}</h1>
+          <div class="text-[24px] font-extrabold text-ink flex-1 truncate">{% block desktop_page_title %}{% block page_title %}{{ active_nav_item_label|default:"حساب" }}{% endblock %}{% endblock %}</div>
           <form method="get" action="{% url 'commerce:invoice_list' %}" class="flex items-center gap-2 bg-surface border border-line rounded-field px-3 h-11 w-80">
             {% include "components/icon.html" with name="search" size="20" stroke="#64748B" %}
             <input type="search" name="q" value="{{ query|default:'' }}" placeholder="جست‌وجوی فاکتور با شماره یا نام شخص" aria-label="جست‌وجو" class="border-0 outline-none text-[14px] flex-1 min-w-0 bg-transparent text-ink">
@@ -76,12 +84,13 @@
           </div>
         </header>
 
-        <main class="flex-1 px-4 lg:px-6 pt-3 lg:pt-3 max-w-7xl w-full mx-auto">
+        <main id="main" class="flex-1 px-4 lg:px-6 pt-3 lg:pt-3 max-w-7xl w-full mx-auto">
           {% if messages %}
             <div class="space-y-2 mb-4">
               {% for message in messages %}
-                <div class="rounded-card px-4 py-3 text-[13.5px] font-medium border {% if message.tags == 'error' %}bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]{% elif message.tags == 'warning' %}bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]{% else %}bg-[#DCFCE7] border-[#BBF7D0] text-[#166534]{% endif %}">
-                  {{ message }}
+                <div x-data="{ show: true }" x-show="show"{% if message.level_tag == 'success' or message.level_tag == 'info' %} x-init="setTimeout(() => { show = false }, 6000)"{% endif %} role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}" class="rounded-card px-4 py-2 text-[13.5px] font-medium border flex items-center justify-between gap-2 {% if message.level_tag == 'error' %}bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]{% elif message.level_tag == 'warning' %}bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]{% else %}bg-[#DCFCE7] border-[#BBF7D0] text-[#166534]{% endif %}">
+                  <span class="py-1 flex-1 min-w-0">{{ message }}</span>
+                  <button type="button" @click="show = false" aria-label="بستن پیام" class="w-11 h-11 rounded-field flex items-center justify-center shrink-0 text-[18px] font-bold opacity-80 hover:opacity-100">×</button>
                 </div>
               {% endfor %}
             </div>
@@ -94,7 +103,7 @@
     {% include "components/bottom_nav.html" %}
     {% include "components/section_sheet.html" %}
   {% else %}
-    <main class="min-h-screen flex items-center justify-center p-4">
+    <main id="main" class="min-h-screen flex items-center justify-center p-4">
       {% block guest_content %}{% block unauthenticated_content %}{% endblock %}{% endblock %}
     </main>
   {% endif %}

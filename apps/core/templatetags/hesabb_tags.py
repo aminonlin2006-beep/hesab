@@ -221,3 +221,25 @@ def attachments_list(context, doc_type, doc_id) -> list:
         {"id": a.pk, "name": a.original_name or "پیوست", "is_image": is_image(a)}
         for a in attachments_for(business, doc_type, doc_id)
     ]
+
+
+@register.filter
+def fa_jalali_datetime(value) -> str:
+    """Jalali date + HH:MM in Asia/Tehran timezone with Persian digits."""
+    if value is None:
+        return "—"
+    import datetime as _dt
+    from apps.core.types import TEHRAN_TZ
+
+    if isinstance(value, _dt.datetime):
+        dt = value.astimezone(TEHRAN_TZ) if value.tzinfo is not None else value
+        date_part = format_jalali(dt, persian_digits=True)
+        time_part = to_persian_digits(f"{dt.hour:02d}:{dt.minute:02d}")
+        return f"{date_part} {time_part}"
+    return format_jalali(value, persian_digits=True)
+
+
+@register.filter
+def has_any_badge(records) -> bool:
+    """True if at least one record dict in the list carries a non-empty badge."""
+    return any(bool(r.get("badge")) for r in (records or []))

@@ -191,11 +191,14 @@ def transfer_list_view(request: HttpRequest) -> HttpResponse:
         except (ValueError, TypeError, ValidationError) as exc:
             error_message = form_error_message(exc)
 
-    transfers = (
+    from apps.core.listing import paginate_list
+
+    transfers_qs = (
         StockTransfer.objects.filter(business=business)
         .select_related("from_warehouse", "to_warehouse")
-        .order_by("-effective_date", "-id")[:50]
+        .order_by("-effective_date", "-id")
     )
+    transfers, pagination = paginate_list(request, transfers_qs)
     return render(
         request,
         "inventory/transfers.html",
@@ -208,6 +211,7 @@ def transfer_list_view(request: HttpRequest) -> HttpResponse:
             "error_message": error_message,
             "review": review,
             "transfers": transfers,
+            "pagination": pagination,
             "can_post": has_business_permission(request.user, business, PERM_POST_DOCUMENT),
         },
     )

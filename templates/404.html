@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}صفحه پیدا نشد — حساب{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto mt-6 bg-surface rounded-card border border-line p-6 text-center flex flex-col items-center gap-3">
+  <span class="w-14 h-14 rounded-field bg-[#FEF3C7] text-[#B45309] flex items-center justify-center text-[20px] font-extrabold">۴۰۴</span>
+  <h1 class="text-[19px] font-extrabold text-ink">صفحهٔ مورد نظر پیدا نشد</h1>
+  <p class="text-[13.5px] text-ink-soft">نشانی واردشده وجود ندارد یا ممکن است جابه‌جا شده باشد.</p>
+  <a href="{% url 'core:dashboard' %}" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold flex items-center">بازگشت به پیشخوان</a>
+</div>
+{% endblock %}
+
+{% block guest_content %}
+<div class="max-w-md mx-auto bg-surface rounded-card border border-line p-6 text-center flex flex-col items-center gap-3">
+  <span class="w-14 h-14 rounded-field bg-[#FEF3C7] text-[#B45309] flex items-center justify-center text-[20px] font-extrabold">۴۰۴</span>
+  <h1 class="text-[19px] font-extrabold text-ink">صفحهٔ مورد نظر پیدا نشد</h1>
+  <p class="text-[13.5px] text-ink-soft">نشانی واردشده وجود ندارد یا ممکن است جابه‌جا شده باشد.</p>
+  <a href="/" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold flex items-center">بازگشت به پیشخوان</a>
+</div>
+{% endblock %}

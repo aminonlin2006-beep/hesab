@@ -27,5 +27,6 @@
   {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="جست‌وجو با شماره، نام یا تلفن شخص" query=query chips=type_chips %}
 
   {% include "components/record_list.html" with records=records columns=list_columns show_badge=True empty_title="فاکتوری پیدا نشد" empty_subtitle=empty_subtitle %}
+  {% include "components/pagination.html" %}
 </div>
 {% endblock %}

@@ -137,7 +137,7 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
             messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
 
     from apps.commerce.previews import balance_text, party_balances
-    from apps.core.listing import chips, fa_number, section
+    from apps.core.listing import chips, fa_number, paginate_list, section
 
     parties = Party.objects.filter(business=business).order_by("-is_system", "name")
     # Section 12-3: one balance per person; filter by balance instead of a role.
@@ -155,7 +155,8 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
         parties = [p for p in parties if balances.get(p.id, 0) < 0]
     elif bal_filter == "settled":
         parties = [p for p in parties if balances.get(p.id, 0) == 0]
-    parties = parties[:300]
+    page_obj, pagination = paginate_list(request, parties)
+    parties = list(page_obj.object_list)
     unit = business.display_currency
 
     can_edit = has_business_permission(request.user, business, PERM_ADD_ACCOUNT)
@@ -200,6 +201,7 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
             ),
             "list_columns": ["نام", "تلفن", "شرایط پرداخت", "مانده"],
             "balance_hidden": [("balance", bal_filter)],
+            "pagination": pagination,
             "section": section("people"),
         },
     )
@@ -237,8 +239,12 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
         invoices = invoices.filter(status=Invoice.STATUS_POSTED)
     query = request.GET.get("q", "").strip()[:150]
     show_deleted = request.GET.get("show") == "deleted" and not pick_return
+    status_filter = (request.GET.get("status") or "").strip()
+    show_drafts = status_filter == Invoice.STATUS_DRAFT and not pick_return and not show_deleted
     if show_deleted:
         invoices = invoices.filter(status=Invoice.STATUS_REVERSED)
+    elif show_drafts:
+        invoices = invoices.filter(status=Invoice.STATUS_DRAFT)
     else:
         invoices = invoices.exclude(status=Invoice.STATUS_REVERSED)
     if query:
@@ -247,9 +253,11 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
         if normalized.isascii() and normalized.isdecimal() and len(normalized) <= 18:
             matches |= Q(number=int(normalized))
         invoices = invoices.filter(matches)
-    invoices = list(invoices.order_by("-effective_date", "-id")[:100])
 
-    from apps.core.listing import chips, fa_date, fa_money, fa_number, section, status_badge
+    from apps.core.listing import chips, fa_date, fa_money, fa_number, paginate_list, section, status_badge
+
+    page_obj, pagination = paginate_list(request, invoices.order_by("-effective_date", "-id"))
+    invoices = list(page_obj.object_list)
 
     unit = business.display_currency
     records = []
@@ -281,9 +289,11 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
         keep={"q": query},
     )
     if type_chips:
-        if show_deleted:
+        if show_deleted or show_drafts:
             for chip in type_chips:
                 chip["active"] = False
+        draft_query = {k: v for k, v in (("type", inv_type), ("q", query), ("status", Invoice.STATUS_DRAFT)) if v}
+        type_chips.append({"label": "پیش‌فاکتورها", "url": base + "?" + urlencode(draft_query), "active": show_drafts})
         deleted_query = {k: v for k, v in (("type", inv_type), ("q", query), ("show", "deleted")) if v}
         type_chips.append({"label": "حذف‌شده‌ها", "url": base + "?" + urlencode(deleted_query), "active": show_deleted})
     is_purchase = inv_type in (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN)
@@ -299,9 +309,15 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
             "records": records,
             "type_chips": type_chips,
             "section": section("purchase" if is_purchase else "sales"),
-            "filter_hidden": [("type", inv_type), ("pick", "return" if pick_return else "")],
+            "filter_hidden": [
+                ("type", inv_type),
+                ("status", Invoice.STATUS_DRAFT if show_drafts else ""),
+                ("show", "deleted" if show_deleted else ""),
+                ("pick", "return" if pick_return else ""),
+            ],
+            "pagination": pagination,
             "list_columns": ["شماره", "نوع", "شخص", "تاریخ", "مبلغ"],
-            "empty_subtitle": "فاکتور حذف‌شده‌ای نیست." if show_deleted else "عبارت جست‌وجو را تغییر دهید." if query else ("فقط فاکتورهای قطعی قابل برگشت‌اند." if pick_return else "هنوز فاکتوری ثبت نشده است."),
+            "empty_subtitle": "فاکتور حذف‌شده‌ای نیست." if show_deleted else ("پیش‌فاکتوری ثبت نشده است." if show_drafts else ("عبارت جست‌وجو را تغییر دهید." if query else ("فقط فاکتورهای قطعی قابل برگشت‌اند." if pick_return else "هنوز فاکتوری ثبت نشده است."))),
         },
     )
 
