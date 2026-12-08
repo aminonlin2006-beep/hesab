@@ -42,7 +42,7 @@ def test_share_text_and_statement_actions_and_dashboard(client, manager_user):
 
     client.force_login(manager_user)
     detail = client.get(reverse("commerce:invoice_detail", args=[inv.id])).content.decode()
-    assert "hesabbShare(this)" in detail and "data-share-text=" in detail
+    assert "data-hesabb-share" in detail and "data-share-text=" in detail
     page = client.get(reverse("reporting:parties"), {"section": "statement", "party_id": customer.id}).content.decode()
     assert f"tx_type=receipt&amp;party_id={customer.id}" in page and "ارسال مانده" in page
     dash = client.get(reverse("core:dashboard")).content.decode()

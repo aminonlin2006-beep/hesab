@@ -12,8 +12,6 @@
 <form method="post" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4" x-ref="form"
       @input.debounce.300ms="refresh()" @change.debounce.300ms="refresh()"
       x-data="hesabbInvoiceForm({
-        rows: JSON.parse(document.getElementById('invoice-rows').textContent),
-        meta: JSON.parse(document.getElementById('invoice-item-meta').textContent),
         isPurchase: {% if form_values.invoice_type == 'purchase' %}true{% else %}false{% endif %},
         lockPrice: {% if form_values.invoice_type == 'sales' and not can_change_price %}true{% else %}false{% endif %},
         party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
@@ -165,10 +163,10 @@
               </div>
             </div>
             <button type="button" x-show="canAddItem(row)" x-cloak :disabled="saving" @click="addItemFromRow(row)" class="self-start min-h-[44px] text-[13px] font-bold text-brand-600 disabled:opacity-40" x-text="(row.q || '').trim().length >= 2 ? '+ ثبت «' + row.q.trim() + '» به‌عنوان کالای جدید' : '+ کالای جدید'"></button>
-            <span class="text-[12px] text-ink-muted" x-show="row.item && meta[row.item]">کد <bdi dir="ltr" x-text="meta[row.item]?.code"></bdi> · موجودی: <span x-text="meta[row.item]?.stock"></span></span>
+            <span class="text-[12px] text-ink-muted" x-show="row.item && meta[row.item]">کد <bdi dir="ltr" x-text="meta[row.item] ? meta[row.item].code : ''"></bdi> · موجودی: <span x-text="meta[row.item] ? meta[row.item].stock : ''"></span></span>
             <div class="text-[12px] text-ink-soft flex flex-wrap gap-x-4 gap-y-0.5" x-show="row.item && row.lastPrice && (row.lastPrice.last_sale_text || row.lastPrice.last_purchase_text)" x-cloak>
-              <span x-show="row.lastPrice?.last_sale_text" x-text="row.lastPrice?.last_sale_text"></span>
-              <span x-show="row.lastPrice?.last_purchase_text" x-text="row.lastPrice?.last_purchase_text"></span>
+              <span x-show="row.lastPrice ? row.lastPrice.last_sale_text : ''" x-text="row.lastPrice ? row.lastPrice.last_sale_text : ''"></span>
+              <span x-show="row.lastPrice ? row.lastPrice.last_purchase_text : ''" x-text="row.lastPrice ? row.lastPrice.last_purchase_text : ''"></span>
             </div>
             <input type="text" name="line_description" x-model="row.description" maxlength="200" :aria-label="'توضیح ردیف ' + fa(idx + 1)" placeholder="توضیح قلم (اختیاری)" class="h-11 w-full rounded-field border border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
             <button type="button" x-show="isPurchase && !row.expense && !row.showExp && !row.item" @click="row.showExp = true" class="self-start min-h-[40px] text-[12.5px] font-bold text-ink-soft">⋯ هزینه یا دارایی به‌جای کالا</button>
@@ -178,7 +176,7 @@
             </select>
             <input type="hidden" name="line_expense_account" value="" :disabled="isPurchase">
             <input type="hidden" name="line_unit" :value="row.item ? row.unit : ''">
-            <select x-show="units(row).length > 1" x-cloak @change="row.unit = $event.target.value; $nextTick(() => refresh())" aria-label="واحد" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
+            <select x-show="units(row).length > 1" x-cloak @change="unitChanged(row, $event)" aria-label="واحد" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
               <template x-for="u in units(row)" :key="u.name">
                 <option :value="u.name" :selected="u.name === row.unit" x-text="'واحد: ' + u.label"></option>
               </template>
@@ -238,16 +236,16 @@
       {% endif %}
     </div>
     <div class="flex flex-col gap-2" x-show="preview.totals">
-      <div class="flex justify-between text-[13.5px] text-ink-soft"><span>جمع اقلام</span><span x-text="preview.totals?.subtotal"></span></div>
-      <div class="flex justify-between text-[13.5px] text-ink-soft" x-show="preview.totals?.invoice_discount"><span>تخفیف کل فاکتور</span><span class="text-[#BE185D]" x-text="'−' + (preview.totals?.invoice_discount || '')"></span></div>
-      <div class="flex justify-between text-[13.5px] text-ink-soft" x-show="preview.totals?.direct_cost"><span>هزینهٔ حمل و مستقیم خرید</span><span x-text="preview.totals?.direct_cost"></span></div>
+      <div class="flex justify-between text-[13.5px] text-ink-soft"><span>جمع اقلام</span><span x-text="preview.totals ? preview.totals.subtotal : ''"></span></div>
+      <div class="flex justify-between text-[13.5px] text-ink-soft" x-show="preview.totals ? preview.totals.invoice_discount : ''"><span>تخفیف کل فاکتور</span><span class="text-[#BE185D]" x-text="'−' + (preview.totals ? preview.totals.invoice_discount : '')"></span></div>
+      <div class="flex justify-between text-[13.5px] text-ink-soft" x-show="preview.totals ? preview.totals.direct_cost : ''"><span>هزینهٔ حمل و مستقیم خرید</span><span x-text="preview.totals ? preview.totals.direct_cost : ''"></span></div>
       <div class="h-px bg-line my-1"></div>
-      <div class="flex justify-between items-baseline" x-show="preview.totals?.net_total">
+      <div class="flex justify-between items-baseline" x-show="preview.totals ? preview.totals.net_total : ''">
         <span class="text-[15px] font-extrabold text-ink">مبلغ قابل پرداخت</span>
-        <span class="text-[20px] font-extrabold" style="color: {{ section.dark }}" x-text="preview.totals?.net_total"></span>
+        <span class="text-[20px] font-extrabold" style="color: {{ section.dark }}" x-text="preview.totals ? preview.totals.net_total : ''"></span>
       </div>
-      <div class="text-[12px] text-ink-muted" x-show="preview.totals?.words" x-text="'به حروف: ' + (preview.totals?.words || '')"></div>
-      <div class="text-[12px] text-ink-muted" x-show="preview.totals?.hint" x-text="preview.totals?.hint"></div>
+      <div class="text-[12px] text-ink-muted" x-show="preview.totals ? preview.totals.words : ''" x-text="'به حروف: ' + (preview.totals ? preview.totals.words : '')"></div>
+      <div class="text-[12px] text-ink-muted" x-show="preview.totals ? preview.totals.hint : ''" x-text="preview.totals ? preview.totals.hint : ''"></div>
     </div>
     <template x-for="err in preview.errors"><div class="text-[12px] font-medium text-[#B91C1C]" x-text="err"></div></template>
     <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">

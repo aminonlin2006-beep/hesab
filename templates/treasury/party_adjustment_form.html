@@ -65,7 +65,7 @@
     </label>
     <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]">
       <span>دلیل / توضیحات</span>
-      <span class="flex flex-wrap gap-1.5">{% for r in "تخفیف,سوخت طلب,جریمهٔ دیرکرد,گرد کردن مبلغ,سایر"|split_csv %}<button type="button" onclick="this.closest('label').querySelector('textarea').value = this.textContent" class="min-h-[40px] px-3 rounded-field bg-bg text-[13px] font-bold text-brand-700">{{ r }}</button>{% endfor %}</span>
+      <span class="flex flex-wrap gap-1.5">{% for r in "تخفیف,سوخت طلب,جریمهٔ دیرکرد,گرد کردن مبلغ,سایر"|split_csv %}<button type="button" data-hesabb-fill-note class="min-h-[40px] px-3 rounded-field bg-bg text-[13px] font-bold text-brand-700">{{ r }}</button>{% endfor %}</span>
       <textarea name="description" rows="2" class="rounded-field border-[1.5px] border-[#CBD5E1] p-2.5 text-[14px] text-ink bg-surface resize-none">{{ form_values.description }}</textarea>
     </label>
   </section>

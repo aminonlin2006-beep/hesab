@@ -66,7 +66,7 @@ def test_share_buttons_render_with_text(client, manager_user):
     _login(client, manager_user, biz)
 
     html = client.get(reverse("commerce:invoice_detail", args=[inv.id])).content.decode("utf-8")
-    assert 'onclick="hesabbShare(this)"' in html
+    assert 'data-hesabb-share' in html
     assert "data-share-text=" in html
     assert "ارسال" in html
 
@@ -75,7 +75,7 @@ def test_share_buttons_render_with_text(client, manager_user):
         {"section": "statement", "party_id": customer.id},
     ).content.decode("utf-8")
     assert "ارسال مانده" in html
-    assert 'onclick="hesabbShare(this)"' in html
+    assert 'data-hesabb-share' in html
     assert "data-share-text=" in html
 
 

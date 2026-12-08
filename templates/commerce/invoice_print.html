@@ -9,7 +9,7 @@
 </head>
 <body class="bg-bg print:bg-white text-ink font-sans">
   <div class="print:hidden max-w-[760px] mx-auto px-4 pt-4 flex gap-2">
-    <button type="button" onclick="window.print()" class="min-h-[44px] px-5 rounded-field bg-brand-600 text-white text-[14px] font-bold">چاپ</button>
+    <button type="button" data-hesabb-print class="min-h-[44px] px-5 rounded-field bg-brand-600 text-white text-[14px] font-bold">چاپ</button>
     <a href="{% url 'commerce:invoice_detail' invoice.id %}" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center">بازگشت</a>
   </div>
   <main class="max-w-[760px] mx-auto my-4 print:my-0 bg-white rounded-card print:rounded-none border border-line print:border-0 p-6 print:p-0">
@@ -78,5 +78,6 @@
     </footer>
     <p class="mt-6 text-[11px] text-ink-muted text-center">این صورتحساب داخلی است و صورتحساب رسمی مالیاتی نیست.</p>
   </main>
+  <script src="{% static 'js/hesabb_forms.js' %}"></script>
 </body>
 </html>

@@ -49,7 +49,7 @@ then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, va
   </div>
   <div class="flex flex-wrap gap-2">
     <button type="submit" class="min-h-[44px] px-5 rounded-field text-white text-[14px] font-bold" style="background-color: {{ active_nav_section.dark|default:'#4F46E5' }}">نمایش</button>
-    <button type="button" onclick="window.print()" class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink">چاپ</button>
+    <button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink">چاپ</button>
     {% if export %}
       <a href="?{% if request.GET %}{{ request.GET.urlencode }}&amp;{% endif %}export=xlsx" data-download class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink flex items-center">خروجی اکسل</a>
     {% endif %}

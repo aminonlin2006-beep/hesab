@@ -45,9 +45,7 @@
   {% else %}
   {{ rows|json_script:"opening-rows" }}
   <form method="post" class="flex flex-col gap-3"
-        x-data="{ rows: JSON.parse(document.getElementById('opening-rows').textContent),
-                  add() { this.rows.push({ kind: 'cash_bank', target: '', party_mode: 'ar', direction: 'debit', qty: '', amount: '', description: '' }); },
-                  remove(i) { if (this.rows.length > 1) this.rows.splice(i, 1); } }">
+        x-data="hesabbOpeningForm()">
     {% csrf_token %}
     <section class="bg-surface rounded-card p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       {% include "components/field_jdate.html" with value=form_values.effective_date_jalali input_id="opening-date" label="تاریخ اول دوره" %}

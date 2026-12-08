@@ -8,9 +8,7 @@
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
 {{ rows|json_script:"journal-rows" }}
 <form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4"
-      x-data="{ rows: JSON.parse(document.getElementById('journal-rows').textContent),
-                add() { this.rows.push({ account: '', debit: '', credit: '', description: '' }); },
-                remove(i) { if (this.rows.length > 2) this.rows.splice(i, 1); } }">
+      x-data="hesabbJournalForm()">
   {% csrf_token %}
   <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
   {% include "components/page_header.html" with title="سند دستی" subtitle="فقط حساب‌های غیرکنترلی؛ مبالغ به "|add:unit_label dark_bg=section.dark status="draft" %}
