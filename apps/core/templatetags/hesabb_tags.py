@@ -236,7 +236,11 @@ def fa_jalali_datetime(value) -> str:
         date_part = format_jalali(dt, persian_digits=True)
         time_part = to_persian_digits(f"{dt.hour:02d}:{dt.minute:02d}")
         return f"{date_part} {time_part}"
-    return format_jalali(value, persian_digits=True)
+    if isinstance(value, _dt.date):
+        return format_jalali(value, persian_digits=True)
+    # Ledger reports (journal, trial balance) have no generated_at key, so the
+    # template passes '' here; never let a non-date value raise in the filter.
+    return "—"
 
 
 @register.filter

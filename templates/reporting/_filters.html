@@ -55,7 +55,7 @@ then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, va
     {% endif %}
   </div>
   {% if show_dates and raw_from or show_dates and raw_to %}
-    {% with eff_from=report.date_from|default:statement.date_from|default:balances.date_from|default:gp_rep.date_from|default:fy.start_date eff_to=report.date_to|default:statement.date_to|default:balances.date_to|default:gp_rep.date_to|default:fy.end_date %}
+    {% with eff_from=report.date_from|default:statement.date_from|default:balances.date_from|default:fy.start_date eff_to=report.date_to|default:statement.date_to|default:balances.date_to|default:fy.end_date %}
       {% if eff_from or eff_to %}
         <p class="text-[12.5px] text-ink-soft pt-1.5 border-t border-line">بازهٔ گزارش: از {{ eff_from|fa_jalali }} تا {{ eff_to|fa_jalali }}</p>
       {% endif %}
