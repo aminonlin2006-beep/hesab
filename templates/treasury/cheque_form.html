@@ -43,12 +43,12 @@
               <bdi dir="ltr" class="text-[12px] text-ink-muted" x-text="fa(p.phone || '')"></bdi>
             </li>
           </template>
-          <li x-show="party.hasMore" x-cloak class="px-3 py-2 text-[12.5px] text-ink-muted border-t border-line">و <span x-text="fa(party.more)"></span> مورد دیگر — جست‌وجو را دقیق‌تر کنید</li>
+          <li x-show="party.hasMore" x-cloak class="px-3 py-2 text-[12.5px] text-ink-muted border-t border-line">و <span x-text="fa(party.remainingResults)"></span> مورد دیگر — جست‌وجو را دقیق‌تر کنید</li>
         </ul>
         <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
           <span x-show="party.searching">در حال جست‌وجو…</span>
           <span x-show="!party.searching">شخصی پیدا نشد.</span>
-          <button type="button" x-show="!party.searching && canQuickParty()" :disabled="saving" @mousedown.prevent="quickParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600 disabled:opacity-40" x-text="'+ ثبت «' + party.q.trim() + '» به‌عنوان شخص جدید'"></button>
+          <button type="button" x-show="!party.searching && canQuickParty()" :disabled="saving" @mousedown.prevent="quickParty()" @click="quickParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600 disabled:opacity-40" x-text="'+ ثبت «' + party.q.trim() + '» به‌عنوان شخص جدید'"></button>
         </div>
       </div>
       {% if "add_account" in user_permissions %}

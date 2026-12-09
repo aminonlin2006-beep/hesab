@@ -2,10 +2,18 @@
 Phase 5: the search is live — typing in q fires an htmx GET (300ms debounce)
 that swaps only #hesabb-list-results and pushes the URL; the submit button
 stays as the no-JS fallback. The input itself lives outside the swapped
-region, so focus is never lost.{% endcomment %}
+region, so focus is never lost.
+Review 1 (Major 1): the hx-* attributes belong only to the form that carries
+the search input — a second include without a search box (cheques: state
+chips) must stay a plain form, or typing in q would fire its unfiltered
+request too and replace the results / clear the URL.
+The chips row carries hx-swap-oob so a live response refreshes the chip
+links (which the server rebuilds with the current q) even though hx-select
+swaps only #hesabb-list-results. links_id must be unique per include on the
+page (cheques has two).{% endcomment %}
 <form method="get" class="bg-surface rounded-card p-3 flex flex-col gap-2.5"
-      hx-get="{{ request.path }}" hx-trigger="input changed delay:300ms from:input[name='q']"
-      hx-target="#hesabb-list-results" hx-select="#hesabb-list-results" hx-push-url="true">
+      {% if search_placeholder %}hx-get="{{ request.path }}" hx-trigger="input changed delay:300ms from:input[name='q']"
+      hx-target="#hesabb-list-results" hx-select="#hesabb-list-results" hx-push-url="true"{% endif %}>
   {% for name, value in hidden %}{% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}{% endfor %}
   {% if search_placeholder %}
     <div class="flex gap-2">
@@ -15,7 +23,7 @@ region, so focus is never lost.{% endcomment %}
     </div>
   {% endif %}
   {% if chips %}
-    <div class="flex gap-2 overflow-x-auto pb-0.5">
+    <div id="{{ links_id|default:'hesabb-filter-links' }}" hx-swap-oob="true" class="flex gap-2 overflow-x-auto pb-0.5">
       {% for c in chips %}
         <a href="{{ c.url }}" class="shrink-0 min-h-[36px] px-3.5 rounded-pill text-[13px] font-bold flex items-center {% if c.active %}bg-brand-600 text-white{% else %}bg-bg text-ink-soft{% endif %}"{% if c.active %} aria-current="page"{% endif %}>{{ c.label }}</a>
       {% endfor %}

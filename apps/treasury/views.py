@@ -74,6 +74,10 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
     )
 
     if request.method == "POST":
+        # Review 1: store the number in ASCII digits, so a search for
+        # «6104» also finds a number typed as «۶۱۰۴» (normalize_digits is
+        # imported at module level; no local import here — a function-level
+        # import would shadow it and break GET requests).
         action = request.POST.get("action", "create")
         try:
             if action == "policy":
@@ -96,7 +100,7 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
                     FinancialAccount, pk=request.POST.get("account_id"), business=business
                 )
                 fa.name = (request.POST.get("name") or fa.name).strip()
-                fa.account_number = (request.POST.get("account_number") or "").strip()
+                fa.account_number = normalize_digits((request.POST.get("account_number") or "").strip())
                 fa.is_active = request.POST.get("is_active", "on") == "on"
                 if fa.account_type == FinancialAccount.TYPE_CASH:
                     fa.is_petty_cash = request.POST.get("is_petty_cash") == "on"
@@ -111,7 +115,7 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
                     is_petty_cash=raw_type == "petty",
                     holder_name=request.POST.get("holder_name", ""),
                     name=request.POST.get("name", ""),
-                    account_number=request.POST.get("account_number", ""),
+                    account_number=normalize_digits(request.POST.get("account_number", "")),
                     negative_balance_policy=request.POST.get("negative_balance_policy", FinancialAccount.NEG_BLOCK),
                     actor=request.user,
                     ip_address=ip_addr,
@@ -135,10 +139,24 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
     if query:
         from django.db.models import Q
 
-        from apps.core.types import normalize_digits
-
         digits = normalize_digits(query)
-        accounts = accounts.filter(Q(name__icontains=query) | Q(account_number__icontains=digits))
+        # Review 1 (CWE-203): the masked number shows only the last 4 digits
+        # to users without view_profit_cost — they may only match that
+        # visible suffix (a query of at most 4 digits); the full number is
+        # searchable only with the permission. Both digit forms are matched:
+        # numbers saved before normalisation may still hold Persian digits.
+        if can_view_full:
+            accounts = accounts.filter(
+                Q(name__icontains=query) | Q(account_number__icontains=digits)
+                | Q(account_number__icontains=to_persian_digits(digits))
+            )
+        elif digits and len(digits) <= 4:
+            accounts = accounts.filter(
+                Q(name__icontains=query) | Q(account_number__iendswith=digits)
+                | Q(account_number__iendswith=to_persian_digits(digits))
+            )
+        else:
+            accounts = accounts.filter(Q(name__icontains=query))
     account_rows = [
         {
             "obj": acc,
@@ -194,6 +212,9 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
             "can_policy": can_policy,
             "form_open": request.method == "POST",
             "type_chips": [] if pick_turnover else chips(base, "type", [("", "همه"), ("cash", "صندوق‌ها"), ("bank", "حساب‌های بانکی"), ("petty", "تنخواه‌ها")], account_type),
+            # Review 1: the live search form must keep the selected account
+            # type, or typing drops it (same pattern as the other lists).
+            "filter_hidden": [("type", account_type)],
             "list_columns": ["عنوان", "نوع", "شماره حساب", "مانده", "در راه"],
             "section": sec,
         },

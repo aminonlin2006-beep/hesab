@@ -661,7 +661,12 @@
   }
 
   // ------------------------------------------------------------------ invoice form
-  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, more: 0, lastPrice: null }; }
+  // Review 1: blankRow used to carry two `more` keys — `more: false` for
+  // the discount section and `more: 0` for the remaining-results count
+  // (the last one won, so the count silently overwrote the toggle, and
+  // lookup() then toggled the discount section open/closed). The count
+  // is `remainingResults` now; `more` is only the discount toggle.
+  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, remainingResults: 0, lastPrice: null }; }
 
   window.hesabbInvoiceForm = function (cfg) {
     var initRows = readJson('invoice-rows') || [];
@@ -675,7 +680,7 @@
         row.q = (initMeta[r.item] && initMeta[r.item].name) || '';
         return row;
       }),
-      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, more: 0 },
+      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, remainingResults: 0 },
       saleMode: cfg.saleMode || 'credit',
       finAccount: cfg.finAccount ? String(cfg.finAccount) : '',
       modeChanged() {
@@ -735,7 +740,7 @@
           // templates show «…و N مورد دیگر» instead of silently capping.
           state.total = json.total || 0;
           state.hasMore = !!json.has_more;
-          state.more = Math.max(0, (json.total || 0) - state.results.length);
+          state.remainingResults = Math.max(0, (json.total || 0) - state.results.length);
           state.active = state.results.length ? 0 : -1;
           state.open = true;
         } catch (e) {
@@ -809,8 +814,15 @@
       async quickParty() {
         if (this.saving) return;
         this.quickError = '';
+        var name = (this.party.q || '').trim();
         this.saving = true;
-        try { this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: this.party.q.trim() })); }
+        try {
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name });
+          // Review 1: apply only if the user still wants this party — if
+          // they picked another party or typed a different name while the
+          // request was in flight, the response must not overwrite it.
+          if (this.party.q.trim() === name && !this.party.id) this.pickParty(created);
+        }
         catch (e) { this.quickError = e.message; window.hesabbToast(e.message, 'error'); }
         finally { this.saving = false; }
       },
@@ -828,8 +840,13 @@
         if (name.length < 2) { this.quickError = 'نام شخص را بنویسید.'; return; }
         this.saving = true;
         try {
-          this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: name, phone: (this.newParty.phone || '').trim() }));
-          this.newParty.open = false;
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, phone: (this.newParty.phone || '').trim() });
+          // Review 1: apply only if the mini-form is still open with the
+          // same name and no other party was picked meanwhile.
+          if (this.newParty.open && (this.newParty.name || '').trim() === name && !this.party.id) {
+            this.pickParty(created);
+            this.newParty.open = false;
+          }
         } catch (e) { this.quickError = e.message; window.hesabbToast(e.message, 'error'); }
         finally { this.saving = false; }
       },
@@ -847,8 +864,15 @@
       async quickItem(row) {
         if (this.saving) return;
         this.quickError = '';
+        var name = (row.q || '').trim();
+        var isPurchase = this.isPurchase;
         this.saving = true;
-        try { this.pickItem(row, await this.quickPost(cfg.quickItemUrl, { name: row.q.trim(), type: this.isPurchase ? 'purchase' : 'sales' })); }
+        try {
+          var created = await this.quickPost(cfg.quickItemUrl, { name: name, type: isPurchase ? 'purchase' : 'sales' });
+          // Review 1: same guard as quickParty — apply only if the row
+          // still wants this item (same text, no item picked, same type).
+          if (this.isPurchase === isPurchase && (row.q || '').trim() === name && !row.item) this.pickItem(row, created);
+        }
         catch (e) { this.quickError = e.message; window.hesabbToast(e.message, 'error'); }
         finally { this.saving = false; }
       },
@@ -874,7 +898,7 @@
       // x-data argument; the factory reads the json_script itself now.
       // Forms that pass roles inline (cheque_form, cheque_detail) win.
       roles: cfg.roles || readJson('tx-roles') || {},
-      party: { id: cfg.party ? String(cfg.party.id) : '', name: cfg.party ? cfg.party.name : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, more: 0 },
+      party: { id: cfg.party ? String(cfg.party.id) : '', name: cfg.party ? cfg.party.name : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, remainingResults: 0 },
       searchSeq: 0,
       loading: false,
       // Phase 4: quick-add, ported from the invoice form. The form IS the
@@ -904,7 +928,7 @@
           state.results = json.results || []; state.active = state.results.length ? 0 : -1; state.open = true;
           state.total = json.total || 0;
           state.hasMore = !!json.has_more;
-          state.more = Math.max(0, (json.total || 0) - state.results.length);
+          state.remainingResults = Math.max(0, (json.total || 0) - state.results.length);
         } catch (e) {
           state.results = [];
           if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
@@ -921,7 +945,15 @@
       async quickPost(url, data) {
         var body = new FormData();
         Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
-        var token = this.$el && this.$el.querySelector ? this.$el.querySelector('[name=csrfmiddlewaretoken]') : null;
+        // Do NOT read the token via this.$el: Alpine's $el is the element
+        // the directive that invoked the method sits on (the quick-add
+        // button), not the <form>, so the lookup returned null and every
+        // quick-create POST went out with an empty X-CSRFToken header and
+        // 403'd in a real browser (proven by the review-1 browser probe).
+        // The page has exactly one csrfmiddlewaretoken input (this form),
+        // and all {% csrf_token %} inputs on a page carry the same value.
+        var token = (typeof document !== 'undefined')
+          ? document.querySelector('input[name=csrfmiddlewaretoken]') : null;
         var resp;
         try {
           resp = await hesabbPostJson(url, body, token);
@@ -941,8 +973,16 @@
       async quickParty() {
         if (this.saving) return;
         this.quickError = '';
+        var name = (this.party.q || '').trim();
+        var txType = this.txType;
         this.saving = true;
-        try { this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: this.party.q.trim() })); }
+        try {
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name });
+          // Review 1: apply only if the user still wants this party — same
+          // type, same text, no other party picked while the request was
+          // in flight.
+          if (this.txType === txType && this.party.q.trim() === name && !this.party.id) this.pickParty(created);
+        }
         catch (e) { this.quickError = e.message; window.hesabbToast(e.message, 'error'); }
         finally { this.saving = false; }
       },
@@ -957,10 +997,17 @@
         this.quickError = '';
         var name = (this.newParty.name || '').trim();
         if (name.length < 2) { this.quickError = 'نام شخص را بنویسید.'; return; }
+        var txType = this.txType;
         this.saving = true;
         try {
-          this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: name, phone: (this.newParty.phone || '').trim() }));
-          this.newParty.open = false;
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, phone: (this.newParty.phone || '').trim() });
+          // Review 1: apply only if the mini-form is still open with the
+          // same name, the type did not change, and no other party was
+          // picked meanwhile.
+          if (this.txType === txType && this.newParty.open && (this.newParty.name || '').trim() === name && !this.party.id) {
+            this.pickParty(created);
+            this.newParty.open = false;
+          }
         } catch (e) { this.quickError = e.message; window.hesabbToast(e.message, 'error'); }
         finally { this.saving = false; }
       },
@@ -1050,8 +1097,15 @@
       q: '', groups: [], total: 0, open: false, activeG: 0, activeI: 0, searching: false, seq: 0,
       async search() {
         var query = (this.q || '').trim();
-        if (query.length < 2) { this.groups = []; this.total = 0; this.open = false; return; }
+        // Review 1: invalidate any in-flight response FIRST — a pending
+        // «ab» response must not reopen the dropdown under a cleared query.
+        // A one-digit query is a valid invoice number (the server answers
+        // with the invoice group only), so it goes through; anything else
+        // shorter than 2 characters closes the dropdown.
         var mine = ++this.seq;
+        if (query.length < 2 && !(query.length === 1 && /^\d$/.test(ascii(query)))) {
+          this.groups = []; this.total = 0; this.open = false; this.searching = false; return;
+        }
         this.searching = true;
         this.open = true;
         try {
@@ -1101,20 +1155,28 @@
   window.hesabbFilterPicker = function (cfg) {
     return {
       q: cfg.label || '',
+      // Review 1: the display label («1101 — صندوق») is not the search
+      // query — keep it apart, so opening the picker with a selection
+      // does not search the combined label (which finds nothing).
+      label: cfg.label || '',
       value: cfg.value || '',
-      results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, more: 0, seq: 0,
+      results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, remainingResults: 0, seq: 0,
       async search() {
         var mine = ++this.seq;
         this.searching = true;
         this.open = true;
         try {
-          var json = await hesabbGetJson(cfg.url, this.q, cfg.extra);
+          // While the text is still the untouched selected label, fetch
+          // with an empty query (the endpoint returns the valid options /
+          // the selected account) instead of searching the label itself.
+          var query = (this.value && this.q === this.label) ? '' : this.q;
+          var json = await hesabbGetJson(cfg.url, query, cfg.extra);
           if (!json) return;
           if (mine !== this.seq) return;
           this.results = json.results || [];
           this.total = json.total || 0;
           this.hasMore = !!json.has_more;
-          this.more = Math.max(0, (json.total || 0) - this.results.length);
+          this.remainingResults = Math.max(0, (json.total || 0) - this.results.length);
           this.active = this.results.length ? 0 : -1;
           this.open = true;
         } catch (e) { /* keep the previous results */ }
@@ -1129,6 +1191,7 @@
         if (!r) return;
         this.value = String(r.id);
         this.q = r.label || r.name;
+        this.label = r.label || r.name;
         this.open = false;
       },
       fa: fa

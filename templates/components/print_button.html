@@ -2,7 +2,11 @@
 Shared print button (phase 3 of the print/live-search work): prints the
 current page through the delegated data-hesabb-print listener (strict CSP:
 no inline handlers); the row is hidden on paper itself.
+Review 1: the print-only label below states the document is an internal,
+non-tax invoice (architecture 3.6) on every page that prints itself through
+this component — the standalone print views carry their own label.
 {% endcomment %}
 <div class="print:hidden flex gap-2">
   <button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></button>
 </div>
+<p class="print-only text-[12px] text-ink-muted">صورتحساب داخلی — غیرمالیاتی</p>

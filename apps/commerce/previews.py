@@ -246,17 +246,23 @@ def amount_input_text(rials: int, unit: str) -> str:
     return to_persian_digits(text).translate(_FA_SEPARATORS)
 
 
-def search_parties(business, query: str, role: str) -> dict[str, Any]:
+def search_parties(business, query: str, role: str, include_inactive: bool = False) -> dict[str, Any]:
     """Active persons matching name or phone (no roles, section 12-3); walk-in customer only for sales.
 
     Phase 4: returns the total match count and has_more so the combobox can
     say «…و N مورد دیگر» instead of silently capping at PICKER_LIMIT.
+
+    include_inactive (review 1, Major 7): the report filter picker must see
+    the same parties the report context lists (ALL parties in the business);
+    document-entry pickers keep the active-only default.
     """
     from django.db.models import Q
 
     from apps.core.types import normalize_digits
 
-    qs = Party.objects.filter(business=business, is_active=True)
+    qs = Party.objects.filter(business=business)
+    if not include_inactive:
+        qs = qs.filter(is_active=True)
     if role == "customer":
         pass  # sales side: everyone, including the walk-in customer
     elif role == "vendor":

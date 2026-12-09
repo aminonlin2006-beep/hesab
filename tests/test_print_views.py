@@ -9,12 +9,9 @@ List rows link to the print view (Q4: print from the list).
 
 from __future__ import annotations
 
-import datetime
-
 import pytest
 from django.urls import reverse
 
-from tests.test_batch5b import _jalali, _today
 from tests.test_phase5b_forms import (
     _adj_post,
     _cash_env,
@@ -48,8 +45,11 @@ def _posted_cheque(client, manager_user, env=None):
         "party_id": str(customer.id),
         "amount": "۱۰۰٬۰۰۰",
         "serial": "۵۵۵",
-        "due_date_jalali": _jalali(_today() + datetime.timedelta(days=1)),
-        "effective_date_jalali": _jalali(_today()),
+        # Review 1 (Major 3): fixed dates inside fiscal year 1405
+        # (1405/01/01–1405/12/29) — the test must not depend on the system
+        # clock, or it breaks when the date leaves 1405.
+        "due_date_jalali": "1405/09/13",
+        "effective_date_jalali": "1405/09/12",
         "bank_name": "ملت",
         "idempotency_key": "chq-print-1",
     }

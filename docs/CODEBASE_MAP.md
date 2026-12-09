@@ -235,6 +235,9 @@ static/
 | `/journal-entries/` | … | … | – |
 | `/invoices/` | … | … | – |
 | `/accounts/` | … | … | – |
+| `/reports/pickers/search/` | `global_search_view` | `reporting:global_search` | `PERM_VIEW_REPORTS` — grouped `{groups, total}`; one-digit query answers the invoice group only; parties/items `has_more` is `total > 5` (display cap); account-number matching is restricted to the visible last-4 suffix without `PERM_VIEW_PROFIT_COST` |
+| `/reports/pickers/accounts/` | `account_search_view` | `reporting:account_search` | `PERM_VIEW_REPORTS` — `{results, total, has_more}`; detail (معین, level 3) accounts only, inactive included |
+| `/reports/pickers/parties/` | `report_party_search_view` | `reporting:report_party_search` | `PERM_VIEW_REPORTS` — `{results, total, has_more}`; report-authorized party picker for viewer users (the commerce picker needs `PERM_POST_DOCUMENT`); inactive parties included, matching the report context |
 
 ---
 

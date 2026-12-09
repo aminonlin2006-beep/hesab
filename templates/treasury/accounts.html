@@ -81,7 +81,7 @@
     </form>
   {% endif %}
 
-  {% if type_chips %}{% include "components/list_filters.html" with search_placeholder="جست‌وجو با نام یا شمارهٔ حساب" query=query chips=type_chips %}{% endif %}
+  {% if type_chips %}{% include "components/list_filters.html" with search_placeholder="جست‌وجو با نام یا شمارهٔ حساب" query=query chips=type_chips hidden=filter_hidden %}{% endif %}
   {% include "components/print_button.html" %}
 
   <div id="hesabb-list-results">

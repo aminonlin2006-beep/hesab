@@ -248,8 +248,10 @@ def _kardex_data(request, business, item):
     stores its own post_qty_milli/post_value_rial, so the shown rows keep
     their correct running balances.
     """
+    from django.core.exceptions import PermissionDenied
     from django.urls import reverse
 
+    from apps.core.member_limits import allowed_warehouse_ids
     from apps.core.types import jalali_to_gregorian
     from apps.inventory.models import Warehouse
 
@@ -265,16 +267,42 @@ def _kardex_data(request, business, item):
         date_from = date_to = None
     wh = ensure_default_warehouse(business)
     # Batch 5-C3: one kardex per warehouse; chips appear when the item has moved in more than one.
+    # Review 1 (Major 6): the member's warehouse restriction applies BEFORE
+    # the report is built — a restricted member must never see, or be able
+    # to request, another warehouse's kardex.
+    allowed = allowed_warehouse_ids(request.user, business)
     used = list(
         Warehouse.objects.filter(business=business)
         .filter(pk__in=StockMovement.objects.filter(business=business, item=item).values("warehouse_id"))
         .order_by("-is_default", "name")
     )
+    if allowed is not None:
+        used = [w for w in used if w.id in allowed]
     raw_wh = request.GET.get("wh", "")
     if raw_wh.isdigit():
-        wh = next((w for w in used if w.id == int(raw_wh)), wh)
+        requested = next((w for w in used if w.id == int(raw_wh)), None)
+        if requested is not None:
+            wh = requested
+        elif allowed is not None:
+            # Explicitly requested a warehouse outside the member's limit.
+            target = Warehouse.objects.filter(business=business, pk=int(raw_wh)).first()
+            if target is not None and target.id not in allowed:
+                raise PermissionDenied("شما اجازهٔ مشاهدهٔ این انبار را ندارید.")
+            # Otherwise (never moved here / does not exist): keep the
+            # previous fallback to the default warehouse.
     elif used and wh not in used:
         wh = used[0]
+    if allowed is not None and wh.id not in allowed:
+        # The default warehouse is outside the member's limit (and the item
+        # never moved in an allowed one): fall back to the first allowed
+        # warehouse instead of showing a restricted one.
+        first_allowed = (
+            Warehouse.objects.filter(business=business, pk__in=allowed)
+            .order_by("-is_default", "name")
+            .first()
+        )
+        if first_allowed is not None:
+            wh = first_allowed
     base = reverse("inventory:item_kardex", args=[item.id])
     wh_chips = (
         [{"label": w.name, "url": f"{base}?wh={w.id}", "active": w.id == wh.id} for w in used] if len(used) > 1 else []

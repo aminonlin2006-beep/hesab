@@ -18,9 +18,9 @@
           <th class="border border-[#94A3B8] p-2 text-right">نوع حرکت</th>
           <th class="border border-[#94A3B8] p-2">جهت</th>
           <th class="border border-[#94A3B8] p-2">تعداد</th>
-          <th class="border border-[#94A3B8] p-2">مبلغ</th>
+          {% if "view_profit_cost" in user_permissions %}<th class="border border-[#94A3B8] p-2">مبلغ</th>{% endif %}
           <th class="border border-[#94A3B8] p-2">موجودی پس از حرکت</th>
-          <th class="border border-[#94A3B8] p-2">ارزش پس از حرکت</th>
+          {% if "view_profit_cost" in user_permissions %}<th class="border border-[#94A3B8] p-2">ارزش پس از حرکت</th>{% endif %}
           <th class="border border-[#94A3B8] p-2 text-right">مبدأ</th>
         </tr>
       </thead>
@@ -31,13 +31,13 @@
           <td class="border border-[#94A3B8] p-2">{{ mv.get_movement_type_display }}{% if mv.is_provisional %} (موقت){% endif %}</td>
           <td class="border border-[#94A3B8] p-2 text-center">{{ mv.get_direction_display }}</td>
           <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ mv.qty_milli|fa_qty }}</td>
-          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ mv.value_rial|fa_money:business.display_currency }}</td>
+          {% if "view_profit_cost" in user_permissions %}<td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ mv.value_rial|fa_money:business.display_currency }}</td>{% endif %}
           <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ mv.post_qty_milli|fa_qty }}</td>
-          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ mv.post_value_rial|fa_money:business.display_currency }}</td>
+          {% if "view_profit_cost" in user_permissions %}<td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ mv.post_value_rial|fa_money:business.display_currency }}</td>{% endif %}
           <td class="border border-[#94A3B8] p-2">{{ mv.source_type|doc_title:mv.source_id|default:"—" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="border border-[#94A3B8] p-6 text-center text-ink-muted">گردش انباری ثبت نشده است.</td></tr>
+        <tr><td colspan="{% if "view_profit_cost" in user_permissions %}8{% else %}6{% endif %}" class="border border-[#94A3B8] p-6 text-center text-ink-muted">گردش انباری ثبت نشده است.</td></tr>
         {% endfor %}
       </tbody>
     </table>

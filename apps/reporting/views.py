@@ -150,20 +150,24 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
         request.user, business, PERM_VIEW_REPORTS, resource_type="Search", ip_address=extract_client_ip(request)
     )
     q = (request.GET.get("q", "") or "").strip()[:100]
-    if len(q) < 2:
-        return JsonResponse({"groups": [], "total": 0})
     digits = normalize_digits(q)
+    # Review 1: a one-digit query is a valid invoice number — the old header
+    # search found invoice «1», the new one returned nothing (regression).
+    # Only the invoice group runs for a one-digit query.
+    one_digit = len(q) == 1 and digits.isdigit()
+    if len(q) < 2 and not one_digit:
+        return JsonResponse({"groups": [], "total": 0})
     unit = business.display_currency
     groups: list[dict] = []
 
     found = search_parties(business, q, "all")
-    if found["results"]:
+    if len(q) >= 2 and found["results"]:
         groups.append(
             {
                 "key": "parties",
                 "label": "اشخاص",
                 "total": found["total"],
-                "has_more": found["has_more"],
+                "has_more": found["total"] > GLOBAL_SEARCH_LIMIT,
                 "items": [
                     {
                         "label": p["name"],
@@ -176,13 +180,13 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
         )
 
     items = search_items(business, q, unit, for_sale=True)
-    if items["results"]:
+    if len(q) >= 2 and items["results"]:
         groups.append(
             {
                 "key": "items",
                 "label": "کالا و خدمات",
                 "total": items["total"],
-                "has_more": items["has_more"],
+                "has_more": items["total"] > GLOBAL_SEARCH_LIMIT,
                 "items": [
                     {
                         "label": it["name"],
@@ -222,7 +226,7 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
         Q(serial__icontains=digits) | Q(serial__icontains=q) | Q(bank_name__icontains=q) | Q(party__name__icontains=q)
     )
     ch_total = ch_qs.count()
-    if ch_total:
+    if len(q) >= 2 and ch_total:
         groups.append(
             {
                 "key": "cheques",
@@ -240,11 +244,27 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
             }
         )
 
-    acc_qs = FinancialAccount.objects.filter(business=business).filter(
-        Q(name__icontains=q) | Q(account_number__icontains=digits)
-    )
+    # Review 1 (CWE-203): the masked account number shows only the last 4
+    # digits to users without view_profit_cost — searching the full number
+    # would let them probe it. Such users may only match the visible suffix
+    # (a query of at most 4 digits); the full number is searchable only
+    # with the permission. Both digit forms are matched: numbers saved
+    # before normalisation may still hold Persian digits.
+    can_view_full = has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST)
+    if can_view_full:
+        acc_qs = FinancialAccount.objects.filter(business=business).filter(
+            Q(name__icontains=q) | Q(account_number__icontains=digits)
+            | Q(account_number__icontains=to_persian_digits(digits))
+        )
+    elif digits and len(digits) <= 4:
+        acc_qs = FinancialAccount.objects.filter(business=business).filter(
+            Q(name__icontains=q) | Q(account_number__iendswith=digits)
+            | Q(account_number__iendswith=to_persian_digits(digits))
+        )
+    else:
+        acc_qs = FinancialAccount.objects.filter(business=business).filter(Q(name__icontains=q))
     acc_total = acc_qs.count()
-    if acc_total:
+    if len(q) >= 2 and acc_total:
         groups.append(
             {
                 "key": "accounts",
@@ -284,7 +304,10 @@ def account_search_view(request: HttpRequest) -> HttpResponse:
         request.user, business, PERM_VIEW_REPORTS, resource_type="Account", ip_address=extract_client_ip(request)
     )
     q = (request.GET.get("q", "") or "").strip()[:100]
-    qs = Account.objects.filter(business=business, is_active=True)
+    # Review 1: the turnover consumer only accepts detail (معین) accounts, so
+    # the picker must not offer group/general ones; and the old turnover
+    # context had no is_active filter — inactive detail accounts stay pickable.
+    qs = Account.objects.filter(business=business, level=Account.LEVEL_SUBSIDIARY)
     if q:
         digits = normalize_digits(q)
         qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=digits))
@@ -294,6 +317,30 @@ def account_search_view(request: HttpRequest) -> HttpResponse:
         for a in qs.order_by("code")[:20]
     ]
     return JsonResponse({"results": rows, "total": total, "has_more": total > len(rows)})
+
+
+@login_required
+@require_GET
+def report_party_search_view(request: HttpRequest) -> HttpResponse:
+    """Report filter picker (review 1, Major 7): viewer users (view_reports
+    only) cannot use the commerce party_search endpoint — it requires
+    PERM_POST_DOCUMENT. This endpoint is report-authorized instead, and it
+    includes inactive parties, matching the report context (party_reports_view
+    lists ALL parties in the business, not just active ones)."""
+    from django.http import JsonResponse
+
+    from apps.commerce.previews import search_parties
+
+    business, _ = get_request_business(request)
+    if business is None:
+        return JsonResponse({"error": "no active business"}, status=400)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="Party", ip_address=extract_client_ip(request)
+    )
+    q = (request.GET.get("q", "") or "").strip()[:100]
+    role = (request.GET.get("role", "") or "").strip()
+    found = search_parties(business, q, role or "all", include_inactive=True)
+    return JsonResponse({"results": found["results"], "total": found["total"], "has_more": found["has_more"]})
 
 
 @login_required

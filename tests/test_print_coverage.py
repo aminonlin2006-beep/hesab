@@ -10,12 +10,9 @@ reporting/hub inherit it.
 
 from __future__ import annotations
 
-import datetime
-
 import pytest
 from django.urls import reverse
 
-from tests.test_batch5b import _jalali, _today
 from tests.test_phase5b_forms import (
     _adj_post,
     _cash_env,
@@ -115,13 +112,16 @@ def test_print_button_on_review_pages(client, manager_user):
     # multi-pay review (needs a posted invoice to pay)
     from tests.test_batch5b import _sale
 
-    inv = _sale(biz, customer, service, manager_user, _jalali(_today()), 5_000_000)
+    # Review 1 (Major 2): fixed dates inside fiscal year 1405
+    # (1405/01/01–1405/12/29) — the test must not depend on the system
+    # clock, or it breaks when the date leaves 1405.
+    inv = _sale(biz, customer, service, manager_user, "1405/09/12", 5_000_000)
     from apps.commerce.previews import amount_input_text
 
     unit = biz.display_currency
     data = {
         "invoice_id": str(inv.id), "direction": "in", "party_id": str(customer.id),
-        "effective_date_jalali": _jalali(_today()), "idempotency_key": "mp-print-1", "description": "",
+        "effective_date_jalali": "1405/09/12", "idempotency_key": "mp-print-1", "description": "",
         "row_method": ["cash"], "row_fa": [str(cash.id)],
         "row_amount": [amount_input_text(2_000_000, unit)],
         "row_serial": [""], "row_sayad": [""], "row_bank": [""],
@@ -132,7 +132,7 @@ def test_print_button_on_review_pages(client, manager_user):
 
     # cheque review
     chq_data = {"kind": "received", "party_id": str(customer.id), "amount": "۱۰۰٬۰۰۰", "serial": "۵۵۵",
-                "due_date_jalali": _jalali(_today() + datetime.timedelta(days=1)), "effective_date_jalali": _jalali(_today()),
+                "due_date_jalali": "1405/09/13", "effective_date_jalali": "1405/09/12",
                 "bank_name": "ملت", "idempotency_key": "chq-print-1"}
     html = client.post(reverse("treasury:cheque_create"), {**chq_data, "action": "review"}).content.decode()
     assert "بازبینی" in html and PRINT in html
