@@ -66,6 +66,7 @@
               <bdi dir="ltr" class="text-[12px] text-ink-muted" x-text="fa(p.phone || '')"></bdi>
             </li>
           </template>
+          <li x-show="party.hasMore" x-cloak class="px-3 py-2 text-[12.5px] text-ink-muted border-t border-line">و <span x-text="fa(party.more)"></span> مورد دیگر — جست‌وجو را دقیق‌تر کنید</li>
         </ul>
         <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
           <span x-show="party.searching">در حال جست‌وجو…</span>
@@ -155,6 +156,7 @@
                     <span class="text-[12px] text-ink-muted">کد <bdi dir="ltr" x-text="it.code"></bdi> · <span x-text="it.stock"></span></span>
                   </li>
                 </template>
+                <li x-show="row.hasMore" x-cloak class="px-3 py-2 text-[12.5px] text-ink-muted border-t border-line">و <span x-text="fa(row.more)"></span> مورد دیگر — جست‌وجو را دقیق‌تر کنید</li>
               </ul>
               <div x-show="row.open && !row.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
                 <span x-show="row.searching">در حال جست‌وجو…</span>

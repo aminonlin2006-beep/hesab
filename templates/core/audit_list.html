@@ -6,7 +6,8 @@
 {% block content %}
 <div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
   {% include "components/page_header.html" with title="سوابق فعالیت کاربران" subtitle="فقط خواندنی؛ هیچ رویدادی ویرایش یا حذف نمی‌شود" dark_bg=section.dark %}
-  <form method="get" hx-get="{% url 'core:audit_list' %}" hx-target="#audit-table-container" hx-push-url="true" hx-disabled-elt="#audit-filter-submit" class="bg-surface rounded-card p-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2.5">
+  {% include "components/print_button.html" %}
+  <form method="get" hx-get="{% url 'core:audit_list' %}" hx-target="#audit-table-container" hx-push-url="true" hx-disabled-elt="#audit-filter-submit" hx-trigger="input changed delay:300ms from:input[name='event_type'], change from:select[name='status']" class="bg-surface rounded-card p-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2.5">
     <select name="status" aria-label="وضعیت" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[14px] text-ink bg-surface">
       <option value="">همهٔ وضعیت‌ها</option>
       <option value="success" {% if status_filter == 'success' %}selected{% endif %}>انجام شد</option>

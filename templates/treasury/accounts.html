@@ -81,8 +81,11 @@
     </form>
   {% endif %}
 
-  {% if type_chips %}{% include "components/list_filters.html" with chips=type_chips %}{% endif %}
+  {% if type_chips %}{% include "components/list_filters.html" with search_placeholder="جست‌وجو با نام یا شمارهٔ حساب" query=query chips=type_chips %}{% endif %}
+  {% include "components/print_button.html" %}
 
-  {% include "components/record_list.html" with records=records columns=list_columns show_badge=True show_links=True empty_title="حسابی ثبت نشده است" %}
+  <div id="hesabb-list-results">
+    {% include "components/record_list.html" with records=records columns=list_columns show_badge=True show_links=True empty_title="حسابی ثبت نشده است" %}
+  </div>
 </div>
 {% endblock %}

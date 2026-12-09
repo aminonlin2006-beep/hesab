@@ -29,7 +29,9 @@
   {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="شمارهٔ چک، صیاد، نام شخص یا بانک" query=query chips=kind_chips %}
   {% include "components/list_filters.html" with chips=state_chips %}
 
-  {% include "components/record_list.html" with records=records columns=list_columns show_badge=True empty_title="چکی پیدا نشد" empty_subtitle="چک‌های دریافتی و پرداختی اینجا با سررسیدشان دیده می‌شوند." %}
-  {% include "components/pagination.html" %}
+  <div id="hesabb-list-results">
+    {% include "components/record_list.html" with records=records columns=list_columns show_badge=True show_links=True empty_title="چکی پیدا نشد" empty_subtitle="چک‌های دریافتی و پرداختی اینجا با سررسیدشان دیده می‌شوند." %}
+    {% include "components/pagination.html" %}
+  </div>
 </div>
 {% endblock %}

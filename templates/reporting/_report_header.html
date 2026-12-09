@@ -1,4 +1,8 @@
 {% load hesabb_tags %}
+{% if business %}
+{# Uniform print header (Q3): on paper every report starts with the business name. #}
+<div class="print-only print-header"><b>{{ business.name }}</b><span>{% if report %}{{ report.fiscal_year.name }}{% elif fy %}{{ fy.name }}{% endif %}</span></div>
+{% endif %}
 {% if unofficial_banner %}
 <div class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-[13px] font-bold text-[#92400E]">
   {{ unofficial_banner }} — این گزارش ارزش اظهارنامهٔ رسمی مالیاتی ندارد.

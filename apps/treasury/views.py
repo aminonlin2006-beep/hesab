@@ -129,6 +129,16 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
         accounts = accounts.filter(account_type=account_type)
     elif account_type == "petty":
         accounts = accounts.filter(is_petty_cash=True)
+    # Phase 5: the accounts list finally has a search box (it was the only
+    # list without one); name or account number, Persian digits normalised.
+    query = (request.GET.get("q", "") or "").strip()
+    if query:
+        from django.db.models import Q
+
+        from apps.core.types import normalize_digits
+
+        digits = normalize_digits(query)
+        accounts = accounts.filter(Q(name__icontains=query) | Q(account_number__icontains=digits))
     account_rows = [
         {
             "obj": acc,
@@ -177,6 +187,7 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
             "account_rows": account_rows,
             "account_type": account_type,
             "pick_turnover": pick_turnover,
+            "query": query,
             "records": records,
             "editing": editing,
             "can_edit": can_edit,
@@ -186,6 +197,27 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
             "list_columns": ["عنوان", "نوع", "شماره حساب", "مانده", "در راه"],
             "section": sec,
         },
+    )
+
+
+def _turnover_rows(business, fa):
+    """Shared by the turnover page and its print view: movements with the
+    running settled balance (the same running-balance computation)."""
+    movements = list(
+        CashMovement.objects.filter(business=business, financial_account=fa).order_by(
+            "effective_date", "id"
+        )
+    )
+    running_settled = 0
+    rows = []
+    for mv in movements:
+        if mv.bucket == CashMovement.BUCKET_SETTLED:
+            running_settled += mv.amount_rial if mv.direction == CashMovement.DIR_IN else -mv.amount_rial
+        rows.append({"mv": mv, "running_settled": running_settled})
+    return (
+        rows,
+        get_financial_account_balance(fa, bucket=CashMovement.BUCKET_SETTLED),
+        get_financial_account_balance(fa, bucket=CashMovement.BUCKET_IN_TRANSIT),
     )
 
 
@@ -206,17 +238,7 @@ def financial_account_turnover_view(request: HttpRequest, account_id: int) -> Ht
     )
 
     fa = get_object_or_404(FinancialAccount, pk=account_id, business=business)
-    movements = list(
-        CashMovement.objects.filter(business=business, financial_account=fa).order_by(
-            "effective_date", "id"
-        )
-    )
-    running_settled = 0
-    rows = []
-    for mv in movements:
-        if mv.bucket == CashMovement.BUCKET_SETTLED:
-            running_settled += mv.amount_rial if mv.direction == CashMovement.DIR_IN else -mv.amount_rial
-        rows.append({"mv": mv, "running_settled": running_settled})
+    rows, settled_balance, in_transit_balance = _turnover_rows(business, fa)
 
     return render(
         request,
@@ -225,8 +247,42 @@ def financial_account_turnover_view(request: HttpRequest, account_id: int) -> Ht
             "business": business,
             "account": fa,
             "rows": rows,
-            "settled_balance": get_financial_account_balance(fa, bucket=CashMovement.BUCKET_SETTLED),
-            "in_transit_balance": get_financial_account_balance(fa, bucket=CashMovement.BUCKET_IN_TRANSIT),
+            "settled_balance": settled_balance,
+            "in_transit_balance": in_transit_balance,
+        },
+    )
+
+
+@login_required
+@require_GET
+def financial_account_turnover_print_view(request: HttpRequest, account_id: int) -> HttpResponse:
+    """Phase 2: standalone A4 print of one financial account's turnover."""
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="FinancialAccount",
+        resource_id=str(account_id),
+        ip_address=extract_client_ip(request),
+    )
+
+    fa = get_object_or_404(FinancialAccount, pk=account_id, business=business)
+    rows, settled_balance, in_transit_balance = _turnover_rows(business, fa)
+    return render(
+        request,
+        "treasury/account_turnover_print.html",
+        {
+            "business": business,
+            "account": fa,
+            "rows": rows,
+            "settled_balance": settled_balance,
+            "in_transit_balance": in_transit_balance,
+            "doc_title": f"گردش {fa.name}",
+            "back_url": reverse("treasury:account_turnover", args=[fa.id]),
         },
     )
 
@@ -361,6 +417,7 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
                 "amount": fa_money(t.amount_rial, unit),
                 "badge": status_badge(t.status, t.get_status_display()),
                 "cells": [number, t.get_tx_type_display(), counterpart or "—", account, fa_date(t.effective_date), fa_money(t.amount_rial, unit)],
+                "links": [("چاپ", reverse("treasury:tx_print", args=[t.id]))],
             }
         )
     return render(
@@ -527,6 +584,51 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
             "amount_words": amount_in_words(tx.amount_rial, business.display_currency),
             "can_edit_tx": _can_edit_tx(request, business, tx),
             "can_copy_tx": _can_copy_tx(request, business, tx),
+        },
+    )
+
+
+@login_required
+@require_GET
+def cash_tx_print_view(request: HttpRequest, tx_id: int) -> HttpResponse:
+    """Phase 2: standalone A4 print of one receipt/payment document."""
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="CashTransaction",
+        resource_id=str(tx_id),
+        ip_address=extract_client_ip(request),
+    )
+
+    tx = get_object_or_404(
+        CashTransaction.objects.select_related(
+            "financial_account",
+            "destination_financial_account",
+            "party",
+            "contra_account",
+            "fiscal_year",
+            "journal_entry",
+        ),
+        pk=tx_id,
+        business=business,
+    )
+    number = tx.number or ""
+    return render(
+        request,
+        "treasury/tx_print.html",
+        {
+            "business": business,
+            "tx": tx,
+            "amount_words": amount_in_words(tx.amount_rial, business.display_currency),
+            "doc_title": f"{tx.get_tx_type_display()} {number}".strip(),
+            "doc_date": tx.effective_date,
+            "section_dark": listing_section("treasury").get("dark", "#4F46E5"),
+            "back_url": reverse("treasury:tx_detail", args=[tx.id]),
         },
     )
 

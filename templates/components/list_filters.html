@@ -1,10 +1,17 @@
-{% comment %}Search box + filter chips for list pages. hidden: [(name, value)], chips: [{label, url, active}].{% endcomment %}
-<form method="get" class="bg-surface rounded-card p-3 flex flex-col gap-2.5">
+{% comment %}Search box + filter chips for list pages. hidden: [(name, value)], chips: [{label, url, active}].
+Phase 5: the search is live — typing in q fires an htmx GET (300ms debounce)
+that swaps only #hesabb-list-results and pushes the URL; the submit button
+stays as the no-JS fallback. The input itself lives outside the swapped
+region, so focus is never lost.{% endcomment %}
+<form method="get" class="bg-surface rounded-card p-3 flex flex-col gap-2.5"
+      hx-get="{{ request.path }}" hx-trigger="input changed delay:300ms from:input[name='q']"
+      hx-target="#hesabb-list-results" hx-select="#hesabb-list-results" hx-push-url="true">
   {% for name, value in hidden %}{% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}{% endfor %}
   {% if search_placeholder %}
     <div class="flex gap-2">
       <input type="search" name="q" value="{{ query }}" placeholder="{{ search_placeholder }}" aria-label="{{ search_placeholder }}" class="flex-1 min-w-0 h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
       <button type="submit" class="min-h-[44px] px-4 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[13.5px] font-bold">جست‌وجو</button>
+      <button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></button>
     </div>
   {% endif %}
   {% if chips %}

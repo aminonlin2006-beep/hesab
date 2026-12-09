@@ -123,6 +123,179 @@ def report_hub_view(request: HttpRequest) -> HttpResponse:
     return redirect(f"{reverse('core:dashboard')}#section-reports")
 
 
+# --------------------------------------------------------------------------- pickers (phase 6)
+GLOBAL_SEARCH_LIMIT = 5
+
+
+@login_required
+@require_GET
+def global_search_view(request: HttpRequest) -> HttpResponse:
+    """Global search (phase 6): one query across parties, items, invoices,
+    cheques and financial accounts. Grouped results, 5 per group, with
+    per-group totals and has_more; the header component renders them."""
+    from django.db.models import Q
+    from django.http import JsonResponse
+    from django.urls import reverse
+
+    from apps.commerce.models import Invoice
+    from apps.commerce.previews import search_items, search_parties
+    from apps.core.listing import fa_money
+    from apps.core.types import format_jalali, normalize_digits, to_persian_digits
+    from apps.treasury.models import Cheque, FinancialAccount
+
+    business, _ = get_request_business(request)
+    if business is None:
+        return JsonResponse({"error": "no active business"}, status=400)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="Search", ip_address=extract_client_ip(request)
+    )
+    q = (request.GET.get("q", "") or "").strip()[:100]
+    if len(q) < 2:
+        return JsonResponse({"groups": [], "total": 0})
+    digits = normalize_digits(q)
+    unit = business.display_currency
+    groups: list[dict] = []
+
+    found = search_parties(business, q, "all")
+    if found["results"]:
+        groups.append(
+            {
+                "key": "parties",
+                "label": "اشخاص",
+                "total": found["total"],
+                "has_more": found["has_more"],
+                "items": [
+                    {
+                        "label": p["name"],
+                        "sub": p["phone"] or "",
+                        "url": reverse("reporting:parties") + f"?section=statement&party_id={p['id']}",
+                    }
+                    for p in found["results"][:GLOBAL_SEARCH_LIMIT]
+                ],
+            }
+        )
+
+    items = search_items(business, q, unit, for_sale=True)
+    if items["results"]:
+        groups.append(
+            {
+                "key": "items",
+                "label": "کالا و خدمات",
+                "total": items["total"],
+                "has_more": items["has_more"],
+                "items": [
+                    {
+                        "label": it["name"],
+                        "sub": f"{it['code']} · {it['stock']}",
+                        "url": reverse("inventory:item_kardex", args=[it["id"]]),
+                    }
+                    for it in items["results"][:GLOBAL_SEARCH_LIMIT]
+                ],
+            }
+        )
+
+    inv_qs = Invoice.objects.filter(business=business).select_related("party")
+    if digits.isdigit():
+        inv_qs = inv_qs.filter(Q(number=int(digits)) | Q(party__name__icontains=q))
+    else:
+        inv_qs = inv_qs.filter(Q(party__name__icontains=q))
+    inv_total = inv_qs.count()
+    if inv_total:
+        groups.append(
+            {
+                "key": "invoices",
+                "label": "فاکتورها",
+                "total": inv_total,
+                "has_more": inv_total > GLOBAL_SEARCH_LIMIT,
+                "items": [
+                    {
+                        "label": f"{inv.get_invoice_type_display()} {to_persian_digits(inv.number) if inv.number else '—'} — {inv.party.name}",
+                        "sub": f"{format_jalali(inv.effective_date, persian_digits=True)} · {fa_money(inv.net_total_rial, unit)}",
+                        "url": reverse("commerce:invoice_detail", args=[inv.id]),
+                    }
+                    for inv in inv_qs.order_by("-effective_date", "-id")[:GLOBAL_SEARCH_LIMIT]
+                ],
+            }
+        )
+
+    ch_qs = Cheque.objects.filter(business=business).select_related("party").filter(
+        Q(serial__icontains=digits) | Q(serial__icontains=q) | Q(bank_name__icontains=q) | Q(party__name__icontains=q)
+    )
+    ch_total = ch_qs.count()
+    if ch_total:
+        groups.append(
+            {
+                "key": "cheques",
+                "label": "چک‌ها",
+                "total": ch_total,
+                "has_more": ch_total > GLOBAL_SEARCH_LIMIT,
+                "items": [
+                    {
+                        "label": f"چک {ch.serial} — {ch.party.name}",
+                        "sub": f"{ch.bank_name or ''} · سررسید {format_jalali(ch.due_date, persian_digits=True)}",
+                        "url": reverse("treasury:cheque_detail", args=[ch.id]),
+                    }
+                    for ch in ch_qs.order_by("-due_date", "-id")[:GLOBAL_SEARCH_LIMIT]
+                ],
+            }
+        )
+
+    acc_qs = FinancialAccount.objects.filter(business=business).filter(
+        Q(name__icontains=q) | Q(account_number__icontains=digits)
+    )
+    acc_total = acc_qs.count()
+    if acc_total:
+        groups.append(
+            {
+                "key": "accounts",
+                "label": "حساب‌های مالی",
+                "total": acc_total,
+                "has_more": acc_total > GLOBAL_SEARCH_LIMIT,
+                "items": [
+                    {
+                        "label": acc.name,
+                        "sub": acc.get_account_type_display(),
+                        "url": reverse("treasury:account_turnover", args=[acc.id]),
+                    }
+                    for acc in acc_qs.order_by("account_type", "name")[:GLOBAL_SEARCH_LIMIT]
+                ],
+            }
+        )
+
+    return JsonResponse({"groups": groups, "total": sum(g["total"] for g in groups)})
+
+
+@login_required
+@require_GET
+def account_search_view(request: HttpRequest) -> HttpResponse:
+    """Chart-account picker (phase 6): the report filter's account select
+    is a combobox now; search by code or name, same {results, total,
+    has_more} shape as the other pickers."""
+    from django.db.models import Q
+    from django.http import JsonResponse
+
+    from apps.core.types import normalize_digits
+    from apps.ledger.models import Account
+
+    business, _ = get_request_business(request)
+    if business is None:
+        return JsonResponse({"error": "no active business"}, status=400)
+    require_business_permission(
+        request.user, business, PERM_VIEW_REPORTS, resource_type="Account", ip_address=extract_client_ip(request)
+    )
+    q = (request.GET.get("q", "") or "").strip()[:100]
+    qs = Account.objects.filter(business=business, is_active=True)
+    if q:
+        digits = normalize_digits(q)
+        qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=digits))
+    total = qs.count()
+    rows = [
+        {"id": a.id, "code": a.code, "name": a.name, "label": f"{a.code} — {a.name}"}
+        for a in qs.order_by("code")[:20]
+    ]
+    return JsonResponse({"results": rows, "total": total, "has_more": total > len(rows)})
+
+
 @login_required
 @require_GET
 def party_reports_view(request: HttpRequest) -> HttpResponse:

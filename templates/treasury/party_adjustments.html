@@ -4,6 +4,7 @@
 {% block content %}
 <div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
   {% include "components/page_header.html" with title="اصلاح حساب اشخاص" subtitle=help_text dark_bg=section.dark %}
+  {% include "components/print_button.html" %}
   <a href="{% url 'treasury:party_adjustment_create' %}" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
     {% include "components/icon.html" with name="plus" size="20" stroke_width="2.2" %}<span>اصلاح حساب جدید</span>
   </a>

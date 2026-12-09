@@ -9,6 +9,9 @@
 <div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
   {% url "treasury:cheque_list" as back_url %}
   {% include "components/page_header.html" with title=title subtitle=cheque.party.name dark_bg=section.dark back_url=back_url status=badge.0 status_label=badge.1 %}
+  <div class="print:hidden flex gap-2">
+    <a href="{% url 'treasury:cheque_print' cheque.id %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
+  </div>
 
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-3">
     <div class="flex items-baseline justify-between gap-3">

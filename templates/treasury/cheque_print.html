@@ -1,0 +1,36 @@
+{% extends "print/base_print.html" %}
+{% load hesabb_tags %}
+{% block print_body %}
+    <section class="py-4 flex flex-col gap-3">
+      <div class="flex items-baseline justify-between gap-3">
+        <span class="text-[13px] text-ink-muted">مبلغ</span>
+        <span class="text-[22px] font-extrabold" style="color: {{ section_dark|default:'#4F46E5' }}">{% include "components/money.html" with amount=cheque.amount_rial unit=business.display_currency %}</span>
+      </div>
+      <div class="text-[12px] text-ink-muted -mt-2">به حروف: {{ amount_words }}</div>
+      <div class="grid grid-cols-2 gap-3 text-[13.5px] border-t border-line pt-3">
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">وضعیت</span><span class="font-bold text-ink">{{ cheque.get_status_display }}</span></div>
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سررسید</span><span class="font-bold {% if overdue %}text-[#B91C1C]{% else %}text-ink{% endif %}">{{ cheque.due_date|fa_jalali }}{% if overdue %} (گذشته){% endif %}</span></div>
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شمارهٔ چک</span><span class="font-bold text-ink">{{ cheque.serial|fa_digits }}</span></div>
+        {% if cheque.sayad_id %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شناسهٔ صیاد</span><span class="font-bold text-ink">{{ cheque.sayad_id|fa_digits }}</span></div>{% endif %}
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">{% if cheque.kind == "received" %}صاحب چک{% else %}در وجه{% endif %}</span><span class="font-bold text-ink">{{ cheque.party.name }}</span></div>
+        {% if cheque.endorsee %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">خرج‌شده نزد</span><span class="font-bold text-ink">{{ cheque.endorsee.name }}</span></div>{% endif %}
+        {% if cheque.bank_name %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">بانک صادرکننده</span><span class="font-bold text-ink">{{ cheque.bank_name }}</span></div>{% endif %}
+        {% if cheque.financial_account %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">{% if cheque.kind == "received" %}وصول به{% else %}از حساب{% endif %}</span><span class="font-bold text-ink">{{ cheque.financial_account.name }}</span></div>{% endif %}
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ ثبت</span><span class="font-bold text-ink">{{ cheque.issue_date|fa_jalali }}{% if cheque.number %} · شمارهٔ {{ cheque.number|fa_digits }}{% endif %}</span></div>
+      </div>
+      {% if cheque.description %}<p class="text-[13.5px] text-ink-soft border-t border-line pt-3">{{ cheque.description }}</p>{% endif %}
+    </section>
+    {% if events %}
+    <section class="py-3 border-t border-line">
+      <h2 class="text-[14px] font-extrabold text-ink mb-2">سابقهٔ چک</h2>
+      <ol class="flex flex-col text-[13px]">
+        {% for ev in events %}
+        <li class="border-b border-line last:border-0 py-1.5 flex justify-between gap-3">
+          <span class="font-bold text-ink">{{ ev.label }}{% if ev.extra %} — {{ ev.extra }}{% endif %}</span>
+          <span class="text-ink-soft whitespace-nowrap">{{ ev.date }}</span>
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+{% endblock %}

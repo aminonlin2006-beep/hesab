@@ -17,6 +17,8 @@
 
   {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="جست‌وجو با شماره یا شرح" query=query chips=status_chips %}
 
-  {% include "components/record_list.html" with records=records columns=list_columns show_badge=True empty_title="سندی پیدا نشد" %}
+  <div id="hesabb-list-results">
+    {% include "components/record_list.html" with records=records columns=list_columns show_badge=True empty_title="سندی پیدا نشد" %}
+  </div>
 </div>
 {% endblock %}

@@ -1,0 +1,22 @@
+{% extends "print/base_print.html" %}
+{% load hesabb_tags %}
+{% block print_body %}
+    <section class="py-4 flex flex-col gap-3">
+      <div class="flex items-baseline justify-between gap-3">
+        <span class="text-[13px] text-ink-muted">مبلغ</span>
+        <span class="text-[22px] font-extrabold" style="color: {{ section_dark|default:'#4F46E5' }}">{% include "components/money.html" with amount=tx.amount_rial unit=business.display_currency %}</span>
+      </div>
+      <div class="text-[12px] text-ink-muted -mt-2">به حروف: {{ amount_words }}</div>
+      <div class="grid grid-cols-2 gap-3 text-[13.5px] border-t border-line pt-3">
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ tx.effective_date|fa_jalali }}</span></div>
+        {% if tx.number %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شمارهٔ سند</span><span class="font-bold text-ink">{{ tx.number|fa_digits }}</span></div>{% endif %}
+        {% if tx.financial_account %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">صندوق یا بانک</span><span class="font-bold text-ink">{{ tx.financial_account.name }}</span></div>{% endif %}
+        {% if tx.destination_financial_account %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">به</span><span class="font-bold text-ink">{{ tx.destination_financial_account.name }}</span></div>{% endif %}
+        {% if tx.party %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شخص</span><span class="font-bold text-ink">{{ tx.party.name }}</span></div>{% endif %}
+        {% if tx.contra_account %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">حساب مقابل</span><span class="font-bold text-ink">{{ tx.contra_account.name }}</span></div>{% endif %}
+        {% if tx.fee_rial %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">کارمزد</span><span class="font-bold text-ink">{{ tx.fee_rial|fa_money:business.display_currency }}</span></div>{% endif %}
+        {% if tx.journal_entry %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سند حسابداری</span><span class="font-bold text-ink">شمارهٔ {{ tx.journal_entry.number|fa_digits }}</span></div>{% endif %}
+      </div>
+      {% if tx.description %}<p class="text-[13.5px] text-ink-soft border-t border-line pt-3">{{ tx.description }}</p>{% endif %}
+    </section>
+{% endblock %}

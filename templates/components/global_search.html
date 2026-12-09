@@ -1,0 +1,34 @@
+{% comment %}
+Global search (phase 6): live grouped search across parties, items, invoices,
+cheques and financial accounts. wrapper_class styles the outer div (it must
+stay relative: the dropdown is absolute inside it).
+{% endcomment %}
+<div class="relative {{ wrapper_class }}" x-data="hesabbGlobalSearch({ url: '{% url 'reporting:global_search' %}' })" @click.outside="open = false">
+  <div class="flex items-center gap-2 bg-surface border border-line rounded-field px-3 h-11 w-full">
+    {% include "components/icon.html" with name="search" size="20" stroke="#64748B" %}
+    <input type="search" x-model="q" @input.debounce.250ms="search()" @focus="search()"
+           @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
+           @keydown.enter.prevent="goActive()" @keydown.escape="open = false"
+           role="combobox" :aria-expanded="open" aria-autocomplete="list" autocomplete="off"
+           placeholder="جست‌وجوی شخص، کالا، فاکتور، چک، حساب…" aria-label="جست‌وجوی سراسری"
+           class="border-0 outline-none text-[14px] flex-1 min-w-0 bg-transparent text-ink">
+  </div>
+  <div x-show="open" x-cloak class="absolute z-30 inset-x-0 mt-1 max-h-96 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+    <template x-for="(group, gi) in groups" :key="group.key">
+      <div>
+        <div class="px-3 pt-2 pb-1 text-[12px] font-bold text-ink-muted flex items-center justify-between gap-2">
+          <span x-text="group.label"></span>
+          <span x-show="group.has_more" x-text="'و ' + fa(group.total - group.items.length) + ' مورد دیگر'"></span>
+        </div>
+        <template x-for="(item, i) in group.items" :key="item.url">
+          <a :href="item.url" @mousedown.prevent="go(item)" :class="(activeG === gi && activeI === i) ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
+            <span class="text-[14px] font-bold text-ink" x-text="item.label"></span>
+            <span class="text-[12px] text-ink-muted shrink-0" x-text="item.sub"></span>
+          </a>
+        </template>
+      </div>
+    </template>
+    <div x-show="open && !groups.length && !searching && q.trim().length >= 2" class="px-3 py-2.5 text-[13px] text-ink-muted">چیزی پیدا نشد.</div>
+    <div x-show="open && searching" class="px-3 py-2.5 text-[13px] text-ink-muted">در حال جست‌وجو…</div>
+  </div>
+</div>

@@ -4,7 +4,7 @@
 {% block desktop_page_title %}پیشخوان{% endblock %}
 
 {% block mobile_header %}
-<div class="lg:hidden bg-brand-900 text-white px-5 pt-4 pb-[70px] -mx-0">
+<div class="lg:hidden bg-brand-900 text-white px-5 pt-4 pb-[70px] -mx-0 print:hidden">
   <div class="flex items-center justify-between gap-3">
     <div class="flex flex-col gap-0.5 min-w-0">
       <span class="text-[13px] text-[#C7D2FE] truncate">{{ active_business.name|default:"کسب‌وکار" }}</span>
@@ -42,6 +42,7 @@
 
 {% block content %}
 <div class="space-y-5">
+  {% include "components/print_button.html" %}
   {% if kpis %}
     <div class="-mt-[62px] lg:mt-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3.5">
       {% include "components/summary_card.html" with label="موجودی بانک و صندوق" amount=cash_bank_total unit=kpis.display_currency accent="#0891B2" unit_color="#0E7490" %}

@@ -8,6 +8,7 @@
   {% csrf_token %}
   {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
   {% include "components/page_header.html" with title="بازبینی اصلاح حساب" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+  {% include "components/print_button.html" %}
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
     <div class="flex justify-between gap-3"><span class="text-ink-muted">شخص</span><span class="font-bold text-ink">{{ party.name }}</span></div>
     <div class="flex justify-between gap-3"><span class="text-ink-muted">نوع اصلاح</span><span class="font-bold text-ink">{{ direction_label }}</span></div>

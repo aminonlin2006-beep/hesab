@@ -239,13 +239,32 @@ def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
         ip_address=extract_client_ip(request),
     )
 
-    item = get_object_or_404(Item, pk=item_id, business=business)
-    wh = ensure_default_warehouse(business)
-    # Batch 5-C3: one kardex per warehouse; chips appear when the item has moved in more than one.
+def _kardex_data(request, business, item):
+    """Shared by the kardex page and its print view: warehouse selection,
+    balance, movements and the rebuild check.
+
+    Phase 5: optional date_from/date_to (Jalali, lenient — an invalid date
+    is ignored, the page never errors). Safe to filter: each movement
+    stores its own post_qty_milli/post_value_rial, so the shown rows keep
+    their correct running balances.
+    """
     from django.urls import reverse
 
+    from apps.core.types import jalali_to_gregorian
     from apps.inventory.models import Warehouse
 
+    raw_from = (request.GET.get("date_from") or "").strip()
+    raw_to = (request.GET.get("date_to") or "").strip()
+    date_from = date_to = None
+    try:
+        if raw_from:
+            date_from = jalali_to_gregorian(raw_from)
+        if raw_to:
+            date_to = jalali_to_gregorian(raw_to)
+    except ValueError:
+        date_from = date_to = None
+    wh = ensure_default_warehouse(business)
+    # Batch 5-C3: one kardex per warehouse; chips appear when the item has moved in more than one.
     used = list(
         Warehouse.objects.filter(business=business)
         .filter(pk__in=StockMovement.objects.filter(business=business, item=item).values("warehouse_id"))
@@ -266,7 +285,40 @@ def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
             "effective_date", "id"
         )
     )
+    if date_from:
+        movements = [m for m in movements if m.effective_date >= date_from]
+    if date_to:
+        movements = [m for m in movements if m.effective_date <= date_to]
     rebuild_info = rebuild_stock_balance(business=business, item=item, warehouse=wh)
+    return {
+        "warehouse": wh,
+        "wh_chips": wh_chips,
+        "balance": bal,
+        "movements": movements,
+        "rebuild_info": rebuild_info,
+        "date_from": raw_from,
+        "date_to": raw_to,
+    }
+
+
+@login_required
+@require_GET
+def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="Item",
+        resource_id=str(item_id),
+        ip_address=extract_client_ip(request),
+    )
+
+    item = get_object_or_404(Item, pk=item_id, business=business)
+    data = _kardex_data(request, business, item)
 
     return render(
         request,
@@ -274,11 +326,57 @@ def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
         {
             "business": business,
             "item": item,
-            "balance": bal,
-            "movements": movements,
-            "rebuild_info": rebuild_info,
-            "warehouse": wh,
-            "wh_chips": wh_chips,
+            "balance": data["balance"],
+            "movements": data["movements"],
+            "rebuild_info": data["rebuild_info"],
+            "warehouse": data["warehouse"],
+            "wh_chips": data["wh_chips"],
+            "date_from": data["date_from"],
+            "date_to": data["date_to"],
+        },
+    )
+
+
+@login_required
+@require_GET
+def item_kardex_print_view(request: HttpRequest, item_id: int) -> HttpResponse:
+    """Phase 2: standalone A4 print of one item's kardex."""
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="Item",
+        resource_id=str(item_id),
+        ip_address=extract_client_ip(request),
+    )
+
+    item = get_object_or_404(Item, pk=item_id, business=business)
+    data = _kardex_data(request, business, item)
+    from django.urls import reverse
+
+    back_url = reverse("inventory:item_kardex", args=[item.id])
+    if data["warehouse"]:
+        back_url += f"?wh={data['warehouse'].id}"
+    if data["date_from"]:
+        back_url += f"&date_from={data['date_from']}"
+    if data["date_to"]:
+        back_url += f"&date_to={data['date_to']}"
+    return render(
+        request,
+        "inventory/kardex_print.html",
+        {
+            "business": business,
+            "item": item,
+            "balance": data["balance"],
+            "movements": data["movements"],
+            "warehouse": data["warehouse"],
+            "doc_title": f"کاردکس {item.name}",
+            "doc_subtitle": data["warehouse"].name if data["warehouse"] else "",
+            "back_url": back_url,
         },
     )
 

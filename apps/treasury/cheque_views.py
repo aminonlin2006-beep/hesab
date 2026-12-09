@@ -122,6 +122,7 @@ def cheque_list_view(request: HttpRequest) -> HttpResponse:
             "badge": _badge(ch),
             "cells": [fa_number(ch.serial), ch.get_kind_display(), who, ch.bank_name or "—",
                       fa_date(ch.due_date) + (" (گذشته)" if overdue else ""), fa_money(ch.amount_rial, unit)],
+            "links": [("چاپ", reverse("treasury:cheque_print", args=[ch.id]))],
         })
     pending = Cheque.objects.filter(business=business, status__in=(C.ST_IN_HAND, C.ST_ISSUED))
     totals = {
@@ -343,6 +344,35 @@ def cheque_detail_view(request: HttpRequest, cheque_id: int) -> HttpResponse:
     }
     ctx.update(_settlement_context(business, ch, request))
     return render(request, "treasury/cheque_detail.html", ctx)
+
+
+@login_required
+@require_GET
+def cheque_print_view(request: HttpRequest, cheque_id: int) -> HttpResponse:
+    """Phase 2: standalone A4 print of one cheque with its history."""
+    business = _business_or_redirect(request)
+    if business is None:
+        return redirect("core:business_select")
+    require_business_permission(request.user, business, PERM_VIEW_REPORTS, resource_type="Cheque",
+                                resource_id=str(cheque_id), ip_address=extract_client_ip(request))
+    ch = get_object_or_404(Cheque.objects.select_related("party", "endorsee", "financial_account"), pk=cheque_id,
+                           business=business)
+    unit = business.display_currency
+    return render(
+        request,
+        "treasury/cheque_print.html",
+        {
+            "business": business,
+            "cheque": ch,
+            "amount_words": amount_in_words(ch.amount_rial, unit),
+            "events": _event_rows(ch, unit),
+            "overdue": ch.status in (C.ST_IN_HAND, C.ST_ISSUED) and ch.due_date < today_tehran(),
+            "doc_title": cheque_title(ch),
+            "doc_date": ch.issue_date,
+            "section_dark": section("bank").get("dark", "#4F46E5"),
+            "back_url": reverse("treasury:cheque_detail", args=[ch.id]),
+        },
+    )
 
 
 @login_required

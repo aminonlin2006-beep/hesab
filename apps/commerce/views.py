@@ -277,6 +277,7 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
                 "amount": fa_money(inv.net_total_rial, unit),
                 "badge": status_badge(inv.status, "پیش‌فاکتور" if inv.status == Invoice.STATUS_DRAFT else inv.get_status_display()),
                 "cells": [number, inv.get_invoice_type_display(), inv.party.name, fa_date(inv.effective_date), fa_money(inv.net_total_rial, unit)],
+                "links": [("چاپ", reverse("commerce:invoice_print", args=[inv.id]))],
             }
         )
     base = reverse("commerce:invoice_list")
@@ -882,7 +883,7 @@ def party_search_view(request: HttpRequest) -> HttpResponse:
         return JsonResponse({"error": "no active business"}, status=400)
     require_business_permission(request.user, business, PERM_POST_DOCUMENT, resource_type="Party")
     role = request.GET.get("role") if request.GET.get("role") in ("vendor", "all") else "customer"
-    return JsonResponse({"results": search_parties(business, request.GET.get("q", "")[:100], role)})
+    return JsonResponse(search_parties(business, request.GET.get("q", "")[:100], role))
 
 
 @login_required
@@ -897,7 +898,7 @@ def item_search_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(request.user, business, PERM_POST_DOCUMENT, resource_type="Item")
     for_sale = request.GET.get("type", "sales") != "purchase"
     return JsonResponse(
-        {"results": search_items(business, request.GET.get("q", "")[:100], business.display_currency, for_sale=for_sale)}
+        search_items(business, request.GET.get("q", "")[:100], business.display_currency, for_sale=for_sale)
     )
 
 
@@ -953,7 +954,7 @@ def item_quick_create_view(request: HttpRequest) -> HttpResponse:
     except ValidationError as exc:
         return JsonResponse({"error": form_error_message(exc)}, status=400)
     for_sale = request.POST.get("type", "sales") != "purchase"
-    rows = [r for r in search_items(business, item.code, business.display_currency, for_sale=for_sale) if r["id"] == item.id]
+    rows = [r for r in search_items(business, item.code, business.display_currency, for_sale=for_sale)["results"] if r["id"] == item.id]
     return JsonResponse(rows[0] if rows else {"id": item.id, "name": item.name, "code": item.code, "unit": item.base_unit, "stock": "", "price": "", "units": []})
 
 

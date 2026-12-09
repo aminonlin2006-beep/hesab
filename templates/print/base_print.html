@@ -1,0 +1,46 @@
+{% comment %}
+Shared standalone print layout (gem/print-live-search, phase 2).
+Mirrors the two existing A4 pages (invoice_print, party_statement_print):
+business logo + name, document title, body, signature lines, internal-note
+footer. A print button row (hidden on paper) opens window.print() through
+the delegated data-hesabb-print listener; «بازگشت» returns to back_url.
+{% endcomment %}
+{% load static hesabb_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ doc_title }} — {{ business.name }}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/print.css' %}">
+  <style>@page { size: A4; margin: 12mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }</style>
+</head>
+<body class="bg-bg print:bg-white text-ink font-sans">
+  <div class="print:hidden {% block print_button_row_class %}max-w-[760px]{% endblock %} mx-auto px-4 pt-4 flex gap-2">
+    <button type="button" data-hesabb-print class="min-h-[44px] px-5 rounded-field bg-brand-600 text-white text-[14px] font-bold">چاپ</button>
+    {% if back_url %}<a href="{{ back_url }}" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center">بازگشت</a>{% endif %}
+  </div>
+  <main class="{% block print_main_class %}max-w-[760px]{% endblock %} mx-auto my-4 print:my-0 bg-white rounded-card print:rounded-none border border-line print:border-0 p-6 print:p-0">
+    <header class="flex items-start justify-between gap-4 border-b-2 border-ink pb-3">
+      <div class="flex items-center gap-3">
+        {% if business.logo %}<img src="{% url 'core:business_logo' %}" alt="لوگوی {{ business.name }}" style="max-height:56px;max-width:140px;width:auto;object-fit:contain;">{% endif %}
+        <div class="flex flex-col gap-1">
+          <h1 class="text-[20px] font-extrabold">{{ business.name }}</h1>
+          <span class="text-[13px]">{{ doc_title }}</span>
+        </div>
+      </div>
+      <div class="flex flex-col items-end gap-1.5">
+        {% if doc_subtitle %}<span class="text-[12px]">{{ doc_subtitle }}</span>{% endif %}
+        {% if doc_date %}<span class="text-[12px]">تاریخ: {{ doc_date|fa_jalali }}</span>{% endif %}
+      </div>
+    </header>
+    {% block print_body %}{% endblock %}
+    <footer class="mt-10 grid grid-cols-2 gap-6 text-[12.5px] text-center">
+      <div class="border-t border-[#94A3B8] pt-2">امضای فروشگاه</div>
+      <div class="border-t border-[#94A3B8] pt-2">{% block print_sign_second %}امضای طرف حساب{% endblock %}</div>
+    </footer>
+    <p class="mt-6 text-[11px] text-ink-muted text-center">این صورتحساب داخلی است و صورتحساب رسمی مالیاتی نیست.</p>
+  </main>
+  <script src="{% static 'js/hesabb_forms.js' %}"></script>
+</body>
+</html>

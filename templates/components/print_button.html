@@ -1,0 +1,8 @@
+{% comment %}
+Shared print button (phase 3 of the print/live-search work): prints the
+current page through the delegated data-hesabb-print listener (strict CSP:
+no inline handlers); the row is hidden on paper itself.
+{% endcomment %}
+<div class="print:hidden flex gap-2">
+  <button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></button>
+</div>

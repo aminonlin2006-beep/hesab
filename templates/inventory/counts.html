@@ -8,6 +8,7 @@
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
 <div class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
   {% include "components/page_header.html" with title="انبارگردانی" subtitle="موجودی شمارش‌شده را وارد کنید؛ کسری و اضافی ثبت می‌شود" dark_bg=section.dark %}
+  {% include "components/print_button.html" %}
 
   {% if error_message %}
     <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
@@ -22,7 +23,7 @@
     </div>
   {% endif %}
   {% if "post_stock_count" in user_permissions and item_rows %}
-  <form method="post" class="flex flex-col gap-3" x-data="{ q: '' }">
+  <form method="post" class="flex flex-col gap-3" x-data="hesabbClientFilter()">
     {% csrf_token %}
     <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
     <input type="hidden" name="wh" value="{{ form_values.wh }}">
@@ -41,7 +42,7 @@
       </div>
       <input type="search" x-model="q" placeholder="جست‌وجوی نام یا کد کالا" aria-label="جست‌وجوی کالا" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
       {% for row in item_rows %}
-        <div class="border border-line rounded-cta p-3 flex flex-col gap-2" x-show="!q || '{{ row.item.name|escapejs }} {{ row.item.code|escapejs }}'.includes(q.trim())">
+        <div class="border border-line rounded-cta p-3 flex flex-col gap-2" x-show="matches('{{ row.item.name|escapejs }} {{ row.item.code|escapejs }}')">
           <input type="hidden" name="item_id" value="{{ row.item.id }}">
           <div class="flex justify-between gap-2">
             <span class="text-[14.5px] font-bold text-ink">{{ row.item.name }} <span class="text-[12px] font-normal text-ink-muted">{{ row.item.code|fa_digits }}</span></span>

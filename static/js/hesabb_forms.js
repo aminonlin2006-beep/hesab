@@ -238,6 +238,21 @@
     return fetch(url, request).then(function (resp) { clear(); return resp; }, function (err) { clear(); throw err; });
   }
 
+  // Shared JSON helpers on top of the single wrapper (ADR 0002): GET
+  // lookups (pickers, global search) and POST quick-adds all go through
+  // them, so no call site issues a raw request of its own. A non-OK
+  // response yields null from the GET helper; the POST helper returns
+  // the response so the caller can read the error body.
+  async function hesabbGetJson(url, query, extra) {
+    var resp = await hesabbFetch(url + '?q=' + encodeURIComponent(query || '') + (extra || ''));
+    if (!resp.ok) return null;
+    return resp.json();
+  }
+
+  async function hesabbPostJson(url, body, token) {
+    return hesabbFetch(url, { method: 'POST', body: body, headers: { 'X-CSRFToken': token ? token.value : '' } });
+  }
+
   // Fetch a download instead of navigating to it, so success is known:
   // file received -> trigger the browser download and toast once;
   // anything else -> restore silently, no toast. `restore` is the
@@ -646,7 +661,7 @@
   }
 
   // ------------------------------------------------------------------ invoice form
-  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, searching: false, lastPrice: null }; }
+  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, more: 0, lastPrice: null }; }
 
   window.hesabbInvoiceForm = function (cfg) {
     var initRows = readJson('invoice-rows') || [];
@@ -660,7 +675,7 @@
         row.q = (initMeta[r.item] && initMeta[r.item].name) || '';
         return row;
       }),
-      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false },
+      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, more: 0 },
       saleMode: cfg.saleMode || 'credit',
       finAccount: cfg.finAccount ? String(cfg.finAccount) : '',
       modeChanged() {
@@ -709,14 +724,18 @@
         // 2026-12-08: never seen in snapshots or an 8s wait).
         state.open = true;
         try {
-          var resp = await hesabbFetch(url + '?q=' + encodeURIComponent(state.q || '') + (extra || ''));
-          if (!resp.ok) {
+          var json = await hesabbGetJson(url, state.q, extra);
+          if (!json) {
             if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
             return;
           }
-          var json = await resp.json();
           if (mine !== this.searchSeq) return;
           state.results = json.results || [];
+          // Phase 4: the picker returns the total match count; the
+          // templates show «…و N مورد دیگر» instead of silently capping.
+          state.total = json.total || 0;
+          state.hasMore = !!json.has_more;
+          state.more = Math.max(0, (json.total || 0) - state.results.length);
           state.active = state.results.length ? 0 : -1;
           state.open = true;
         } catch (e) {
@@ -773,7 +792,7 @@
         var token = this.$refs.form.querySelector('[name=csrfmiddlewaretoken]');
         var resp;
         try {
-          resp = await hesabbFetch(url, { method: 'POST', body: body, headers: { 'X-CSRFToken': token ? token.value : '' } });
+          resp = await hesabbPostJson(url, body, token);
         } catch (e) {
           throw new Error(NET_ERROR_MSG);
         }
@@ -855,9 +874,14 @@
       // x-data argument; the factory reads the json_script itself now.
       // Forms that pass roles inline (cheque_form, cheque_detail) win.
       roles: cfg.roles || readJson('tx-roles') || {},
-      party: { id: cfg.party ? String(cfg.party.id) : '', name: cfg.party ? cfg.party.name : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1 },
+      party: { id: cfg.party ? String(cfg.party.id) : '', name: cfg.party ? cfg.party.name : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, more: 0 },
       searchSeq: 0,
       loading: false,
+      // Phase 4: quick-add, ported from the invoice form. The form IS the
+      // x-data root here, so the CSRF token comes from this.$el (the
+      // invoice form uses this.$refs.form, which does not exist here).
+      quickError: '',
+      saving: false,
       role() { return this.roles[this.txType] || ''; },
       needsParty() { return !!this.role(); },
       typeChanged() { this.party.id = ''; this.party.name = ''; this.party.q = ''; this.party.results = []; },
@@ -865,6 +889,10 @@
         if (this.party.id && this.party.q !== this.party.name) { this.party.id = ''; }
         var mine = ++this.searchSeq, state = this.party;
         this.loading = true;
+        // Phase 4: open the dropdown now so the «در حال جست‌وجو…» empty
+        // state is visible (same fix the invoice form already had).
+        state.searching = true;
+        state.open = true;
         try {
           var resp = await hesabbFetch(cfg.partyUrl + '?role=' + this.role() + '&q=' + encodeURIComponent(state.q || ''));
           if (!resp.ok) {
@@ -874,11 +902,14 @@
           var json = await resp.json();
           if (mine !== this.searchSeq) return;
           state.results = json.results || []; state.active = state.results.length ? 0 : -1; state.open = true;
+          state.total = json.total || 0;
+          state.hasMore = !!json.has_more;
+          state.more = Math.max(0, (json.total || 0) - state.results.length);
         } catch (e) {
           state.results = [];
           if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
         } finally {
-          if (mine === this.searchSeq) this.loading = false;
+          if (mine === this.searchSeq) { this.loading = false; state.searching = false; }
         }
       },
       move(delta) {
@@ -886,6 +917,53 @@
         st.open = true; st.active = (st.active + delta + st.results.length) % st.results.length;
       },
       pickParty(p) { if (!p) return; this.party.id = String(p.id); this.party.name = p.name; this.party.q = p.name; this.party.open = false; },
+      // ---- quick add (phase 4; same shape as the invoice form)
+      async quickPost(url, data) {
+        var body = new FormData();
+        Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
+        var token = this.$el && this.$el.querySelector ? this.$el.querySelector('[name=csrfmiddlewaretoken]') : null;
+        var resp;
+        try {
+          resp = await hesabbPostJson(url, body, token);
+        } catch (e) {
+          throw new Error(NET_ERROR_MSG);
+        }
+        var json = {};
+        try { json = await resp.json(); } catch (e) { /* not json */ }
+        if (!resp.ok) throw new Error(json.error || 'ثبت انجام نشد.');
+        return json;
+      },
+      canQuickParty() {
+        var q = (this.party.q || '').trim();
+        if (!cfg.quickPartyUrl || this.party.id || q.length < 2) return false;
+        return !this.party.results.some(function (p) { return p.name === q; });
+      },
+      async quickParty() {
+        if (this.saving) return;
+        this.quickError = '';
+        this.saving = true;
+        try { this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: this.party.q.trim() })); }
+        catch (e) { this.quickError = e.message; window.hesabbToast(e.message, 'error'); }
+        finally { this.saving = false; }
+      },
+      newParty: { open: false, name: '', phone: '' },
+      openNewParty() {
+        this.newParty.name = this.party.id ? '' : (this.party.q || '').trim();
+        this.newParty.phone = ''; this.newParty.open = true; this.party.open = false;
+        var self = this; this.$nextTick(function () { if (self.$refs.newPartyName) self.$refs.newPartyName.focus(); });
+      },
+      async saveNewParty() {
+        if (this.saving) return;
+        this.quickError = '';
+        var name = (this.newParty.name || '').trim();
+        if (name.length < 2) { this.quickError = 'نام شخص را بنویسید.'; return; }
+        this.saving = true;
+        try {
+          this.pickParty(await this.quickPost(cfg.quickPartyUrl, { name: name, phone: (this.newParty.phone || '').trim() }));
+          this.newParty.open = false;
+        } catch (e) { this.quickError = e.message; window.hesabbToast(e.message, 'error'); }
+        finally { this.saving = false; }
+      },
       fa: fa
     };
   };
@@ -893,7 +971,7 @@
   // ------------------------------------------------------------------ «اصلاح حساب اشخاص»
   window.hesabbAdjForm = function (cfg) {
     // Section 12-3: no customer/vendor side; the server picks 1104 or 2101 from «بدهکار/بستانکار».
-    var base = window.hesabbTxForm({ txType: 'adj', roles: { adj: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl });
+    var base = window.hesabbTxForm({ txType: 'adj', roles: { adj: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl, quickPartyUrl: cfg.quickPartyUrl });
     base.effect = cfg.effect || 'credit';
     return base;
   };
@@ -901,7 +979,7 @@
   // ------------------------------------------------------------------ batch 5-B: «دریافت / پرداخت ترکیبی»
   // Several rows (cash, card, transfer, cheque); amounts are only typed here, totals come from the server.
   window.hesabbMultiPay = function (cfg) {
-    var base = window.hesabbTxForm({ txType: 'mp', roles: { mp: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl });
+    var base = window.hesabbTxForm({ txType: 'mp', roles: { mp: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl, quickPartyUrl: cfg.quickPartyUrl });
     var seq = 0;
     function mk(r) {
       r = r || {};
@@ -963,6 +1041,115 @@
     return fa(v);
   };
 
+  // ------------------------------------------------------------------ global header search (phase 6):
+  // one query across parties, items, invoices, cheques and financial
+  // accounts; grouped dropdown, keyboard navigation across groups,
+  // Enter goes to the active (first) result, Escape closes.
+  window.hesabbGlobalSearch = function (cfg) {
+    return {
+      q: '', groups: [], total: 0, open: false, activeG: 0, activeI: 0, searching: false, seq: 0,
+      async search() {
+        var query = (this.q || '').trim();
+        if (query.length < 2) { this.groups = []; this.total = 0; this.open = false; return; }
+        var mine = ++this.seq;
+        this.searching = true;
+        this.open = true;
+        try {
+          var json = await hesabbGetJson(cfg.url, query);
+          if (!json) return;
+          if (mine !== this.seq) return;
+          this.groups = json.groups || [];
+          this.total = json.total || 0;
+          this.activeG = 0; this.activeI = 0;
+          this.open = true;
+        } catch (e) { /* keep the previous results: a failed search is not "nothing found" */ }
+        finally { if (mine === this.seq) this.searching = false; }
+      },
+      flat() {
+        var out = [];
+        for (var g = 0; g < this.groups.length; g++) {
+          for (var i = 0; i < this.groups[g].items.length; i++) out.push({ g: g, i: i, item: this.groups[g].items[i] });
+        }
+        return out;
+      },
+      move(delta) {
+        var f = this.flat();
+        if (!f.length) return;
+        var pos = 0, found = false;
+        for (var k = 0; k < f.length; k++) { if (f[k].g === this.activeG && f[k].i === this.activeI) { pos = k; found = true; break; } }
+        if (!found) pos = -1;
+        pos = (pos + delta + f.length) % f.length;
+        this.activeG = f[pos].g; this.activeI = f[pos].i;
+        this.open = true;
+      },
+      go(item) { if (item && item.url) window.location.href = item.url; },
+      goActive() {
+        var f = this.flat();
+        if (!f.length) return;
+        var pos = 0;
+        for (var k = 0; k < f.length; k++) { if (f[k].g === this.activeG && f[k].i === this.activeI) { pos = k; break; } }
+        this.go(f[pos].item);
+      },
+      fa: fa
+    };
+  };
+
+  // ------------------------------------------------------------------ generic filter picker (phase 6):
+  // the report filter bar's party/account <select>s are comboboxes now.
+  // The hidden input keeps its value until the user picks a row (like a
+  // <select>, the selection never changes on typing alone).
+  window.hesabbFilterPicker = function (cfg) {
+    return {
+      q: cfg.label || '',
+      value: cfg.value || '',
+      results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, more: 0, seq: 0,
+      async search() {
+        var mine = ++this.seq;
+        this.searching = true;
+        this.open = true;
+        try {
+          var json = await hesabbGetJson(cfg.url, this.q, cfg.extra);
+          if (!json) return;
+          if (mine !== this.seq) return;
+          this.results = json.results || [];
+          this.total = json.total || 0;
+          this.hasMore = !!json.has_more;
+          this.more = Math.max(0, (json.total || 0) - this.results.length);
+          this.active = this.results.length ? 0 : -1;
+          this.open = true;
+        } catch (e) { /* keep the previous results */ }
+        finally { if (mine === this.seq) this.searching = false; }
+      },
+      move(delta) {
+        if (!this.results.length) return;
+        this.open = true;
+        this.active = (this.active + delta + this.results.length) % this.results.length;
+      },
+      pick(r) {
+        if (!r) return;
+        this.value = String(r.id);
+        this.q = r.label || r.name;
+        this.open = false;
+      },
+      fa: fa
+    };
+  };
+
+  // ------------------------------------------------------------------ client-side row filter (phase 5:
+  // counts/transfers filter same-page rows). The query and the row text
+  // are both normalised through ascii() so Persian digits match the
+  // Latin digits the server renders (and vice versa).
+  window.hesabbClientFilter = function () {
+    return {
+      q: '',
+      matches(text) {
+        var q = ascii(this.q || '').trim().toLowerCase();
+        if (!q) return true;
+        return ascii(String(text || '')).toLowerCase().indexOf(q) !== -1;
+      }
+    };
+  };
+
   // ------------------------------------------------------------------ report rows open their document (section 12-1)
   if (!window.hesabbRowLinks) window.hesabbRowLinks = document.addEventListener('click', function (e) {
     var tr = e.target.closest && e.target.closest('tr[data-href]');
@@ -988,6 +1175,9 @@
       window.Alpine.data('hesabbJournalForm', window.hesabbJournalForm);
       window.Alpine.data('hesabbOpeningForm', window.hesabbOpeningForm);
       window.Alpine.data('hesabbReturnRow', window.hesabbReturnRow);
+      window.Alpine.data('hesabbClientFilter', window.hesabbClientFilter);
+      window.Alpine.data('hesabbGlobalSearch', window.hesabbGlobalSearch);
+      window.Alpine.data('hesabbFilterPicker', window.hesabbFilterPicker);
     });
   }
 

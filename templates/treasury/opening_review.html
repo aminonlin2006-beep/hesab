@@ -10,6 +10,7 @@
   {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
   {% for row in rows %}<input type="hidden" name="line_kind" value="{{ row.kind }}"><input type="hidden" name="line_target" value="{{ row.target }}"><input type="hidden" name="line_party_mode" value="{{ row.party_mode }}"><input type="hidden" name="line_direction" value="{{ row.direction }}"><input type="hidden" name="line_qty" value="{{ row.qty }}"><input type="hidden" name="line_amount" value="{{ row.amount }}"><input type="hidden" name="line_description" value="{{ row.description }}">{% endfor %}
   {% include "components/page_header.html" with title="بازبینی اطلاعات اول دوره" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
+  {% include "components/print_button.html" %}
 
   <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
     <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ effective_date|fa_jalali }}</span></div>
