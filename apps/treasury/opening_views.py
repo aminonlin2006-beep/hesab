@@ -58,7 +58,7 @@ EMPTY_ROW = {"kind": OpeningBatchLine.KIND_CASH_BANK, "target": "", "party_mode"
 
 
 def _section() -> dict:
-    return next(sec for sec in NAV_SECTIONS if sec["id"] == "settings")
+    return next(sec for sec in NAV_SECTIONS if sec["id"] == "tools")
 
 
 def _rows_from_post(data) -> list[dict]:

@@ -18,26 +18,10 @@ NAV_SECTIONS: list[dict[str, Any]] = [
         "items": [
             {"label": "فاکتور فروش", "url_name": "commerce:invoice_create", "query": "type=sales", "perm": "post_document", "icon": "doc"},
             {"label": "فروش نقدی", "url_name": "commerce:invoice_create", "query": "type=sales&mode=cash", "perm": "post_document", "icon": "cash"},
-            {"label": "برگشت از فروش", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret"},
+            {"label": "برگشت از فروش (انتخاب فاکتور)", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret"},
             {"label": "فهرست فاکتورهای فروش", "url_name": "commerce:invoice_list", "query": "type=sales", "perm": "view_reports", "icon": "list"},
             {"label": "بدهکاران", "url_name": "commerce:party_list", "query": "balance=debtor", "perm": "view_reports", "icon": "users"},
-            {"label": "گزارش فروش", "url_name": "reporting:sales_purchase", "query": "kind=sales", "perm": "view_reports", "icon": "chart"},
-        ],
-    },
-    {
-        "id": "purchase",
-        "label": "خرید و هزینه",
-        "color": "#EA580C",
-        "tint": "#FFEDD5",
-        "dark": "#C2410C",
-        "icon": "cart",
-        "items": [
-            {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "doc"},
-            {"label": "ثبت هزینه", "url_name": "treasury:tx_create", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc"},
-            {"label": "برگشت از خرید", "url_name": "commerce:invoice_list", "query": "type=purchase&pick=return", "perm": "post_document", "icon": "ret"},
-            {"label": "فهرست فاکتورهای خرید", "url_name": "commerce:invoice_list", "query": "type=purchase", "perm": "view_reports", "icon": "list"},
-            {"label": "بستانکاران", "url_name": "commerce:party_list", "query": "balance=creditor", "perm": "view_reports", "icon": "users"},
-            {"label": "گزارش خرید", "url_name": "reporting:sales_purchase", "query": "kind=purchase", "perm": "view_reports", "icon": "chart"},
+            {"label": "گزارش فروش ←", "url_name": "reporting:sales_purchase", "query": "kind=sales", "perm": "view_reports", "icon": "chart"},
         ],
     },
     {
@@ -56,25 +40,6 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "برداشت و آوردهٔ مالک", "url_name": "treasury:tx_create", "query": "tx_type=owner_draw", "perm": "owner_equity", "icon": "users"},
             {"label": "سایر دریافت و پرداخت", "url_name": "treasury:tx_create", "query": "tx_type=free_cash_entry", "perm": "manual_journal", "icon": "doc", "advanced": True},
             {"label": "فهرست دریافت و پرداخت", "url_name": "treasury:tx_list", "query": "", "perm": "view_reports", "icon": "list"},
-        ],
-    },
-    {
-        "id": "bank",
-        "label": "بانک و صندوق",
-        "color": "#0891B2",
-        "tint": "#CFFAFE",
-        "dark": "#0E7490",
-        "icon": "bank",
-        "items": [
-            {"label": "حساب‌های بانکی", "url_name": "treasury:account_list", "query": "type=bank", "perm": "view_reports", "icon": "bank"},
-            {"label": "صندوق‌ها", "url_name": "treasury:account_list", "query": "type=cash", "perm": "view_reports", "icon": "cash"},
-            {"label": "گردش حساب", "url_name": "treasury:account_list", "query": "pick=turnover", "perm": "view_reports", "icon": "list"},
-            {"label": "چک‌ها", "url_name": "treasury:cheque_list", "query": "", "perm": "view_reports", "icon": "doc"},
-            {"label": "دریافت چک", "url_name": "treasury:cheque_create", "query": "kind=received", "perm": "post_document", "icon": "inArrow"},
-            {"label": "صدور چک", "url_name": "treasury:cheque_create", "query": "kind=issued", "perm": "post_document", "icon": "outArrow"},
-            {"label": "تسویهٔ روزانهٔ صندوق", "url_name": "treasury:cash_count_list", "query": "", "perm": "view_reports", "icon": "check"},
-            {"label": "تنخواه‌ها", "url_name": "treasury:petty_cash", "query": "", "perm": "view_reports", "icon": "cash"},
-            {"label": "واریز کارت‌خوان", "url_name": "treasury:tx_create", "query": "tx_type=pos_settlement", "perm": "post_document", "icon": "clock", "when": "pos_in_transit"},
         ],
     },
     {
@@ -108,6 +73,41 @@ NAV_SECTIONS: list[dict[str, Any]] = [
         ],
     },
     {
+        "id": "bank",
+        "label": "بانک و صندوق",
+        "color": "#0891B2",
+        "tint": "#CFFAFE",
+        "dark": "#0E7490",
+        "icon": "bank",
+        "items": [
+            {"label": "حساب‌های بانکی", "url_name": "treasury:account_list", "query": "type=bank", "perm": "view_reports", "icon": "bank"},
+            {"label": "صندوق‌ها", "url_name": "treasury:account_list", "query": "type=cash", "perm": "view_reports", "icon": "cash"},
+            {"label": "گردش حساب", "url_name": "treasury:account_list", "query": "pick=turnover", "perm": "view_reports", "icon": "list"},
+            {"label": "چک‌ها", "url_name": "treasury:cheque_list", "query": "", "perm": "view_reports", "icon": "doc"},
+            {"label": "دریافت چک", "url_name": "treasury:cheque_create", "query": "kind=received", "perm": "post_document", "icon": "inArrow"},
+            {"label": "صدور چک", "url_name": "treasury:cheque_create", "query": "kind=issued", "perm": "post_document", "icon": "outArrow"},
+            {"label": "تسویهٔ روزانهٔ صندوق", "url_name": "treasury:cash_count_list", "query": "", "perm": "view_reports", "icon": "check"},
+            {"label": "تنخواه‌ها", "url_name": "treasury:petty_cash", "query": "", "perm": "view_reports", "icon": "cash"},
+            {"label": "واریز کارت‌خوان", "url_name": "treasury:tx_create", "query": "tx_type=pos_settlement", "perm": "post_document", "icon": "clock", "when": "pos_in_transit"},
+        ],
+    },
+    {
+        "id": "purchase",
+        "label": "خرید و هزینه",
+        "color": "#EA580C",
+        "tint": "#FFEDD5",
+        "dark": "#C2410C",
+        "icon": "cart",
+        "items": [
+            {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "doc"},
+            {"label": "ثبت هزینه", "url_name": "treasury:tx_create", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc"},
+            {"label": "برگشت از خرید (انتخاب فاکتور)", "url_name": "commerce:invoice_list", "query": "type=purchase&pick=return", "perm": "post_document", "icon": "ret"},
+            {"label": "فهرست فاکتورهای خرید", "url_name": "commerce:invoice_list", "query": "type=purchase", "perm": "view_reports", "icon": "list"},
+            {"label": "بستانکاران", "url_name": "commerce:party_list", "query": "balance=creditor", "perm": "view_reports", "icon": "users"},
+            {"label": "گزارش خرید ←", "url_name": "reporting:sales_purchase", "query": "kind=purchase", "perm": "view_reports", "icon": "chart"},
+        ],
+    },
+    {
         "id": "reports",
         "label": "گزارش‌ها",
         "color": "#D97706",
@@ -121,7 +121,6 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "سود هر فاکتور", "url_name": "reporting:invoice_profit", "query": "", "perm": "view_profit_cost", "icon": "chart"},
             {"label": "کالاهای پرفروش و راکد", "url_name": "reporting:item_performance", "query": "", "perm": "view_reports", "icon": "box"},
             {"label": "مقایسه با سال قبل", "url_name": "reporting:yoy_comparison", "query": "", "perm": "view_profit_cost", "icon": "chart"},
-            {"label": "کالا و انبار", "url_name": "reporting:inventory", "query": "", "perm": "view_reports", "icon": "box"},
             {"label": "بانک و صندوق", "url_name": "reporting:cash_bank", "query": "", "perm": "view_reports", "icon": "bank"},
             {"label": "کنترل و تطبیق حساب‌ها", "url_name": "reporting:reconciliation", "query": "", "perm": "view_profit_cost", "icon": "check", "advanced": True},
             {"label": "حساب‌های خلاف ماهیت", "url_name": "reporting:contra_balances", "query": "", "perm": "view_profit_cost", "icon": "list", "advanced": True},
@@ -145,6 +144,21 @@ NAV_SECTIONS: list[dict[str, Any]] = [
         ],
     },
     {
+        "id": "tools",
+        "label": "ابزارها",
+        "color": "#0F766E",
+        "tint": "#CCFBF1",
+        "dark": "#115E59",
+        "icon": "grid",
+        "items": [
+            {"label": "اطلاعات اول دوره", "url_name": "treasury:opening_balance", "query": "", "perm": "manual_journal", "icon": "doc"},
+            {"label": "ورود اطلاعات از اکسل", "url_name": "reporting:imports", "query": "", "perm": "add_account", "icon": "upload"},
+            {"label": "انتقال از برنامهٔ دیگر", "url_name": "reporting:history_import", "query": "", "perm": "manual_journal", "icon": "upload"},
+            {"label": "پشتیبان‌گیری", "url_name": "reporting:portable_export", "query": "", "perm": "full_export", "icon": "shield"},
+            {"label": "سوابق فعالیت کاربران", "url_name": "core:audit_list", "query": "", "perm": "manage_users", "icon": "list"},
+        ],
+    },
+    {
         "id": "settings",
         "label": "تنظیمات",
         "color": "#475569",
@@ -155,11 +169,6 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "اطلاعات کسب‌وکار", "url_name": "core:settings", "query": "", "perm": "manage_settings", "icon": "gear"},
             {"label": "سال مالی و بستن حساب‌ها", "url_name": "ledger:fiscal_years", "query": "", "perm": "lock_and_close", "icon": "lock"},
             {"label": "کاربران و دسترسی‌ها", "url_name": "core:session_security", "query": "", "perm": "manage_users", "icon": "shield"},
-            {"label": "اطلاعات اول دوره", "url_name": "treasury:opening_balance", "query": "", "perm": "manual_journal", "icon": "doc"},
-            {"label": "ورود اطلاعات از اکسل", "url_name": "reporting:imports", "query": "", "perm": "add_account", "icon": "upload"},
-            {"label": "انتقال از برنامهٔ دیگر", "url_name": "reporting:history_import", "query": "", "perm": "manual_journal", "icon": "upload"},
-            {"label": "پشتیبان‌گیری", "url_name": "reporting:portable_export", "query": "", "perm": "full_export", "icon": "shield"},
-            {"label": "سوابق فعالیت کاربران", "url_name": "core:audit_list", "query": "", "perm": "manage_users", "icon": "list"},
         ],
     },
 ]
@@ -176,7 +185,7 @@ QUICK_SHEET_ACTIONS: list[dict[str, str]] = [
     *QUICK_ACTIONS,
     {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "cart", "color": "#EA580C", "tint": "#FFEDD5"},
     {"label": "انتقال وجه", "url_name": "treasury:tx_create", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap", "color": "#2563EB", "tint": "#DBEAFE"},
-    {"label": "برگشت از فروش", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret", "color": "#16A34A", "tint": "#DCFCE7"},
+    {"label": "برگشت از فروش (انتخاب فاکتور)", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret", "color": "#16A34A", "tint": "#DCFCE7"},
     {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "book", "color": "#4F46E5", "tint": "#E0E7FF", "advanced": True},
 ]
 
@@ -257,8 +266,39 @@ def build_navigation_context(
     best: tuple[int, str, str] = (-1, "", "")  # (score, section id, item label)
     fallback_section_id = ""
     all_sections = assembled_sections(business)
+    settings_url = reverse("core:settings")
+    lock_note = "با خاموش‌کردن حالت ساده در تنظیمات فعال می‌شود"
     for sec in all_sections:
         if not _visible(sec, business):
+            # Phase 3 (UI redesign §1.3): in simple mode an advanced
+            # section stays visible greyed/locked (with its items, also
+            # greyed) instead of vanishing without a trace; clicking
+            # any of it goes to Settings, not nowhere. Permission
+            # filtering still applies — a user without the permission
+            # never sees the item, locked or not.
+            is_locked = bool(
+                business is not None
+                and getattr(business, "simple_mode", False)
+                and sec.get("advanced")
+            )
+            if not is_locked:
+                continue
+            locked_items = [
+                {**item, "url": settings_url, "locked": True}
+                for item in sec["items"]
+                if item["perm"] in user_permissions
+            ]
+            if locked_items:
+                sections.append(
+                    {
+                        **sec,
+                        "items": locked_items,
+                        "item_count": len(locked_items),
+                        "locked": True,
+                        "lock_note": lock_note,
+                        "lock_url": settings_url,
+                    }
+                )
             continue
         visible_items: list[dict[str, Any]] = []
         for item in sec["items"]:
@@ -288,7 +328,10 @@ def build_navigation_context(
     return {
         "nav_sections": sections,
         "active_nav_section_id": active_section_id,
-        "active_nav_section": next((sec for sec in all_sections if sec["id"] == active_section_id), NAV_SECTIONS[6]),
+        "active_nav_section": next(
+            (sec for sec in all_sections if sec["id"] == active_section_id),
+            next(sec for sec in NAV_SECTIONS if sec["id"] == "reports"),
+        ),
         "active_nav_item_label": best[2],
         "quick_actions": quick_row,
         "quick_sheet_actions": quick_sheet,

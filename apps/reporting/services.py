@@ -1511,6 +1511,13 @@ def dashboard_kpis(*, fiscal_year: FiscalYear, include_profit: bool = True) -> d
         "bank_balance": cash_bank["total_settled_bank"],
         "in_transit_balance": cash_bank["total_in_transit"],
         "any_negative_cash": cash_bank["any_negative"],
+        # Phase 1 UI redesign: culprit ids behind the aggregate dashboard alerts,
+        # so the dismiss signature (apps/core/dashboard_alerts.py) can be built.
+        "negative_cash_account_ids": sorted(
+            int(r["account"].id) for r in cash_bank["rows"] if r["is_negative"]
+        ),
+        "negative_stock_balance_ids": sorted(int(b.id) for b in neg_prov["negative_balances"]),
+        "provisional_line_ids": sorted(int(ln.id) for ln in neg_prov["provisional_lines"]),
         "total_receivables": parties_bal["total_ar"],
         "total_payables": parties_bal["total_ap"],
         "inventory_value": inv_status["total_value_rial"],

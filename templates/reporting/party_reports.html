@@ -53,6 +53,7 @@
       </tfoot>
     </table>
   </div>
+  {% include "components/pagination.html" with pagination=balances_pagination %}
 </div>
 {% endif %}
 
@@ -70,7 +71,7 @@
         <a href="{% statement_mode_url 0 %}" class="min-h-[40px] px-3 rounded-[9px] flex items-center text-[13px] {% if not statement.detail %}bg-surface font-bold shadow-sm text-ink{% else %}text-ink-soft{% endif %}">خلاصه</a>
         <a href="{% statement_mode_url 1 %}" class="min-h-[40px] px-3 rounded-[9px] flex items-center text-[13px] {% if statement.detail %}bg-surface font-bold shadow-sm text-ink{% else %}text-ink-soft{% endif %}">با ریز اقلام</a>
       </div>
-      <a href="{% statement_print_url statement.party.id %}" target="_blank" rel="noopener" class="min-h-[48px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
+      {# Phase 1 UI redesign: the report filter card above already carries the page-level «چاپ» button — one per page (audit §2.1 item 2). The dedicated statement print view stays reachable by URL. #}
     </div>
   </div>
   <p class="mb-3 text-[12.5px] text-ink-soft">
@@ -169,6 +170,7 @@
       </tbody>
     </table>
   </div>
+  {% include "components/pagination.html" with pagination=open_pagination %}
 </div>
 {% endif %}
 
@@ -240,6 +242,7 @@
       </tbody>
     </table>
   </div>
+  {% include "components/pagination.html" with pagination=aging_ar_pagination %}
 
   <h3 class="mt-5 mb-2 text-sm font-semibold text-amber-800">مرور سنی پرداختنی‌ها (AP)</h3>
   <div class="overflow-x-auto -mx-1 px-1">
@@ -271,6 +274,7 @@
       </tbody>
     </table>
   </div>
+  {% include "components/pagination.html" with pagination=aging_ap_pagination %}
 </div>
 {% endif %}
 </div>

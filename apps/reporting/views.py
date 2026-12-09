@@ -422,6 +422,36 @@ def party_reports_view(request: HttpRequest) -> HttpResponse:
         resp["Content-Disposition"] = f'attachment; filename="party_{section}.{ext}"'
         return resp
 
+    # Phase 4 (UI redesign §5.2): paginate the balances, open-invoice and
+    # aging tables (50/page); the Excel export above still covers every row.
+    # The per-party statement is NOT paginated: its rows carry a running
+    # balance, like kardex / account turnover (scoped out for the same reason).
+    balances_pagination = open_pagination = aging_ar_pagination = aging_ap_pagination = None
+    if balances is not None:
+        from apps.core.listing import paginate_list
+
+        bal_page, balances_pagination = paginate_list(
+            request, balances["rows"], page_param="page_bal"
+        )
+        balances = {**balances, "rows": list(bal_page.object_list)}
+    if open_invs is not None:
+        open_page, open_pagination = paginate_list(
+            request, open_invs["rows"], page_param="page_open"
+        )
+        open_invs = {**open_invs, "rows": list(open_page.object_list)}
+    if aging is not None:
+        ar_page, aging_ar_pagination = paginate_list(
+            request, aging["ar_rows"], page_param="page_ar"
+        )
+        ap_page, aging_ap_pagination = paginate_list(
+            request, aging["ap_rows"], page_param="page_ap"
+        )
+        aging = {
+            **aging,
+            "ar_rows": list(ar_page.object_list),
+            "ap_rows": list(ap_page.object_list),
+        }
+
     return render(
         request,
         "reporting/party_reports.html",
@@ -437,12 +467,16 @@ def party_reports_view(request: HttpRequest) -> HttpResponse:
             "party_section": request.GET.get("section", ""),
             "section_hidden": [("section", request.GET.get("section", "")), ("detail", request.GET.get("detail", ""))],
             "balances": balances,
+            "balances_pagination": balances_pagination,
             "statement": statement,
             "balance_share_text": _balance_share(business, selected_party) if statement else "",
             "statement_public_links": __import__("apps.commerce.public_links", fromlist=["active_links_for_party"]).active_links_for_party(business, selected_party.id) if selected_party else [],
             "open_invs": open_invs,
+            "open_pagination": open_pagination,
             "advances": advances,
             "aging": aging,
+            "aging_ar_pagination": aging_ar_pagination,
+            "aging_ap_pagination": aging_ap_pagination,
         },
     )
 
@@ -498,6 +532,22 @@ def sales_purchase_report_view(request: HttpRequest) -> HttpResponse:
         resp["Content-Disposition"] = f'attachment; filename="sales_purchase.{ext}"'
         return resp
 
+    # Phase 4 (UI redesign §5.2): paginate the two long tables (50/page);
+    # the Excel export above still covers every row.
+    display_invoices: list = []
+    invoices_pagination = None
+    display_items: list = []
+    items_pagination = None
+    if report is not None:
+        from apps.core.listing import paginate_list
+
+        invoices_page, invoices_pagination = paginate_list(request, report["invoices"])
+        display_invoices = list(invoices_page.object_list)
+        items_page, items_pagination = paginate_list(
+            request, report["by_item"], page_param="page_item"
+        )
+        display_items = list(items_page.object_list)
+
     return render(
         request,
         "reporting/sales_purchase.html",
@@ -511,6 +561,10 @@ def sales_purchase_report_view(request: HttpRequest) -> HttpResponse:
             "raw_to": raw_to,
             "error": error,
             "report": report,
+            "display_invoices": display_invoices,
+            "invoices_pagination": invoices_pagination,
+            "display_items": display_items,
+            "items_pagination": items_pagination,
             "can_view_profit": can_view_profit,
         },
     )
@@ -579,6 +633,15 @@ def inventory_reports_view(request: HttpRequest) -> HttpResponse:
         resp["Content-Disposition"] = f'attachment; filename="inventory_status.{ext}"'
         return resp
 
+    # Phase 3 (UI redesign §5.2): the stock table is the longest report
+    # page (~46,231px on mobile) — paginate its rows for display. The
+    # export above still uses the full row list.
+    from apps.core.listing import paginate_list
+
+    stock_rows, pagination = ([], None)
+    if status_rep is not None:
+        stock_rows, pagination = paginate_list(request, status_rep["rows"])
+
     return render(
         request,
         "reporting/inventory_reports.html",
@@ -588,6 +651,8 @@ def inventory_reports_view(request: HttpRequest) -> HttpResponse:
             "fy": fy,
             "error": error,
             "status_rep": status_rep,
+            "stock_rows": stock_rows,
+            "pagination": pagination,
             "neg_rep": neg_rep,
             "rebuild_rep": rebuild_rep,
             "can_view_profit": can_view_profit,
@@ -690,25 +755,59 @@ def management_reports_view(request: HttpRequest) -> HttpResponse:
         except ValidationError as exc:
             error = exc.message if hasattr(exc, "message") else str(exc)
 
+    # Phase 3 (UI redesign §3): the export follows the visible section —
+    # balance sheet and income statement had no Excel export at all, and
+    # the old code exported gross-profit rows whatever the section was.
     export_fmt = request.GET.get("export")
     if export_fmt in ("csv", "xlsx") and gp_rep is not None:
-        headers = ["کد کالا/خدمت", "عنوان", "نوع", "تعداد خالص (هزارم)", "فروش خالص", "بهای تمام‌شده", "سود ناخالص"]
-        rows = [
-            [
-                r["code"],
-                r["name"],
-                r["item_type"],
-                r["net_qty_milli"],
-                r["net_sales"],
-                r["cogs"],
-                r["gross_profit"],
+        export_section = request.GET.get("section", "")
+        if export_section == "balance" and bs_rep is not None:
+            headers = ["بخش", "کد حساب", "نام حساب", "مبلغ (ریال)"]
+            rows = (
+                [["دارایی", r["code"], r["name"], r["amount"]] for r in bs_rep["asset_rows"]]
+                + [["بدهی", r["code"], r["name"], r["amount"]] for r in bs_rep["liability_rows"]]
+                + [["حقوق مالکانه", r["code"], r["name"], r["amount"]] for r in bs_rep["equity_rows"]]
+                + [
+                    ["سود (زیان) بسته‌نشده دوره جاری", "", "", bs_rep["unclosed_net_profit"]],
+                    ["جمع دارایی‌ها", "", "", bs_rep["total_assets"]],
+                    ["جمع بدهی‌ها و حقوق مالکانه", "", "", bs_rep["total_liabilities_and_equity"]],
+                ]
+            )
+            report_key = "balance_sheet"
+        elif export_section == "income" and inc_rep is not None:
+            headers = ["شرح", "مبلغ (ریال)"]
+            rows = (
+                [[f"درآمد: {r['name']}", r["amount"]] for r in inc_rep["revenue_rows"]]
+                + [[f"بهای تمام‌شده: {r['name']}", r["amount"]] for r in inc_rep["cogs_rows"]]
+                + [[f"هزینه: {r['name']}", r["amount"]] for r in inc_rep["expense_rows"]]
+                + [
+                    ["جمع درآمدها", inc_rep["total_revenue"]],
+                    ["جمع بهای تمام‌شده", inc_rep["total_cogs"]],
+                    ["سود ناخالص", inc_rep["gross_profit"]],
+                    ["جمع هزینه‌های عملیاتی", inc_rep["total_operating_expenses"]],
+                    ["سود (زیان) خالص دوره", inc_rep["net_profit"]],
+                ]
+            )
+            report_key = "income_statement"
+        else:
+            headers = ["کد کالا/خدمت", "عنوان", "نوع", "تعداد خالص (هزارم)", "فروش خالص", "بهای تمام‌شده", "سود ناخالص"]
+            rows = [
+                [
+                    r["code"],
+                    r["name"],
+                    r["item_type"],
+                    r["net_qty_milli"],
+                    r["net_sales"],
+                    r["cogs"],
+                    r["gross_profit"],
+                ]
+                for r in gp_rep["item_rows"]
             ]
-            for r in gp_rep["item_rows"]
-        ]
+            report_key = "gross_profit"
         payload, content_type, ext = export_report_bytes(
             business=business,
             actor=request.user,
-            report_key="gross_profit",
+            report_key=report_key,
             file_format=export_fmt,
             headers=headers,
             rows=rows,
@@ -716,8 +815,17 @@ def management_reports_view(request: HttpRequest) -> HttpResponse:
             ip_address=ip_addr,
         )
         resp = HttpResponse(payload, content_type=content_type)
-        resp["Content-Disposition"] = f'attachment; filename="gross_profit.{ext}"'
+        resp["Content-Disposition"] = f'attachment; filename="{report_key}.{ext}"'
         return resp
+
+    # Phase 3 (UI redesign §5.2): paginate the gross-profit-by-item table
+    # (the long part of the profit & loss page) for display; the export
+    # above still uses the full row list.
+    from apps.core.listing import paginate_list
+
+    gp_rows, pagination = ([], None)
+    if gp_rep is not None:
+        gp_rows, pagination = paginate_list(request, gp_rep["item_rows"])
 
     return render(
         request,
@@ -731,6 +839,8 @@ def management_reports_view(request: HttpRequest) -> HttpResponse:
             "group_by": group_by,
             "error": error,
             "gp_rep": gp_rep,
+            "gp_rows": gp_rows,
+            "pagination": pagination,
             "inc_rep": inc_rep,
             "bs_rep": bs_rep,
             "management_section": request.GET.get("section", ""),

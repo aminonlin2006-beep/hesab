@@ -69,7 +69,7 @@ def history_import_view(request: HttpRequest) -> HttpResponse:
         "sheet_titles": [title for title, _c in SHEETS.values()],
         "unit_label": "تومان" if business.display_currency == "toman" else "ریال",
         "error_message": error_message,
-        "section": section("settings"),
+        "section": section("tools"),
     })
 
 

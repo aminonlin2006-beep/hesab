@@ -178,6 +178,11 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
         )
         kardex = reverse("inventory:item_kardex", args=[it.id]) if goods else ""
         links = []
+        if goods and pick_kardex:
+            # Phase 1 UI redesign (audit §2.2): the picker had no row action
+            # at all — the row was clickable with no affordance. A visible
+            # «مشاهده کاردکس» link per row (mobile cards render it too).
+            links.append(("مشاهده کاردکس", kardex))
         if goods and not pick_kardex:
             links.append(("کاردکس", kardex))
         if (can_edit or can_policy) and not pick_kardex:
@@ -426,6 +431,14 @@ def item_kardex_print_view(request: HttpRequest, item_id: int) -> HttpResponse:
             "warehouse": data["warehouse"],
             "doc_title": f"کاردکس {item.name}",
             "doc_subtitle": data["warehouse"].name if data["warehouse"] else "",
+            # R3-9 (deferred CodeRabbit review-3 item, folded into this
+            # phase's kardex print work): the filtered date range, as
+            # typed (Jalali), so the printed kardex says which range it
+            # covers. _kardex_data already validates each date
+            # independently; an invalid one is ignored upstream.
+            "date_from": data["date_from"],
+            "date_to": data["date_to"],
+            "page_size": "A4",
             "back_url": back_url,
         },
     )

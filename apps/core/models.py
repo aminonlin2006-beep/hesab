@@ -498,3 +498,39 @@ class Reminder(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["business", "doc_type", "doc_id"], name="uq_reminder_doc"),
         ]
+
+
+class DashboardAlertDismissal(models.Model):
+    """Phase 1 UI redesign: a per-user, per-business dismissal of a dashboard alert.
+
+    The dismissal stays valid only while the underlying condition is unchanged:
+    aggregate alerts carry a ``signature`` (sorted culprit ids at dismiss time);
+    if the current signature differs, or the condition cleared, the dismissal is
+    pruned lazily at dashboard load (see apps/core/dashboard_alerts.py).
+    No AuditEvent is recorded: dismissing is a personal UI preference, not a
+    financial action; this table itself is the record.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="dashboard_dismissals"
+    )
+    business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="dashboard_dismissals")
+    alert_type = models.CharField("نوع هشدار", max_length=32, db_index=True)
+    entity_key = models.CharField("شناسهٔ موجودیت", max_length=64, null=True, blank=True)
+    signature = models.CharField("امضای وضعیت", max_length=512, blank=True, default="")
+    dismissed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "بستن هشدار پیشخوان"
+        verbose_name_plural = "بستن‌های هشدار پیشخوان"
+        ordering = ["-dismissed_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["business", "user", "alert_type", "entity_key"],
+                name="uq_dashboard_dismissal",
+                # NULL entity_key (aggregate alerts) must still collide: without
+                # this, PostgreSQL treats NULLs as distinct and the same alert
+                # could be dismissed twice.
+                nulls_distinct=False,
+            ),
+        ]

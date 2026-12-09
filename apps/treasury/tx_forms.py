@@ -282,6 +282,24 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
                 ctx = _review_context(business, fv, params, unit)
                 ctx.update({"business": business, "form_values": fv, "group": group, "section": section, "unit": unit})
                 return render(request, "treasury/tx_review.html", ctx)
+            if action == "preview_print":
+                # UI redesign phase 2 (§4.2): «چاپ پیش‌نمایش» on the form —
+                # the filled form as a pre-document (A5), before anything
+                # is saved. Same _review_context as the review step; an
+                # invalid/empty form re-renders with an error instead of
+                # printing anything (never a blank form).
+                ctx = _review_context(business, fv, params, unit)
+                ctx.update({
+                    "business": business,
+                    "form_values": fv,
+                    "group": group,
+                    "section": section,
+                    "unit": unit,
+                    "page_size": "A5",
+                    "doc_title": f"پیش‌نمایش {ctx['type_label']}",
+                    "doc_date": params["effective_date"],
+                })
+                return render(request, "treasury/tx_preview_print.html", ctx)
         except (ValueError, TypeError, ValidationError) as exc:
             error_message = form_error_message(exc)
 

@@ -100,6 +100,7 @@ _AUDIT_SUBJECTS = {
     "sessions": "نشست‌های کاربر",
     "business_switch": "تغییر کسب‌وکار",
     "permission": "دسترسی",
+    "public_link": "لینک عمومی",
 }
 _AUDIT_ACTIONS = {
     "posted": "ثبت قطعی",

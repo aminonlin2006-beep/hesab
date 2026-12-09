@@ -69,6 +69,7 @@ def due_reminders(business, today: datetime.date, limit: int = 20) -> list[dict]
             if open_amount <= 0:
                 continue
             rows.append({
+                "id": r.id,
                 "title": doc_title(f"invoice_{inv.invoice_type}", inv.id),
                 "url": doc_url("invoice", inv.id),
                 "amount": fa_money(open_amount, business.display_currency),
@@ -83,6 +84,7 @@ def due_reminders(business, today: datetime.date, limit: int = 20) -> list[dict]
             if ch is None or ch.status not in (Cheque.ST_IN_HAND, Cheque.ST_ISSUED):
                 continue
             rows.append({
+                "id": r.id,
                 "title": f"سررسید {ch.get_kind_display()} {to_fa(ch.serial)} — {ch.party.name}",
                 "url": doc_url("cheque", ch.id),
                 "amount": fa_money(ch.amount_rial, business.display_currency),

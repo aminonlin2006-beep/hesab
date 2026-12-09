@@ -13,10 +13,10 @@
     <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
   {% endif %}
 
-  <form method="get" class="bg-surface rounded-card p-3 grid grid-cols-2 sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-end">
+  <form method="get" class="bg-surface rounded-card p-3 grid grid-cols-2 sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-end print:hidden">
     {% include "components/field_jdate.html" with value=date_from input_id="pc-from" label="از تاریخ" name="date_from" optional=True %}
     {% include "components/field_jdate.html" with value=date_to input_id="pc-to" label="تا تاریخ" name="date_to" optional=True %}
-    <button type="submit" class="col-span-2 sm:col-span-1 min-h-[48px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">نمایش</button>
+    <button type="submit" class="col-span-2 sm:col-span-1 min-h-[48px] px-5 rounded-field border border-line bg-surface text-ink text-[14px] font-bold">نمایش</button>
   </form>
 
   {% for c in cards %}

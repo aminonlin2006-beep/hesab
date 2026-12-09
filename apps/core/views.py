@@ -303,6 +303,24 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         from apps.core.types import today_tehran
 
         dash_data["due_reminders"] = due_reminders(business, today_tehran())
+    # Phase 1 UI redesign: hide alerts the user dismissed (and prune stale
+    # dismissals whose condition cleared or changed — design §4.4).
+    if business is not None:
+        from apps.core.dashboard_alerts import filter_visible_alerts
+
+        filtered = filter_visible_alerts(
+            business=business,
+            user=request.user,
+            kpis=dash_data.get("kpis"),
+            due_reminders=dash_data.get("due_reminders"),
+            low_stock=dash_data.get("low_stock"),
+        )
+        dash_data["kpis"] = filtered["kpis"]
+        dash_data["due_reminders"] = filtered["due_reminders"]
+        dash_data["low_stock"] = filtered["low_stock"]
+        from apps.core.dashboard_alerts import current_aggregate_signatures
+
+        dash_data["alert_signatures"] = current_aggregate_signatures(filtered["kpis"])
     return render(
         request,
         "core/dashboard.html",
@@ -499,7 +517,7 @@ def audit_list_view(request: HttpRequest) -> HttpResponse:
         "status_filter": status_filter,
         "event_type_filter": event_type_filter,
         "pagination": pagination,
-        "section": section("settings"),
+        "section": section("tools"),
     }
     if getattr(request, "htmx", False):
         return render(request, "core/partials/audit_table.html", context)

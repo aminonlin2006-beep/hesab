@@ -23,17 +23,17 @@
     {% endif %}
 
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-      <div class="report-box flex flex-col gap-1">
-        <span class="text-[12.5px] text-ink-soft">جمع فروش خالص</span>
-        <span class="text-[18px] font-extrabold text-ink">{{ report.total_net_sales|fa_money:report.display_currency }}</span>
+      <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #16A34A">
+        <span class="text-[12px] lg:text-[13px] text-ink-soft">جمع فروش خالص</span>
+        <span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=report.total_net_sales unit=report.display_currency %}</span>
       </div>
-      <div class="report-box flex flex-col gap-1">
-        <span class="text-[12.5px] text-ink-soft">جمع بهای تمام‌شده</span>
-        <span class="text-[18px] font-extrabold text-ink">{{ report.total_cogs|fa_money:report.display_currency }}</span>
+      <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #475569">
+        <span class="text-[12px] lg:text-[13px] text-ink-soft">جمع بهای تمام‌شده</span>
+        <span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=report.total_cogs unit=report.display_currency %}</span>
       </div>
-      <div class="report-box flex flex-col gap-1">
-        <span class="text-[12.5px] text-ink-soft">جمع سود</span>
-        <span class="text-[18px] font-extrabold {% if report.total_profit < 0 %}text-[#B91C1C]{% else %}text-[#15803D]{% endif %}">{{ report.total_profit|fa_money:report.display_currency }}</span>
+      <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: {% if report.total_profit < 0 %}#B91C1C{% else %}#15803D{% endif %}">
+        <span class="text-[12px] lg:text-[13px] text-ink-soft">جمع سود</span>
+        <span class="text-[17px] lg:text-[22px] font-extrabold mt-1.5 {% if report.total_profit < 0 %}text-[#B91C1C]{% else %}text-[#15803D]{% endif %}">{% include "components/money.html" with amount=report.total_profit unit=report.display_currency %}</span>
       </div>
     </div>
 
@@ -81,6 +81,7 @@
           {% endif %}
         </table>
       </div>
+      {% include "components/pagination.html" %}
     </section>
   {% endif %}
 </div>

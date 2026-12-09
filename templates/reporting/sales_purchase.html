@@ -16,26 +16,26 @@
 {% if report %}
 <div class="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-4">
   {% if report_kind != 'purchase' %}
-  <div class="report-box">
-    <div class="text-xs text-ink-muted">خالص فروش</div>
-    <div class="mt-1 font-bold text-emerald-700">{{ report.summary.net_sales|fa_money:report.display_currency }}</div>
-    <div class="text-xs text-ink-muted">تخفیف فروش: {{ report.summary.total_sales_discount|fa_money:report.display_currency }}</div>
+  <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #16A34A">
+    <span class="text-[12px] lg:text-[13px] text-ink-soft">خالص فروش</span>
+    <span class="text-[17px] lg:text-[22px] font-extrabold text-emerald-700 mt-1.5">{% include "components/money.html" with amount=report.summary.net_sales unit=report.display_currency %}</span>
+    <span class="text-[11px] lg:text-[12px] font-medium mt-0.5 text-ink-soft">تخفیف فروش: {{ report.summary.total_sales_discount|fa_money:report.display_currency }}</span>
   </div>
-  <div class="report-box">
-    <div class="text-xs text-ink-muted">برگشت از فروش</div>
-    <div class="mt-1 font-bold text-rose-700">{{ report.summary.sales_returns|fa_money:report.display_currency }}</div>
+  <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #BE123C">
+    <span class="text-[12px] lg:text-[13px] text-ink-soft">برگشت از فروش</span>
+    <span class="text-[17px] lg:text-[22px] font-extrabold text-rose-700 mt-1.5">{% include "components/money.html" with amount=report.summary.sales_returns unit=report.display_currency %}</span>
   </div>
   {% endif %}
   {% if report_kind != 'sales' %}
-  <div class="report-box">
-    <div class="text-xs text-ink-muted">خالص خرید</div>
-    <div class="mt-1 font-bold text-ink">{{ report.summary.net_purchases|fa_money:report.display_currency }}</div>
-    <div class="text-xs text-ink-muted">تخفیف خرید: {{ report.summary.total_purchase_discount|fa_money:report.display_currency }}</div>
+  <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #4F46E5">
+    <span class="text-[12px] lg:text-[13px] text-ink-soft">خالص خرید</span>
+    <span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=report.summary.net_purchases unit=report.display_currency %}</span>
+    <span class="text-[11px] lg:text-[12px] font-medium mt-0.5 text-ink-soft">تخفیف خرید: {{ report.summary.total_purchase_discount|fa_money:report.display_currency }}</span>
   </div>
-  <div class="report-box">
-    <div class="text-xs text-ink-muted">برگشت از خرید و حمل خرید</div>
-    <div class="mt-1 font-bold text-ink">{{ report.summary.purchase_returns|fa_money:report.display_currency }}</div>
-    <div class="text-xs text-ink-muted">حمل مستقیم خرید: {{ report.summary.purchase_direct_cost|fa_money:report.display_currency }}</div>
+  <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #475569">
+    <span class="text-[12px] lg:text-[13px] text-ink-soft">برگشت از خرید و حمل خرید</span>
+    <span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=report.summary.purchase_returns unit=report.display_currency %}</span>
+    <span class="text-[11px] lg:text-[12px] font-medium mt-0.5 text-ink-soft">حمل مستقیم خرید: {{ report.summary.purchase_direct_cost|fa_money:report.display_currency }}</span>
   </div>
   {% endif %}
 </div>
@@ -55,7 +55,7 @@
         </tr>
       </thead>
       <tbody>
-        {% for row in report.by_item %}
+        {% for row in display_items %}
         {% if row.item_id %}{% url 'inventory:item_kardex' row.item_id as kx %}{% else %}{% firstof "" as kx %}{% endif %}{% with_back kx as href %}
         <tr{% if href %} data-href="{{ href }}"{% endif %}>
           <td class="px-3 py-2">{{ row.code|fa_digits }}</td>
@@ -69,6 +69,7 @@
       </tbody>
     </table>
   </div>
+  {% include "components/pagination.html" with pagination=items_pagination %}
 </div>
 
 <div class="report-box">
@@ -87,7 +88,7 @@
         </tr>
       </thead>
       <tbody>
-        {% for row in report.invoices %}
+        {% for row in display_invoices %}
         {% url 'commerce:invoice_detail' row.invoice.id as inv_url %}{% with_back inv_url as href %}
         <tr data-href="{{ href }}">
           <td class="px-3 py-2">{{ row.invoice.effective_date|fa_jalali }}</td>
@@ -102,6 +103,7 @@
       </tbody>
     </table>
   </div>
+  {% include "components/pagination.html" with pagination=invoices_pagination %}
 </div>
 {% endif %}
 </div>

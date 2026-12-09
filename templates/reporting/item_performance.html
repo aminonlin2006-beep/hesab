@@ -7,7 +7,7 @@
 {% block content %}
 <div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
   {% include "components/page_header.html" with title="کالاهای پرفروش و راکد" subtitle="پرفروش بر اساس مبلغ و تعداد، و کالاهای دارای موجودی بدون فروش در بازه" dark_bg=section.dark %}
-  {% include "reporting/_filters.html" with show_dates=True hidden=hidden_params %}
+  {% include "reporting/_filters.html" with show_dates=True hidden=hidden_params export=True %}
 
   {% if error %}
     <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error }}</div>
@@ -50,6 +50,7 @@
           </tbody>
         </table>
       </div>
+      {% include "components/pagination.html" with pagination=top_pagination %}
     </section>
 
     <section class="report-box">
@@ -83,6 +84,7 @@
           </tbody>
         </table>
       </div>
+      {% include "components/pagination.html" with pagination=stagnant_pagination %}
     </section>
   {% endif %}
 </div>

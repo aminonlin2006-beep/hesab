@@ -1,11 +1,14 @@
-/* Hesabb print stylesheet (gem/print-live-search, phase 1).
+/* Hesabb print stylesheet (gem/print-live-search, phase 1; UI redesign phase 2).
  *
  * Loaded after the compiled Tailwind output (static/css/app.css).
  * Plain CSS on purpose: the Tailwind output is a protected, compiled
  * file and CI does not rebuild it, so no print rule may live only in
  * assets/css/input.css. Screen rules are untouched; everything below
  * lives under @media print except .print-only, which is hidden on
- * screen and shown only on paper.
+ * screen and shown only on paper, and the top-level @page rule (a
+ * paged-media rule: it only applies to print, and browsers/WeasyPrint
+ * merge it with the per-document @page size in the standalone print
+ * pages' inline <style>).
  */
 
 /* Shown only on paper: the uniform print header (business name). */
@@ -13,12 +16,26 @@
   display: none !important;
 }
 
-@media print {
-  @page {
-    size: A4;
-    margin: 12mm;
+/* Print standard (§4.3): uniform 12mm margins on every page; the
+   footer carries the page number on every page («صفحهٔ X از Y»,
+   Persian digits). The «تهیه‌شده در» line itself is a visible
+   print-only line in the document footers (base_print, the two
+   standalone print pages, the shared print button), so it shows in
+   browsers too — browsers ignore @page margin boxes, WeasyPrint
+   renders them. Per-document sizes (A5 receipt/payment, A5 landscape
+   cheque) come from the inline @page in that document and win over
+   the A4 default here by cascade order. */
+@page {
+  size: A4;
+  margin: 12mm;
+  @bottom-center {
+    content: "صفحهٔ " counter(page, persian) " از " counter(pages, persian);
+    font-size: 10px;
+    color: #64748b;
   }
+}
 
+@media print {
   html,
   body {
     background: #fff !important;
@@ -65,6 +82,9 @@
   /* Long tables: repeat the header on every page, keep each row whole. */
   thead {
     display: table-header-group;
+  }
+  tfoot {
+    display: table-footer-group;
   }
   tr {
     break-inside: avoid;

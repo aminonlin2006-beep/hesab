@@ -41,7 +41,7 @@
           {% if fy_form.end_date_jalali.errors %}<p class="text-xs text-rose-600">{{ fy_form.end_date_jalali.errors|join:" " }}</p>{% endif %}
         </div>
       </div>
-      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">
+      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-emerald-700 hover:bg-emerald-800 text-white text-[14px] font-bold">
         ایجاد سال مالی
       </button>
     </form>
@@ -56,7 +56,7 @@
             <th class="px-3 py-2">پایان</th>
             <th class="px-3 py-2">وضعیت</th>
             {% if "lock_and_close" in user_permissions %}
-            <th class="px-3 py-2">بستن / بازگشایی</th>
+            <th class="px-3 py-2">عملیات</th>
             {% endif %}
           </tr>
         </thead>
@@ -73,7 +73,7 @@
             </td>
             {% if "lock_and_close" in user_permissions %}
             <td class="px-3 py-2 text-xs">
-              <a href="{% url 'reporting:fiscal_year_close' fy.id %}" class="font-medium text-brand-700 hover:underline">
+              <a href="{% url 'reporting:fiscal_year_close' fy.id %}" class="min-h-[40px] px-2.5 rounded-field inline-flex items-center font-bold text-brand-700 hover:bg-bg">
                 {% if fy.status == 'open' %}بستن سال {% else %}وضعیت / بازگشایی{% endif %}
               </a>
             </td>
@@ -88,10 +88,10 @@
   </section>
 
   <section class="report-box">
-    <h2 class="mb-2 text-lg font-bold text-ink">قفل تاریخ اسناد (Lock Date)</h2>
+    <h2 class="mb-2 text-lg font-bold text-ink">قفل تاریخ اسناد</h2>
     <p class="mb-4 text-xs text-ink-muted">
-      قفل فعلی: <span class="font-semibold text-ink">{{ business.lock_date|fa_jalali }}</span>
-      — اسناد با تاریخ مؤثر تا و شامل این تاریخ پذیرفته نمی‌شوند.
+      {% if business.lock_date %}قفل فعلی: <span class="font-semibold text-ink">{{ business.lock_date|fa_jalali }}</span>
+      — اسناد با تاریخ مؤثر تا و شامل این تاریخ پذیرفته نمی‌شوند.{% else %}قفلی تنظیم نشده است؛ همهٔ اسناد پذیرفته می‌شوند.{% endif %}
     </p>
     {% if "lock_and_close" in user_permissions %}
     <form method="post" class="space-y-3">
@@ -112,7 +112,7 @@
         <textarea name="reason" rows="2" required class="w-full rounded-field border-[1.5px] border-[#CBD5E1] p-3 text-[14px] text-ink bg-surface">{{ lock_form.reason.value|default:'' }}</textarea>
         {% if lock_form.reason.errors %}<p class="text-xs text-rose-600">{{ lock_form.reason.errors|join:" " }}</p>{% endif %}
       </div>
-      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">
+      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-emerald-700 hover:bg-emerald-800 text-white text-[14px] font-bold">
         ثبت تاریخ قفل
       </button>
     </form>

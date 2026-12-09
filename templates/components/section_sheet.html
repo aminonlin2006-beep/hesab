@@ -13,6 +13,9 @@
         {% include "components/icon.html" with name="close" size="20" stroke_width="2.2" %}
       </button>
     </div>
+    <div x-show="currentSheet && currentSheet.locked" x-cloak class="mb-4 rounded-field bg-[#F1F5F9] px-3.5 py-2.5 text-[13px] font-medium text-ink-soft">
+      <span x-text="currentSheet ? currentSheet.lock_note : ''"></span>
+    </div>
     <div class="grid grid-cols-3 gap-2.5">
       <template x-for="item in (currentSheet ? currentSheet.items : [])" :key="item.label">
         <a :href="item.url" class="rounded-[16px] px-1.5 py-3.5 flex flex-col items-center justify-center gap-2 min-h-[96px] text-center hover:opacity-90 transition-opacity" :style="'background-color:' + (item.tint || (currentSheet ? currentSheet.tint : '#E0E7FF'))">

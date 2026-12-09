@@ -10,6 +10,7 @@ from django.http import HttpRequest
 from apps.core.models import Business, BusinessMembership
 from apps.core.navigation import build_navigation_context
 from apps.core.permissions import ALL_PERMISSIONS
+from apps.core.types import now_tehran
 
 ACTIVE_BUSINESS_SESSION_KEY = "active_business_id"
 
@@ -78,5 +79,10 @@ def active_business_context(request: HttpRequest) -> dict[str, Any]:
         "active_membership": membership,
         "user_permissions": perms,
         "app_version": getattr(settings, "APP_VERSION", "5.0.0-alpha1"),
+        # Phase 2 print standard (§4.3): every print footer shows when the
+        # document was generated («تهیه‌شده در <Jalali date + time>» via
+        # the fa_jalali_datetime filter). Cheap (one now() call) and
+        # present on every rendered page, standalone print views included.
+        "printed_at": now_tehran(),
         **nav_ctx,
     }

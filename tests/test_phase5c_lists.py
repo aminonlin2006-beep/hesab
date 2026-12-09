@@ -191,7 +191,7 @@ def test_report_pages_share_filters_print_and_excel(client, manager_user):
     pages = [
         (reverse("reporting:sales_purchase") + "?kind=sales", "گزارش فروش", True),
         (reverse("reporting:management") + "?section=income", "سود و زیان", True),
-        (reverse("reporting:management") + "?section=balance", "ترازنامه", False),
+        (reverse("reporting:management") + "?section=balance", "ترازنامه", True),
         (reverse("reporting:inventory"), "موجودی کالا", True),
         (reverse("reporting:cash_bank"), "گزارش بانک و صندوق", True),
         (reverse("reporting:parties") + "?section=statement", "صورت‌حساب اشخاص", True),

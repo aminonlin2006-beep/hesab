@@ -9,6 +9,7 @@
       <span>در راه (کارت‌خوان): <b>{{ in_transit_balance|fa_money:business.display_currency }}</b></span>
       <span>نوع: <b>{{ account.get_account_type_display }}</b></span>
     </section>
+    <div class="overflow-x-auto">
     <table class="report-table w-full border-collapse text-[13px]">
       <thead>
         <tr class="bg-[#F1F5F9]">
@@ -37,4 +38,5 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
 {% endblock %}

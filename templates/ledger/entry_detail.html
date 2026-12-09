@@ -52,7 +52,7 @@
   {% if entry.status == 'draft' and "manual_journal" in user_permissions %}
     <form method="post" action="{% url 'ledger:entry_post' entry.id %}">
       {% csrf_token %}
-      <button type="submit" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">ثبت قطعی پیش‌نویس</button>
+      <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold">ثبت قطعی پیش‌نویس</button>
     </form>
   {% endif %}
 

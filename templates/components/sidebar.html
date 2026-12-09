@@ -14,6 +14,24 @@
     <span>پیشخوان</span>
   </a>
   {% for sec in nav_sections %}
+    {% if sec.locked %}
+    {# Phase 3 (§1.3): locked section in simple mode — greyed, items link to Settings, with the reason shown. #}
+    <div class="flex flex-col">
+      <a href="{{ sec.lock_url }}" class="w-full flex items-center gap-2.5 px-3 py-2 min-h-[44px] rounded-field text-[14px] text-[#94A3B8] hover:bg-white/10 font-medium text-right">
+        <span class="w-7 h-7 rounded-[8px] text-white flex items-center justify-center shrink-0 opacity-60" style="background-color: {{ sec.color }}">
+          {% include "components/icon.html" with name=sec.icon size="16" stroke_width="2.2" %}
+        </span>
+        <span class="flex-1 truncate">{{ sec.label }}</span>
+        {% include "components/icon.html" with name="lock" size="16" %}
+      </a>
+      <div class="pr-9 pl-2 py-1 flex flex-col gap-0.5">
+        {% for item in sec.items %}
+          <a href="{{ item.url }}" class="px-2.5 py-2 min-h-[44px] flex items-center rounded-[10px] text-[13px] text-[#64748B] hover:text-white hover:bg-white/10">{{ item.label }}</a>
+        {% endfor %}
+        <p class="px-2.5 py-1 text-[12px] text-[#94A3B8]">{{ sec.lock_note }}</p>
+      </div>
+    </div>
+    {% else %}
     <div class="flex flex-col">
       <button type="button" @click="openSec = (openSec === '{{ sec.id }}' ? '' : '{{ sec.id }}')" :aria-expanded="openSec === '{{ sec.id }}'" class="w-full flex items-center gap-2.5 px-3 py-2 min-h-[44px] rounded-field text-[14px] text-[#E0E7FF] hover:bg-white/10 font-medium text-right">
         <span class="w-7 h-7 rounded-[8px] text-white flex items-center justify-center shrink-0" style="background-color: {{ sec.color }}">
@@ -30,5 +48,6 @@
         {% endfor %}
       </div>
     </div>
+    {% endif %}
   {% endfor %}
 </aside>

@@ -16,10 +16,10 @@
       <span class="w-[58px] h-[58px]"></span>
     {% endif %}
   </div>
-  <button type="button" @click="openSheet('reports')" class="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11.5px] text-ink-soft font-medium">
-    {% include "components/icon.html" with name="chart" size="24" %}
-    <span>گزارش‌ها</span>
-  </button>
+  <a href="{% url 'treasury:tx_create' %}?tx_type=receipt" class="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11.5px] {% if request.resolver_match.view_name == 'treasury:tx_create' and request.GET.tx_type == 'receipt' %}text-brand-600 font-bold{% else %}text-ink-soft font-medium{% endif %}">
+    {% include "components/icon.html" with name="inArrow" size="24" %}
+    <span>دریافت</span>
+  </a>
   <a href="{% url 'core:dashboard' %}#all-sections" @click="goAllSections($event, '{% url 'core:dashboard' %}')" class="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11.5px] text-ink-soft font-medium">
     {% include "components/icon.html" with name="grid" size="24" %}
     <span>همه بخش‌ها</span>

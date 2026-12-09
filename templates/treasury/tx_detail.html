@@ -6,7 +6,7 @@
 
 {% block content %}
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
-<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
   {% url "treasury:tx_list" as back_url %}
   {% with number=tx.number|fa_digits %}
     {% include "components/page_header.html" with title=tx.get_tx_type_display|add:" "|add:number subtitle=tx.party.name|default:tx.description dark_bg=section.dark back_url=back_url status=tx.status status_label=tx.get_status_display %}
@@ -50,7 +50,7 @@
       <div class="text-[12.5px] text-ink-soft">پیشنهاد به ترتیب قدیمی‌ترین: {% for s in fifo_suggestions %}{{ s.label }} {{ s.suggested_amount|fa_money:business.display_currency }}{% if not forloop.last %}، {% endif %}{% endfor %}</div>
     {% endif %}
     {% if target_options and remaining_capacity > 0 and "post_document" in user_permissions %}
-      {% include "components/allocate_form.html" with action_url=allocate_url targets=target_options amount=remaining_text unit_label=unit_label color=section.dark %}
+      {% include "components/allocate_form.html" with action_url=allocate_url targets=target_options amount=remaining_text unit_label=unit_label %}
     {% endif %}
   </section>
   {% endif %}
