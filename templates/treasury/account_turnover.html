@@ -22,7 +22,7 @@
   </form>
   {% if error %}<div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] text-[#991B1B]">{{ error }}</div>{% endif %}
   <div class="print:hidden flex gap-2">
-    <a href="{% url 'treasury:account_turnover_print' account.id %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
+    <a href="{% url 'treasury:account_turnover_print' account.id %}?{% if request.GET %}{{ request.GET.urlencode }}{% endif %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
   </div>
   <section class="grid grid-cols-2 gap-2.5">
     <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #0E7490"><span class="text-[12px] lg:text-[13px] text-ink-soft">مانده</span><span class="text-[17px] lg:text-[22px] font-extrabold mt-1.5 {% if settled_balance < 0 %}text-[#B91C1C]{% else %}text-ink{% endif %}">{% include "components/money.html" with amount=settled_balance unit=business.display_currency %}</span></div>

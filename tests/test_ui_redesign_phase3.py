@@ -306,3 +306,41 @@ def test_turnover_print_view_still_shows_full_list(client, manager_user):
     _post_two_cash_sales(client, customer, service, cash)
     html = _get(client, "treasury:account_turnover_print", cash.id).content.decode()
     assert "گردشی ثبت نشده است." not in html
+
+
+@pytest.mark.django_db
+def test_turnover_print_keeps_selected_date_range(client, manager_user):
+    """CodeRabbit review 2 on PR #5, Major: the print used to drop the
+    selected range and show every movement. The print now renders the
+    same filtered rows and opening balance as the display page."""
+    biz, customer, service, cash, _bank = _env(client, manager_user)
+    _post_two_cash_sales(client, customer, service, cash)
+    # Range after both movements: no rows, opening balance is the full ۲۰۰٬۰۰۰ تومان.
+    after = _get(
+        client, "treasury:account_turnover_print", cash.id,
+        query="?date_from=1405/09/13",
+    ).content.decode()
+    assert "گردشی ثبت نشده است." in after
+    assert "ماندهٔ ابتدای بازه" in after
+    assert "۲۰۰٬۰۰۰ تومان" in after
+    assert "بازهٔ گردش: از 1405/09/13 تا امروز" in after
+    # In-range: both movements, opening balance zero.
+    in_range = _get(
+        client, "treasury:account_turnover_print", cash.id,
+        query="?date_from=1405/09/12&date_to=1405/09/12",
+    ).content.decode()
+    assert "گردشی ثبت نشده است." not in in_range
+    assert "ماندهٔ ابتدای بازه" in in_range
+    # Invalid date: error shown, full list restored.
+    bad = _get(
+        client, "treasury:account_turnover_print", cash.id,
+        query="?date_from=1405/13/40",
+    ).content.decode()
+    assert "فرمت تاریخ شمسی نامعتبر است" in bad
+    assert "گردشی ثبت نشده است." not in bad
+    # The print link on the filtered display page carries the dates.
+    page = _get(
+        client, "treasury:account_turnover", cash.id,
+        query="?date_from=1405/09/12&date_to=1405/09/12",
+    ).content.decode()
+    assert f"/treasury/accounts/{cash.id}/turnover/print/?date_from=1405%2F09%2F12" in page

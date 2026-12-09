@@ -370,7 +370,30 @@ def financial_account_turnover_print_view(request: HttpRequest, account_id: int)
     )
 
     fa = get_object_or_404(FinancialAccount, pk=account_id, business=business)
-    rows, settled_balance, in_transit_balance, _opening = _turnover_rows(business, fa)
+
+    # CodeRabbit review 2 on PR #5, Major: the print link used to drop the
+    # selected date range, so the print showed every movement while the
+    # page showed the filtered range. Parse the same dates (same
+    # validation as the display view) and pass them to _turnover_rows.
+    raw_from = (request.GET.get("date_from") or "").strip()
+    raw_to = (request.GET.get("date_to") or "").strip()
+    date_from = date_to = None
+    error = ""
+    try:
+        if raw_from:
+            date_from = jalali_to_gregorian(raw_from)
+        if raw_to:
+            date_to = jalali_to_gregorian(raw_to)
+    except ValueError:
+        error = "فرمت تاریخ شمسی نامعتبر است (مثال: 1405/01/01)."
+        date_from = date_to = None
+    if date_from is not None and date_to is not None and date_from > date_to:
+        error = "تاریخ «از» نمی‌تواند بعد از تاریخ «تا» باشد."
+        date_from = date_to = None
+
+    rows, settled_balance, in_transit_balance, opening_settled = _turnover_rows(
+        business, fa, date_from=date_from, date_to=date_to
+    )
     return render(
         request,
         "treasury/account_turnover_print.html",
@@ -380,6 +403,11 @@ def financial_account_turnover_print_view(request: HttpRequest, account_id: int)
             "rows": rows,
             "settled_balance": settled_balance,
             "in_transit_balance": in_transit_balance,
+            "opening_settled": opening_settled,
+            "date_filtered": date_from is not None or date_to is not None,
+            "raw_from": raw_from,
+            "raw_to": raw_to,
+            "error": error,
             "doc_title": f"گردش {fa.name}",
             "page_size": "A4",
             "back_url": reverse("treasury:account_turnover", args=[fa.id]),
