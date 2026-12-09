@@ -38,7 +38,10 @@ def _get(client, name, **kwargs):
 
 
 def _count_print_buttons(html: str) -> int:
-    return html.count("data-hesabb-print")
+    # Page-level «چاپ» in either form: the window.print() button
+    # (data-hesabb-print) or the full-row print link (?print=1) from the
+    # report filter bar (CodeRabbit review 1 on PR #5, Major).
+    return html.count("data-hesabb-print") + html.count("print=1")
 
 
 # --- P0: one page-level «چاپ» per page (audit §2.1 item 2) -----------------

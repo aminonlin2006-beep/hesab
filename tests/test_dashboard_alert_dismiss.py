@@ -6,6 +6,7 @@ seeding plus the Django test client for the endpoint and the dashboard.
 """
 import json
 
+import jdatetime
 import pytest
 from django.urls import reverse
 
@@ -41,11 +42,16 @@ def _plain_staticfiles(settings):
 @pytest.fixture
 def dismiss_env(db, business, manager_user, accountant_user):
     seed_default_coa(business, manager_user)
+    # The fixture dates come from today_tehran(): derive the fiscal year
+    # from today, or every test in this file breaks at fixture setup once
+    # the run date leaves 1405 (CodeRabbit review 1 on PR #5, Major).
+    today = today_tehran()
+    jy = jdatetime.date.fromgregorian(day=today.day, month=today.month, year=today.year).year
     fy = create_fiscal_year(
         business=business,
-        name="سال مالی ۱۴۰۵",
-        start_date=jalali_to_gregorian("1405/01/01"),
-        end_date=jalali_to_gregorian("1405/12/29"),
+        name=f"سال مالی {jy}",
+        start_date=jalali_to_gregorian(f"{jy}/01/01"),
+        end_date=jalali_to_gregorian(f"{jy}/12/29"),
         actor=manager_user,
     )
     ensure_default_warehouse(business)

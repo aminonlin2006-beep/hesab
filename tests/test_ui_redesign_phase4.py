@@ -381,6 +381,44 @@ def test_party_statement_is_not_paginated_running_balance(client, manager_user):
     assert len(resp.context["statement"]["rows"]) == 55
 
 
+# --- Print mode (?print=1 — CodeRabbit review 1 on PR #5, Major) --------------
+
+
+@pytest.mark.django_db
+def test_sales_report_print_mode_shows_all_rows(client, manager_user):
+    """?print=1 renders every filtered row on one page, so the printed
+    report matches its totals; display pagination is unchanged."""
+    biz, customer, _items = _invoice_env(manager_user)
+    _login(client, manager_user, biz)
+    service = _service_item(biz, manager_user, "PR-S")
+    _post_many_service_invoices(biz, manager_user, customer, service, 55)
+    printed = _get(client, "reporting:sales_purchase", query="?print=1").content.decode()
+    assert "صفحهٔ ۱ از ۲" not in printed
+    assert "نمایش ۱ تا ۵۵ از ۵۵" in printed
+    assert "data-hesabb-auto-print" in printed
+
+
+@pytest.mark.django_db
+def test_invoice_profit_print_mode_shows_all_rows(client, manager_user):
+    biz, customer, _items = _invoice_env(manager_user)
+    _login(client, manager_user, biz)
+    service = _service_item(biz, manager_user, "PR-P")
+    _post_many_service_invoices(biz, manager_user, customer, service, 55)
+    printed = _get(client, "reporting:invoice_profit", query="?print=1").content.decode()
+    assert "صفحهٔ ۱ از ۲" not in printed
+    assert "نمایش ۱ تا ۵۵ از ۵۵" in printed
+    assert "۵۵٬۰۰۰ تومان" in printed  # footer totals still cover all rows
+
+
+@pytest.mark.django_db
+def test_report_print_button_links_to_print_mode(client, manager_user):
+    biz, _customer, _items = _invoice_env(manager_user)
+    _login(client, manager_user, biz)
+    html = _get(client, "reporting:sales_purchase").content.decode()
+    assert re.search(r'href="[^"]*print=1"', html)
+    assert "data-hesabb-print" not in html  # no in-place print on report pages
+
+
 # --- Playwright probe (§5.3 step 4): before/after screenshots -----------------
 
 

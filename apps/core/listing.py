@@ -142,8 +142,22 @@ def audit_event_label(event_type: str) -> str:
 
 
 def paginate_list(request, object_list, per_page: int = 50, page_param: str = "page") -> tuple[Any, dict[str, Any]]:
-    """Paginate any queryset or sequence (50/page) while keeping existing GET filters."""
+    """Paginate any queryset or sequence (50/page) while keeping existing GET filters.
+
+    Print mode (?print=1): one page with every filtered row. The report
+    print button links to ?print=1, and the printed rows must match the
+    totals, which always cover the full filtered set — a paginated print
+    would silently drop rows (CodeRabbit review 1 on PR #5, Major).
+    """
     from django.core.paginator import Paginator
+
+    if request.GET.get("print") == "1":
+        try:
+            total = object_list.count()
+        except TypeError:
+            # Plain sequences (list.count needs an argument).
+            total = len(object_list)
+        per_page = max(total, 1)
 
     paginator = Paginator(object_list, per_page)
     page_obj = paginator.get_page(request.GET.get(page_param))

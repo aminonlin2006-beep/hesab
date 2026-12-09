@@ -3,7 +3,7 @@
 Report filter bar (Phase 5c): fiscal year, optional Jalali date range, optional party or account,
 then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, value)] kept in the query.
 {% endcomment %}
-<form method="get" class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 print:hidden" x-data="{ open: false }">
+<form method="get" class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 print:hidden" x-data="{ open: false }"{% if request.GET.print %} data-hesabb-auto-print{% endif %}>
   <button type="button" @click="open = !open" class="lg:hidden min-h-[44px] flex items-center justify-between gap-2 text-[14px] font-bold text-ink" :aria-expanded="open">
     <span>فیلترها{% if fy %} · {{ fy.name }}{% endif %}{% if raw_from or raw_to %} · {{ raw_from|default:"…" }} تا {{ raw_to|default:"…" }}{% endif %}</span>
     <span class="text-brand-700 text-[13px]" x-text="open ? 'بستن' : 'تغییر'">تغییر</span>
@@ -90,7 +90,11 @@ then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, va
   </div>
   <div class="flex flex-wrap gap-2">
     <button type="submit" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-ink text-[14px] font-bold">نمایش</button>
-    <button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink">چاپ</button>
+    {% comment %}Print mode (?print=1): the view renders every filtered row
+       (paginate_list bypass) and auto-prints on load, so the printed rows
+       match the totals. A plain window.print() here would print only the
+       current page of 50 (CodeRabbit review 1 on PR #5, Major).{% endcomment %}
+    <a href="?{% if request.GET %}{{ request.GET.urlencode }}&amp;{% endif %}print=1" class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink flex items-center justify-center">چاپ</a>
     {% if export %}
       <a href="?{% if request.GET %}{{ request.GET.urlencode }}&amp;{% endif %}export=xlsx" data-download class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink flex items-center">خروجی اکسل</a>
     {% endif %}
