@@ -935,10 +935,21 @@ def party_quick_create_view(request: HttpRequest) -> HttpResponse:
     second one (Fix-13 slot; the key is content-bound, so the same key with
     different content is rejected). Without a key the endpoint behaves as
     before.
+
+    Review 3 (architecture): the form sends the business that rendered it
+    (``business_id``); a session-wide business switch after render must not
+    silently land the party in the newly-active business — a mismatch is
+    rejected before anything is created.
     """
     business, err = _quick_create_guard(request)
     if err is not None:
         return err
+    raw_origin = (request.POST.get("business_id") or "").strip()
+    if raw_origin.isdigit() and int(raw_origin) != business.id:
+        return JsonResponse(
+            {"error": "کسب‌وکار تغییر کرده است؛ صفحه را تازه‌کنید و دوباره تلاش کنید."},
+            status=400,
+        )
     clean_name = (request.POST.get("name") or "")[:150].strip()
     clean_phone = normalize_digits((request.POST.get("phone") or "")[:32])
     request_key = (request.POST.get("request_key") or "").strip()[:128] or None

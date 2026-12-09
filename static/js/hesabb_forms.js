@@ -835,7 +835,7 @@
         var name = (this.party.q || '').trim();
         this.saving = true;
         try {
-          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, request_key: this.ensureQuickKey(name, '') });
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, request_key: this.ensureQuickKey(name, ''), business_id: cfg.businessId });
           // Review 1: apply only if the user still wants this party — if
           // they picked another party or typed a different name while the
           // request was in flight, the response must not overwrite it.
@@ -864,7 +864,7 @@
         var initialPartyId = this.party.id;
         this.saving = true;
         try {
-          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, phone: phone, request_key: this.ensureQuickKey(name, phone) });
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, phone: phone, request_key: this.ensureQuickKey(name, phone), business_id: cfg.businessId });
           // Review 1: apply only if the mini-form is still open with the
           // same name and no other party was picked meanwhile.
           if (this.newParty.open && (this.newParty.name || '').trim() === name && this.party.id === initialPartyId) {
@@ -1009,7 +1009,7 @@
         var txType = this.txType;
         this.saving = true;
         try {
-          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, request_key: this.ensureQuickKey(name, '') });
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, request_key: this.ensureQuickKey(name, ''), business_id: cfg.businessId });
           // Review 1: apply only if the user still wants this party — same
           // type, same text, no other party picked while the request was
           // in flight.
@@ -1036,7 +1036,7 @@
         var initialPartyId = this.party.id;
         this.saving = true;
         try {
-          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, phone: phone, request_key: this.ensureQuickKey(name, phone) });
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, phone: phone, request_key: this.ensureQuickKey(name, phone), business_id: cfg.businessId });
           // Review 1: apply only if the mini-form is still open with the
           // same name, the type did not change, and no other party was
           // picked meanwhile.
@@ -1054,7 +1054,7 @@
   // ------------------------------------------------------------------ «اصلاح حساب اشخاص»
   window.hesabbAdjForm = function (cfg) {
     // Section 12-3: no customer/vendor side; the server picks 1104 or 2101 from «بدهکار/بستانکار».
-    var base = window.hesabbTxForm({ txType: 'adj', roles: { adj: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl, quickPartyUrl: cfg.quickPartyUrl });
+    var base = window.hesabbTxForm({ txType: 'adj', roles: { adj: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl, quickPartyUrl: cfg.quickPartyUrl, businessId: cfg.businessId });
     base.effect = cfg.effect || 'credit';
     return base;
   };
@@ -1062,7 +1062,7 @@
   // ------------------------------------------------------------------ batch 5-B: «دریافت / پرداخت ترکیبی»
   // Several rows (cash, card, transfer, cheque); amounts are only typed here, totals come from the server.
   window.hesabbMultiPay = function (cfg) {
-    var base = window.hesabbTxForm({ txType: 'mp', roles: { mp: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl, quickPartyUrl: cfg.quickPartyUrl });
+    var base = window.hesabbTxForm({ txType: 'mp', roles: { mp: 'all' }, party: cfg.party, partyUrl: cfg.partyUrl, quickPartyUrl: cfg.quickPartyUrl, businessId: cfg.businessId });
     var seq = 0;
     function mk(r) {
       r = r || {};

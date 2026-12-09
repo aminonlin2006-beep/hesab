@@ -23,6 +23,7 @@
         itemUrl: '{% url "commerce:item_search" %}',
         lastPriceUrl: '{% url "commerce:item_last_price" %}',
         quickPartyUrl: '{% if can_add_party %}{% url "commerce:party_quick_create" %}{% endif %}',
+        businessId: {{ active_business.id }},
         quickItemUrl: '{% if can_add_party %}{% url "commerce:item_quick_create" %}{% endif %}'
       })">
   {% csrf_token %}

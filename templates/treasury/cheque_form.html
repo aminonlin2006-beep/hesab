@@ -12,7 +12,8 @@
         roles: { cheque: 'all' },
         party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
         partyUrl: '{% url "commerce:party_search" %}',
-        quickPartyUrl: '{% if "add_account" in user_permissions %}{% url "commerce:party_quick_create" %}{% endif %}'
+        quickPartyUrl: '{% if "add_account" in user_permissions %}{% url "commerce:party_quick_create" %}{% endif %}',
+        businessId: {{ active_business.id }}
       })">
   {% csrf_token %}
   <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
