@@ -23,6 +23,7 @@
         itemUrl: '{% url "commerce:item_search" %}',
         lastPriceUrl: '{% url "commerce:item_last_price" %}',
         quickPartyUrl: '{% if can_add_party %}{% url "commerce:party_quick_create" %}{% endif %}',
+        businessId: {{ active_business.id }},
         quickItemUrl: '{% if can_add_party %}{% url "commerce:item_quick_create" %}{% endif %}'
       })">
   {% csrf_token %}
@@ -66,11 +67,12 @@
               <bdi dir="ltr" class="text-[12px] text-ink-muted" x-text="fa(p.phone || '')"></bdi>
             </li>
           </template>
+          <li x-show="party.hasMore" x-cloak class="px-3 py-2 text-[12.5px] text-ink-muted border-t border-line">و <span x-text="fa(party.remainingResults)"></span> مورد دیگر — جست‌وجو را دقیق‌تر کنید</li>
         </ul>
         <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
           <span x-show="party.searching">در حال جست‌وجو…</span>
           <span x-show="!party.searching">شخصی پیدا نشد.</span>
-          <button type="button" x-show="!party.searching && canQuickParty()" :disabled="saving" @mousedown.prevent="quickParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600 disabled:opacity-40" x-text="'+ ثبت «' + party.q.trim() + '» به‌عنوان شخص جدید'"></button>
+          <button type="button" x-show="!party.searching && canQuickParty()" :disabled="saving" @mousedown.prevent="quickParty()" @click="quickParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600 disabled:opacity-40" x-text="'+ ثبت «' + party.q.trim() + '» به‌عنوان شخص جدید'"></button>
         </div>
       </div>
       {% if can_add_party %}
@@ -155,11 +157,12 @@
                     <span class="text-[12px] text-ink-muted">کد <bdi dir="ltr" x-text="it.code"></bdi> · <span x-text="it.stock"></span></span>
                   </li>
                 </template>
+                <li x-show="row.hasMore" x-cloak class="px-3 py-2 text-[12.5px] text-ink-muted border-t border-line">و <span x-text="fa(row.remainingResults)"></span> مورد دیگر — جست‌وجو را دقیق‌تر کنید</li>
               </ul>
               <div x-show="row.open && !row.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
                 <span x-show="row.searching">در حال جست‌وجو…</span>
                 <span x-show="!row.searching">کالایی پیدا نشد.</span>
-                <button type="button" x-show="!row.searching && canQuickItem(row)" :disabled="saving" @mousedown.prevent="quickItem(row)" class="self-start min-h-[44px] text-[13px] font-bold text-brand-600 disabled:opacity-40" x-text="'+ ثبت «' + row.q.trim() + '» به‌عنوان کالای جدید'"></button>
+                <button type="button" x-show="!row.searching && canQuickItem(row)" :disabled="saving" @mousedown.prevent="quickItem(row)" @click="quickItem(row)" class="self-start min-h-[44px] text-[13px] font-bold text-brand-600 disabled:opacity-40" x-text="'+ ثبت «' + row.q.trim() + '» به‌عنوان کالای جدید'"></button>
               </div>
             </div>
             <button type="button" x-show="canAddItem(row)" x-cloak :disabled="saving" @click="addItemFromRow(row)" class="self-start min-h-[44px] text-[13px] font-bold text-brand-600 disabled:opacity-40" x-text="(row.q || '').trim().length >= 2 ? '+ ثبت «' + row.q.trim() + '» به‌عنوان کالای جدید' : '+ کالای جدید'"></button>

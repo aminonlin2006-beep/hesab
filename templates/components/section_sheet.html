@@ -1,4 +1,4 @@
-<div x-show="sheetOpen" x-cloak @keydown.escape.window="closeSheet()" class="fixed inset-0 z-50 flex items-end lg:items-center lg:justify-center" style="display: none;">
+<div x-show="sheetOpen" x-cloak @keydown.escape.window="closeSheet()" class="print:hidden fixed inset-0 z-50 flex items-end lg:items-center lg:justify-center" style="display: none;">
   <button type="button" @click="closeSheet()" aria-label="بستن" class="fixed inset-0 bg-[#0F172A]/50 border-0"></button>
   <div x-ref="sheetDialog" role="dialog" aria-modal="true" :aria-label="currentSheet ? currentSheet.label : ''" @keydown.tab="trapSheetTab($event)" class="relative w-full lg:max-w-lg bg-surface rounded-t-[26px] lg:rounded-card px-4 pt-2.5 pb-6 shadow-xl z-10 max-h-[85vh] overflow-y-auto">
     <div class="w-11 h-1.5 rounded bg-[#CBD5E1] mx-auto mb-3.5 lg:hidden"></div>

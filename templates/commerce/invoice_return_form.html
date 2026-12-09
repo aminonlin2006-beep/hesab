@@ -15,6 +15,7 @@
   {% else %}
     {% include "components/page_header.html" with title="برگشت از خرید" subtitle=ref_invoice.party.name dark_bg=section.dark status="draft" back_url=back_url %}
   {% endif %}
+  {% include "components/print_button.html" %}
 
   {% if error_message %}
     <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -38,6 +40,8 @@ def register_invoice_detail_context_hook(fn) -> None:
     if fn not in _INVOICE_DETAIL_CONTEXT_HOOKS:
         _INVOICE_DETAIL_CONTEXT_HOOKS.append(fn)
 from apps.core.context_processors import get_request_business
+from apps.core.idempotency import acquire_idempotency_slot, complete_idempotency_slot
+from apps.core.member_limits import allowed_warehouse_ids
 from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
     PERM_POST_DOCUMENT,
@@ -277,6 +281,7 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
                 "amount": fa_money(inv.net_total_rial, unit),
                 "badge": status_badge(inv.status, "پیش‌فاکتور" if inv.status == Invoice.STATUS_DRAFT else inv.get_status_display()),
                 "cells": [number, inv.get_invoice_type_display(), inv.party.name, fa_date(inv.effective_date), fa_money(inv.net_total_rial, unit)],
+                "links": [("چاپ", reverse("commerce:invoice_print", args=[inv.id]))],
             }
         )
     base = reverse("commerce:invoice_list")
@@ -882,7 +887,7 @@ def party_search_view(request: HttpRequest) -> HttpResponse:
         return JsonResponse({"error": "no active business"}, status=400)
     require_business_permission(request.user, business, PERM_POST_DOCUMENT, resource_type="Party")
     role = request.GET.get("role") if request.GET.get("role") in ("vendor", "all") else "customer"
-    return JsonResponse({"results": search_parties(business, request.GET.get("q", "")[:100], role)})
+    return JsonResponse(search_parties(business, request.GET.get("q", "")[:100], role))
 
 
 @login_required
@@ -896,8 +901,16 @@ def item_search_view(request: HttpRequest) -> HttpResponse:
         return JsonResponse({"error": "no active business"}, status=400)
     require_business_permission(request.user, business, PERM_POST_DOCUMENT, resource_type="Item")
     for_sale = request.GET.get("type", "sales") != "purchase"
+    # Review 2: the picker shows item stock too — limit it to the member's
+    # allowed warehouses, like the global search does.
     return JsonResponse(
-        {"results": search_items(business, request.GET.get("q", "")[:100], business.display_currency, for_sale=for_sale)}
+        search_items(
+            business,
+            request.GET.get("q", "")[:100],
+            business.display_currency,
+            for_sale=for_sale,
+            warehouse_ids=allowed_warehouse_ids(request.user, business),
+        )
     )
 
 
@@ -913,18 +926,49 @@ def _quick_create_guard(request: HttpRequest):
 @login_required
 @require_POST
 def party_quick_create_view(request: HttpRequest) -> HttpResponse:
-    """Section 12-B: define a new person from inside a form; returns the picker row."""
+    """Section 12-B: define a new person from inside a form; returns the picker row.
+
+    Review 2 (architecture): the create accepts an optional client-generated
+    ``request_key`` (stable per name+phone in the form). A request can commit
+    server-side while its response is lost or rejected by the form's guard;
+    retrying the same key returns the already-created party instead of a
+    second one (Fix-13 slot; the key is content-bound, so the same key with
+    different content is rejected). Without a key the endpoint behaves as
+    before.
+
+    Review 3 (architecture): the form sends the business that rendered it
+    (``business_id``); a session-wide business switch after render must not
+    silently land the party in the newly-active business — a mismatch is
+    rejected before anything is created.
+    """
     business, err = _quick_create_guard(request)
     if err is not None:
         return err
-    try:
-        party = create_party(
-            business=business,
-            name=(request.POST.get("name") or "")[:150],
-            phone=(request.POST.get("phone") or "")[:32],
-            actor=request.user,
-            ip_address=extract_client_ip(request),
+    raw_origin = (request.POST.get("business_id") or "").strip()
+    if raw_origin.isdigit() and int(raw_origin) != business.id:
+        return JsonResponse(
+            {"error": "کسب‌وکار تغییر کرده است؛ صفحه را تازه‌کنید و دوباره تلاش کنید."},
+            status=400,
         )
+    clean_name = (request.POST.get("name") or "")[:150].strip()
+    clean_phone = normalize_digits((request.POST.get("phone") or "")[:32])
+    request_key = (request.POST.get("request_key") or "").strip()[:128] or None
+    payload_hash = hashlib.sha256(f"party\x1f{clean_name}\x1f{clean_phone}".encode("utf-8")).hexdigest()
+    try:
+        with transaction.atomic():
+            slot, is_dup = acquire_idempotency_slot(business, request_key, payload_hash)
+            if is_dup and slot is not None and slot.result_id is not None:
+                existing = Party.objects.filter(business=business, pk=slot.result_id).first()
+                if existing is not None:
+                    return JsonResponse({"id": existing.id, "name": existing.name, "phone": existing.phone})
+            party = create_party(
+                business=business,
+                name=clean_name,
+                phone=clean_phone,
+                actor=request.user,
+                ip_address=extract_client_ip(request),
+            )
+            complete_idempotency_slot(slot, "party", party.id)
     except ValidationError as exc:
         return JsonResponse({"error": form_error_message(exc)}, status=400)
     return JsonResponse({"id": party.id, "name": party.name, "phone": party.phone})
@@ -953,7 +997,7 @@ def item_quick_create_view(request: HttpRequest) -> HttpResponse:
     except ValidationError as exc:
         return JsonResponse({"error": form_error_message(exc)}, status=400)
     for_sale = request.POST.get("type", "sales") != "purchase"
-    rows = [r for r in search_items(business, item.code, business.display_currency, for_sale=for_sale) if r["id"] == item.id]
+    rows = [r for r in search_items(business, item.code, business.display_currency, for_sale=for_sale)["results"] if r["id"] == item.id]
     return JsonResponse(rows[0] if rows else {"id": item.id, "name": item.name, "code": item.code, "unit": item.base_unit, "stock": "", "price": "", "units": []})
 
 

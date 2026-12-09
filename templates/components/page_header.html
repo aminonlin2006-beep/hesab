@@ -2,12 +2,12 @@
   <div class="flex items-center gap-2.5 min-w-0">
     {% url "core:dashboard" as home_url %}
     {% if back_url %}
-      <a href="{{ back_url }}" aria-label="بازگشت" class="w-11 h-11 rounded-field flex items-center justify-center shrink-0 {% if dark_bg %}bg-white/15 text-white{% else %}bg-bg text-ink{% endif %}">
+      <a href="{{ back_url }}" aria-label="بازگشت" class="print:hidden w-11 h-11 rounded-field flex items-center justify-center shrink-0 {% if dark_bg %}bg-white/15 text-white{% else %}bg-bg text-ink{% endif %}">
         {% include "components/icon.html" with name="chevronRight" size="22" stroke_width="2.2" %}
       </a>
     {% elif user.is_authenticated and request.path != home_url and not no_back %}
       {# Section 12-B: every page has a way back — the previous page, or the dashboard when opened directly. #}
-      <a href="{{ home_url }}" data-hesabb-back aria-label="بازگشت" class="w-11 h-11 rounded-field flex items-center justify-center shrink-0 {% if dark_bg %}bg-white/15 text-white{% else %}bg-bg text-ink{% endif %}">
+      <a href="{{ home_url }}" data-hesabb-back aria-label="بازگشت" class="print:hidden w-11 h-11 rounded-field flex items-center justify-center shrink-0 {% if dark_bg %}bg-white/15 text-white{% else %}bg-bg text-ink{% endif %}">
         {% include "components/icon.html" with name="chevronRight" size="22" stroke_width="2.2" %}
       </a>
     {% endif %}

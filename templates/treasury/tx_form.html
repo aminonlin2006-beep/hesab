@@ -11,7 +11,9 @@
       x-data="hesabbTxForm({
         txType: '{{ form_values.tx_type }}',
         party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
-        partyUrl: '{% url "commerce:party_search" %}'
+        partyUrl: '{% url "commerce:party_search" %}',
+        quickPartyUrl: '{% if "add_account" in user_permissions %}{% url "commerce:party_quick_create" %}{% endif %}',
+        businessId: {{ active_business.id }}
       })">
   {% csrf_token %}
   <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
@@ -65,9 +67,26 @@
               <bdi dir="ltr" class="text-[12px] text-ink-muted" x-text="fa(p.phone || '')"></bdi>
             </li>
           </template>
+          <li x-show="party.hasMore" x-cloak class="px-3 py-2 text-[12.5px] text-ink-muted border-t border-line">و <span x-text="fa(party.remainingResults)"></span> مورد دیگر — جست‌وجو را دقیق‌تر کنید</li>
         </ul>
-        <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted">شخصی پیدا نشد.</div>
+        <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
+          <span x-show="party.searching">در حال جست‌وجو…</span>
+          <span x-show="!party.searching">شخصی پیدا نشد.</span>
+          <button type="button" x-show="!party.searching && canQuickParty()" :disabled="saving" @mousedown.prevent="quickParty()" @click="quickParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600 disabled:opacity-40" x-text="'+ ثبت «' + party.q.trim() + '» به‌عنوان شخص جدید'"></button>
+        </div>
       </div>
+      {% if "add_account" in user_permissions %}
+      <button type="button" x-show="!newParty.open" @click="openNewParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600">+ شخص جدید</button>
+      <div x-show="newParty.open" x-cloak class="rounded-field border border-line p-2.5 flex flex-col gap-2">
+        <input type="text" x-model="newParty.name" x-ref="newPartyName" placeholder="نام شخص" aria-label="نام شخص جدید" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
+        <input type="tel" x-model="newParty.phone" placeholder="موبایل (اختیاری)" aria-label="موبایل شخص جدید" dir="ltr" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface text-right">
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" @click="newParty.open = false" class="min-h-[44px] rounded-field border border-[#CBD5E1] text-[13.5px] font-bold text-[#334155]">انصراف</button>
+          <button type="button" :disabled="saving" @click="saveNewParty()" class="min-h-[44px] rounded-field bg-brand-600 text-white text-[13.5px] font-bold disabled:opacity-40" x-text="saving ? 'در حال ثبت…' : 'ثبت شخص'">ثبت شخص</button>
+        </div>
+      </div>
+      {% endif %}
+      <span class="text-[12px] font-medium text-[#B91C1C]" x-show="quickError" x-text="quickError"></span>
     </div>
 
     {% if group_key == "free" %}

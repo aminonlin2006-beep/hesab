@@ -74,6 +74,10 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
     )
 
     if request.method == "POST":
+        # Review 1: store the number in ASCII digits, so a search for
+        # «6104» also finds a number typed as «۶۱۰۴» (normalize_digits is
+        # imported at module level; no local import here — a function-level
+        # import would shadow it and break GET requests).
         action = request.POST.get("action", "create")
         try:
             if action == "policy":
@@ -96,7 +100,7 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
                     FinancialAccount, pk=request.POST.get("account_id"), business=business
                 )
                 fa.name = (request.POST.get("name") or fa.name).strip()
-                fa.account_number = (request.POST.get("account_number") or "").strip()
+                fa.account_number = normalize_digits((request.POST.get("account_number") or "").strip())
                 fa.is_active = request.POST.get("is_active", "on") == "on"
                 if fa.account_type == FinancialAccount.TYPE_CASH:
                     fa.is_petty_cash = request.POST.get("is_petty_cash") == "on"
@@ -111,7 +115,7 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
                     is_petty_cash=raw_type == "petty",
                     holder_name=request.POST.get("holder_name", ""),
                     name=request.POST.get("name", ""),
-                    account_number=request.POST.get("account_number", ""),
+                    account_number=normalize_digits(request.POST.get("account_number", "")),
                     negative_balance_policy=request.POST.get("negative_balance_policy", FinancialAccount.NEG_BLOCK),
                     actor=request.user,
                     ip_address=ip_addr,
@@ -129,6 +133,33 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
         accounts = accounts.filter(account_type=account_type)
     elif account_type == "petty":
         accounts = accounts.filter(is_petty_cash=True)
+    # Phase 5: the accounts list finally has a search box (it was the only
+    # list without one); name or account number, Persian digits normalised.
+    query = (request.GET.get("q", "") or "").strip()
+    if query:
+        from django.db.models import Q
+
+        from apps.core.listing import account_number_norm_expr
+
+        digits = normalize_digits(query)
+        # Review 1 (CWE-203): the masked number shows only the last 4 digits
+        # to users without view_profit_cost — they may only match that
+        # visible suffix (a query of at most 4 digits); the full number is
+        # searchable only with the permission.
+        # Review 2: normalise the STORED number too — numbers saved before
+        # digit normalisation may hold Persian/Arabic digits, even mixed
+        # with ASCII, which neither digit form of the query can match.
+        accounts = accounts.annotate(number_norm=account_number_norm_expr())
+        if can_view_full:
+            accounts = accounts.filter(
+                Q(name__icontains=query) | Q(number_norm__icontains=digits)
+            )
+        elif digits and len(digits) <= 4:
+            accounts = accounts.filter(
+                Q(name__icontains=query) | Q(number_norm__iendswith=digits)
+            )
+        else:
+            accounts = accounts.filter(Q(name__icontains=query))
     account_rows = [
         {
             "obj": acc,
@@ -177,15 +208,42 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
             "account_rows": account_rows,
             "account_type": account_type,
             "pick_turnover": pick_turnover,
+            "query": query,
             "records": records,
             "editing": editing,
             "can_edit": can_edit,
             "can_policy": can_policy,
             "form_open": request.method == "POST",
-            "type_chips": [] if pick_turnover else chips(base, "type", [("", "همه"), ("cash", "صندوق‌ها"), ("bank", "حساب‌های بانکی"), ("petty", "تنخواه‌ها")], account_type),
+            "type_chips": [] if pick_turnover else chips(base, "type", [("", "همه"), ("cash", "صندوق‌ها"), ("bank", "حساب‌های بانکی"), ("petty", "تنخواه‌ها")], account_type, keep={"q": query}),
+            # Review 1: the live search form must keep the selected account
+            # type, or typing drops it (same pattern as the other lists).
+            # Review 2: the turnover picker must also keep pick=turnover in
+            # its search requests, or a search leaves picker mode.
+            "filter_hidden": [("type", account_type)] + ([("pick", "turnover")] if pick_turnover else []),
             "list_columns": ["عنوان", "نوع", "شماره حساب", "مانده", "در راه"],
             "section": sec,
         },
+    )
+
+
+def _turnover_rows(business, fa):
+    """Shared by the turnover page and its print view: movements with the
+    running settled balance (the same running-balance computation)."""
+    movements = list(
+        CashMovement.objects.filter(business=business, financial_account=fa).order_by(
+            "effective_date", "id"
+        )
+    )
+    running_settled = 0
+    rows = []
+    for mv in movements:
+        if mv.bucket == CashMovement.BUCKET_SETTLED:
+            running_settled += mv.amount_rial if mv.direction == CashMovement.DIR_IN else -mv.amount_rial
+        rows.append({"mv": mv, "running_settled": running_settled})
+    return (
+        rows,
+        get_financial_account_balance(fa, bucket=CashMovement.BUCKET_SETTLED),
+        get_financial_account_balance(fa, bucket=CashMovement.BUCKET_IN_TRANSIT),
     )
 
 
@@ -206,17 +264,7 @@ def financial_account_turnover_view(request: HttpRequest, account_id: int) -> Ht
     )
 
     fa = get_object_or_404(FinancialAccount, pk=account_id, business=business)
-    movements = list(
-        CashMovement.objects.filter(business=business, financial_account=fa).order_by(
-            "effective_date", "id"
-        )
-    )
-    running_settled = 0
-    rows = []
-    for mv in movements:
-        if mv.bucket == CashMovement.BUCKET_SETTLED:
-            running_settled += mv.amount_rial if mv.direction == CashMovement.DIR_IN else -mv.amount_rial
-        rows.append({"mv": mv, "running_settled": running_settled})
+    rows, settled_balance, in_transit_balance = _turnover_rows(business, fa)
 
     return render(
         request,
@@ -225,8 +273,42 @@ def financial_account_turnover_view(request: HttpRequest, account_id: int) -> Ht
             "business": business,
             "account": fa,
             "rows": rows,
-            "settled_balance": get_financial_account_balance(fa, bucket=CashMovement.BUCKET_SETTLED),
-            "in_transit_balance": get_financial_account_balance(fa, bucket=CashMovement.BUCKET_IN_TRANSIT),
+            "settled_balance": settled_balance,
+            "in_transit_balance": in_transit_balance,
+        },
+    )
+
+
+@login_required
+@require_GET
+def financial_account_turnover_print_view(request: HttpRequest, account_id: int) -> HttpResponse:
+    """Phase 2: standalone A4 print of one financial account's turnover."""
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="FinancialAccount",
+        resource_id=str(account_id),
+        ip_address=extract_client_ip(request),
+    )
+
+    fa = get_object_or_404(FinancialAccount, pk=account_id, business=business)
+    rows, settled_balance, in_transit_balance = _turnover_rows(business, fa)
+    return render(
+        request,
+        "treasury/account_turnover_print.html",
+        {
+            "business": business,
+            "account": fa,
+            "rows": rows,
+            "settled_balance": settled_balance,
+            "in_transit_balance": in_transit_balance,
+            "doc_title": f"گردش {fa.name}",
+            "back_url": reverse("treasury:account_turnover", args=[fa.id]),
         },
     )
 
@@ -361,6 +443,7 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
                 "amount": fa_money(t.amount_rial, unit),
                 "badge": status_badge(t.status, t.get_status_display()),
                 "cells": [number, t.get_tx_type_display(), counterpart or "—", account, fa_date(t.effective_date), fa_money(t.amount_rial, unit)],
+                "links": [("چاپ", reverse("treasury:tx_print", args=[t.id]))],
             }
         )
     return render(
@@ -376,7 +459,10 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
                 chips(reverse("treasury:tx_list"), "group", TX_FILTERS, group, keep={"q": query}),
                 reverse("treasury:tx_list"), {"group": group, "q": query}, show_deleted,
             ),
-            "filter_hidden": [("group", group)],
+            # Review 2: the live search form must keep show=deleted while
+            # the deleted-documents chip is active, or typing in q silently
+            # swaps the deleted list back to the ordinary one.
+            "filter_hidden": [("group", group)] + ([("show", "deleted")] if show_deleted else []),
             "pagination": pagination,
             "list_columns": ["شماره", "نوع", "شخص یا حساب", "صندوق یا بانک", "تاریخ", "مبلغ"],
             "section": section("treasury"),
@@ -527,6 +613,51 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
             "amount_words": amount_in_words(tx.amount_rial, business.display_currency),
             "can_edit_tx": _can_edit_tx(request, business, tx),
             "can_copy_tx": _can_copy_tx(request, business, tx),
+        },
+    )
+
+
+@login_required
+@require_GET
+def cash_tx_print_view(request: HttpRequest, tx_id: int) -> HttpResponse:
+    """Phase 2: standalone A4 print of one receipt/payment document."""
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="CashTransaction",
+        resource_id=str(tx_id),
+        ip_address=extract_client_ip(request),
+    )
+
+    tx = get_object_or_404(
+        CashTransaction.objects.select_related(
+            "financial_account",
+            "destination_financial_account",
+            "party",
+            "contra_account",
+            "fiscal_year",
+            "journal_entry",
+        ),
+        pk=tx_id,
+        business=business,
+    )
+    number = tx.number or ""
+    return render(
+        request,
+        "treasury/tx_print.html",
+        {
+            "business": business,
+            "tx": tx,
+            "amount_words": amount_in_words(tx.amount_rial, business.display_currency),
+            "doc_title": f"{tx.get_tx_type_display()} {number}".strip(),
+            "doc_date": tx.effective_date,
+            "section_dark": listing_section("treasury").get("dark", "#4F46E5"),
+            "back_url": reverse("treasury:tx_detail", args=[tx.id]),
         },
     )
 

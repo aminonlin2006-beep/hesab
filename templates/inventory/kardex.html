@@ -7,11 +7,25 @@
 <div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
   {% url "inventory:item_list" as back_url %}
   {% include "components/page_header.html" with title="کاردکس "|add:item.name subtitle="ورود و خروج کالا به ترتیب تاریخ" dark_bg=active_nav_section.dark back_url=back_url|add:"?pick=kardex" %}
+  <div class="print:hidden flex gap-2">
+    <a href="{% url 'inventory:kardex_print' item.id %}?wh={{ warehouse.id }}{% if date_from %}&amp;date_from={{ date_from }}{% endif %}{% if date_to %}&amp;date_to={{ date_to }}{% endif %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
+  </div>
   {% if wh_chips %}
     <div class="flex gap-2 overflow-x-auto pb-0.5" aria-label="انبار">
       {% for c in wh_chips %}<a href="{{ c.url }}" class="shrink-0 min-h-[36px] px-3.5 rounded-pill text-[13px] font-bold flex items-center {% if c.active %}bg-brand-600 text-white{% else %}bg-bg text-ink-soft{% endif %}"{% if c.active %} aria-current="page"{% endif %}>{{ c.label }}</a>{% endfor %}
     </div>
   {% endif %}
+  <form method="get" class="print:hidden bg-surface rounded-card p-3 flex flex-wrap items-end gap-2">
+    <input type="hidden" name="wh" value="{{ warehouse.id }}">
+    <label class="flex flex-col gap-1 text-[12px] font-bold text-[#334155]">از تاریخ
+      <input type="text" name="date_from" value="{{ date_from }}" placeholder="۱۴۰۵/۰۱/۰۱" inputmode="numeric" dir="ltr" class="h-11 w-32 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface text-right">
+    </label>
+    <label class="flex flex-col gap-1 text-[12px] font-bold text-[#334155]">تا تاریخ
+      <input type="text" name="date_to" value="{{ date_to }}" placeholder="۱۴۰۵/۱۲/۲۹" inputmode="numeric" dir="ltr" class="h-11 w-32 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface text-right">
+    </label>
+    <button type="submit" class="min-h-[44px] px-4 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[13.5px] font-bold">فیلتر</button>
+    {% if date_from or date_to %}<a href="?wh={{ warehouse.id }}" class="min-h-[44px] px-3 rounded-field border border-line text-[13px] font-bold text-ink-soft flex items-center">حذف فیلتر</a>{% endif %}
+  </form>
   {% if balance %}
   <section class="grid grid-cols-2 gap-2.5">
     <div class="report-box flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">موجودی</span><span class="text-[17px] font-extrabold text-ink">{{ balance.qty_milli|fa_qty }} {{ item.base_unit }}</span></div>

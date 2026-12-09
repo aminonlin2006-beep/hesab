@@ -26,4 +26,7 @@ urlpatterns = [
     path("imports/history/sample/", history_views.history_template_view, name="history_template"),
     path("export/", views.portable_export_view, name="portable_export"),
     path("fiscal-years/<int:fy_id>/close/", views.fiscal_year_close_view, name="fiscal_year_close"),
+    path("pickers/search/", views.global_search_view, name="global_search"),
+    path("pickers/accounts/", views.account_search_view, name="account_search"),
+    path("pickers/parties/", views.report_party_search_view, name="report_party_search"),
 ]

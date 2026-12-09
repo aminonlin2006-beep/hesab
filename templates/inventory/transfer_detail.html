@@ -9,6 +9,7 @@
   {% url "inventory:transfer_list" as back_url %}
   {% with number=transfer.number|fa_digits %}
     {% include "components/page_header.html" with title="انتقال کالا "|add:number subtitle=transfer.description dark_bg=section.dark back_url=back_url status=transfer.status status_label=transfer.get_status_display %}
+    {% include "components/print_button.html" %}
   {% endwith %}
 
   <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">

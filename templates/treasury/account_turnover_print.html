@@ -1,0 +1,40 @@
+{% extends "print/base_print.html" %}
+{% load hesabb_tags %}
+{% block print_button_row_class %}max-w-none{% endblock %}
+{% block print_main_class %}max-w-none{% endblock %}
+{% block print_sign_second %}امضای مسئول حساب{% endblock %}
+{% block print_body %}
+    <section class="py-3 flex flex-wrap gap-x-8 gap-y-1 text-[13.5px]">
+      <span>مانده: <b>{{ settled_balance|fa_money:business.display_currency }}</b></span>
+      <span>در راه (کارت‌خوان): <b>{{ in_transit_balance|fa_money:business.display_currency }}</b></span>
+      <span>نوع: <b>{{ account.get_account_type_display }}</b></span>
+    </section>
+    <table class="report-table w-full border-collapse text-[13px]">
+      <thead>
+        <tr class="bg-[#F1F5F9]">
+          <th class="border border-[#94A3B8] p-2">تاریخ</th>
+          <th class="border border-[#94A3B8] p-2 text-right">سرفصل</th>
+          <th class="border border-[#94A3B8] p-2">جهت</th>
+          <th class="border border-[#94A3B8] p-2">روش</th>
+          <th class="border border-[#94A3B8] p-2">مبلغ</th>
+          <th class="border border-[#94A3B8] p-2">مانده قطعی تجمعی</th>
+          <th class="border border-[#94A3B8] p-2 text-right">مبدأ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ row.mv.effective_date|fa_jalali }}</td>
+          <td class="border border-[#94A3B8] p-2">{{ row.mv.get_bucket_display }}</td>
+          <td class="border border-[#94A3B8] p-2 text-center">{{ row.mv.get_direction_display }}</td>
+          <td class="border border-[#94A3B8] p-2 text-center">{{ row.mv.get_method_display }}</td>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ row.mv.amount_rial|fa_money:business.display_currency }}</td>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap font-bold">{{ row.running_settled|fa_money:business.display_currency }}</td>
+          <td class="border border-[#94A3B8] p-2">{{ row.mv.source_type|doc_title:row.mv.source_id|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="border border-[#94A3B8] p-6 text-center text-ink-muted">گردشی ثبت نشده است.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+{% endblock %}

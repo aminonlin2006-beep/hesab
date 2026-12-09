@@ -7,6 +7,7 @@
 <div class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
   {% url "treasury:party_adjustment_list" as list_url %}
   {% include "components/page_header.html" with title="اصلاح حساب اشخاص" subtitle=adj.party.name dark_bg=section.dark status=adj.status status_label=adj.get_status_display back_url=list_url %}
+  {% include "components/print_button.html" %}
   <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2 text-[13.5px]">
     <div class="flex justify-between gap-3"><span class="text-ink-muted">شماره</span><span class="font-bold text-ink">{{ adj.number|default:"—"|fa_digits }}</span></div>
     <div class="flex justify-between gap-3"><span class="text-ink-muted">شخص</span><span class="font-bold text-ink">{{ adj.party.name }}</span></div>

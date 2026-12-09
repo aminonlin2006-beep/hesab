@@ -239,26 +239,95 @@ def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
         ip_address=extract_client_ip(request),
     )
 
-    item = get_object_or_404(Item, pk=item_id, business=business)
-    wh = ensure_default_warehouse(business)
-    # Batch 5-C3: one kardex per warehouse; chips appear when the item has moved in more than one.
+def _kardex_data(request, business, item):
+    """Shared by the kardex page and its print view: warehouse selection,
+    balance, movements and the rebuild check.
+
+    Phase 5: optional date_from/date_to (Jalali, lenient — an invalid date
+    is ignored, the page never errors). Safe to filter: each movement
+    stores its own post_qty_milli/post_value_rial, so the shown rows keep
+    their correct running balances.
+    """
+    from django.core.exceptions import PermissionDenied
     from django.urls import reverse
 
+    from apps.core.member_limits import allowed_warehouse_ids
+    from apps.core.types import jalali_to_gregorian
     from apps.inventory.models import Warehouse
 
+    raw_from = (request.GET.get("date_from") or "").strip()
+    raw_to = (request.GET.get("date_to") or "").strip()
+    # Review 2: validate each date independently — an invalid date_to must
+    # not discard a valid date_from (and vice versa); only the invalid one
+    # is ignored. Both the displayed movements and the print view share
+    # this helper, so the filters stay consistent between them.
+    date_from = date_to = None
+    if raw_from:
+        try:
+            date_from = jalali_to_gregorian(raw_from)
+        except ValueError:
+            pass
+    if raw_to:
+        try:
+            date_to = jalali_to_gregorian(raw_to)
+        except ValueError:
+            pass
+    wh = ensure_default_warehouse(business)
+    # Batch 5-C3: one kardex per warehouse; chips appear when the item has moved in more than one.
+    # Review 1 (Major 6): the member's warehouse restriction applies BEFORE
+    # the report is built — a restricted member must never see, or be able
+    # to request, another warehouse's kardex.
+    allowed = allowed_warehouse_ids(request.user, business)
     used = list(
         Warehouse.objects.filter(business=business)
         .filter(pk__in=StockMovement.objects.filter(business=business, item=item).values("warehouse_id"))
         .order_by("-is_default", "name")
     )
+    if allowed is not None:
+        used = [w for w in used if w.id in allowed]
     raw_wh = request.GET.get("wh", "")
     if raw_wh.isdigit():
-        wh = next((w for w in used if w.id == int(raw_wh)), wh)
+        requested = next((w for w in used if w.id == int(raw_wh)), None)
+        if requested is not None:
+            wh = requested
+        elif allowed is not None:
+            # Explicitly requested a warehouse outside the member's limit.
+            target = Warehouse.objects.filter(business=business, pk=int(raw_wh)).first()
+            if target is not None and target.id not in allowed:
+                raise PermissionDenied("شما اجازهٔ مشاهدهٔ این انبار را ندارید.")
+            # Otherwise (never moved here / does not exist): keep the
+            # previous fallback to the default warehouse.
     elif used and wh not in used:
         wh = used[0]
+    if allowed is not None and wh.id not in allowed:
+        # The default warehouse is outside the member's limit (and the item
+        # never moved in an allowed one): fall back to the first allowed
+        # warehouse instead of showing a restricted one.
+        first_allowed = (
+            Warehouse.objects.filter(business=business, pk__in=allowed)
+            .order_by("-is_default", "name")
+            .first()
+        )
+        if first_allowed is not None:
+            wh = first_allowed
     base = reverse("inventory:item_kardex", args=[item.id])
+    # Review 2: switching warehouses must keep the selected date range
+    # (it is cleared only through the remove-filter action, not by
+    # navigating). The raw Jalali strings are kept as typed.
+    from urllib.parse import urlencode
+
+    chip_params = {}
+    if raw_from:
+        chip_params["date_from"] = raw_from
+    if raw_to:
+        chip_params["date_to"] = raw_to
     wh_chips = (
-        [{"label": w.name, "url": f"{base}?wh={w.id}", "active": w.id == wh.id} for w in used] if len(used) > 1 else []
+        [
+            {"label": w.name, "url": f"{base}?{urlencode({'wh': w.id, **chip_params})}", "active": w.id == wh.id}
+            for w in used
+        ]
+        if len(used) > 1
+        else []
     )
     bal = StockBalance.objects.filter(business=business, item=item, warehouse=wh).first()
     movements = list(
@@ -266,7 +335,40 @@ def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
             "effective_date", "id"
         )
     )
+    if date_from:
+        movements = [m for m in movements if m.effective_date >= date_from]
+    if date_to:
+        movements = [m for m in movements if m.effective_date <= date_to]
     rebuild_info = rebuild_stock_balance(business=business, item=item, warehouse=wh)
+    return {
+        "warehouse": wh,
+        "wh_chips": wh_chips,
+        "balance": bal,
+        "movements": movements,
+        "rebuild_info": rebuild_info,
+        "date_from": raw_from,
+        "date_to": raw_to,
+    }
+
+
+@login_required
+@require_GET
+def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="Item",
+        resource_id=str(item_id),
+        ip_address=extract_client_ip(request),
+    )
+
+    item = get_object_or_404(Item, pk=item_id, business=business)
+    data = _kardex_data(request, business, item)
 
     return render(
         request,
@@ -274,11 +376,57 @@ def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
         {
             "business": business,
             "item": item,
-            "balance": bal,
-            "movements": movements,
-            "rebuild_info": rebuild_info,
-            "warehouse": wh,
-            "wh_chips": wh_chips,
+            "balance": data["balance"],
+            "movements": data["movements"],
+            "rebuild_info": data["rebuild_info"],
+            "warehouse": data["warehouse"],
+            "wh_chips": data["wh_chips"],
+            "date_from": data["date_from"],
+            "date_to": data["date_to"],
+        },
+    )
+
+
+@login_required
+@require_GET
+def item_kardex_print_view(request: HttpRequest, item_id: int) -> HttpResponse:
+    """Phase 2: standalone A4 print of one item's kardex."""
+    business, _ = get_request_business(request)
+    if business is None:
+        return redirect("core:business_select")
+
+    require_business_permission(
+        request.user,
+        business,
+        PERM_VIEW_REPORTS,
+        resource_type="Item",
+        resource_id=str(item_id),
+        ip_address=extract_client_ip(request),
+    )
+
+    item = get_object_or_404(Item, pk=item_id, business=business)
+    data = _kardex_data(request, business, item)
+    from django.urls import reverse
+
+    back_url = reverse("inventory:item_kardex", args=[item.id])
+    if data["warehouse"]:
+        back_url += f"?wh={data['warehouse'].id}"
+    if data["date_from"]:
+        back_url += f"&date_from={data['date_from']}"
+    if data["date_to"]:
+        back_url += f"&date_to={data['date_to']}"
+    return render(
+        request,
+        "inventory/kardex_print.html",
+        {
+            "business": business,
+            "item": item,
+            "balance": data["balance"],
+            "movements": data["movements"],
+            "warehouse": data["warehouse"],
+            "doc_title": f"کاردکس {item.name}",
+            "doc_subtitle": data["warehouse"].name if data["warehouse"] else "",
+            "back_url": back_url,
         },
     )
 

@@ -1,0 +1,91 @@
+/* Hesabb print stylesheet (gem/print-live-search, phase 1).
+ *
+ * Loaded after the compiled Tailwind output (static/css/app.css).
+ * Plain CSS on purpose: the Tailwind output is a protected, compiled
+ * file and CI does not rebuild it, so no print rule may live only in
+ * assets/css/input.css. Screen rules are untouched; everything below
+ * lives under @media print except .print-only, which is hidden on
+ * screen and shown only on paper.
+ */
+
+/* Shown only on paper: the uniform print header (business name). */
+.print-only {
+  display: none !important;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #0f172a;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* App chrome that Tailwind's print:hidden does not already cover:
+     the toast root and the skip link. (aside/nav and .print:hidden are
+     hidden by the compiled stylesheet; both base.html headers carry
+     print:hidden; the bottom sheet root carries print:hidden.) */
+  #hesabb-toast-root,
+  .hesabb-skip {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  /* A printed report header: business name above the report. */
+  .print-header {
+    display: flex !important;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+    font-size: 14px;
+  }
+  .print-header b {
+    font-size: 17px;
+    font-weight: 800;
+  }
+
+  /* Wide tables sit inside overflow-x-auto boxes on screen; in print
+     the scroll container would clip the table. */
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  /* Long tables: repeat the header on every page, keep each row whole. */
+  thead {
+    display: table-header-group;
+  }
+  tr {
+    break-inside: avoid;
+  }
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+
+  /* Report tables print full-width with visible cell borders. */
+  table {
+    width: 100%;
+  }
+  .report-table thead th {
+    background: #f8fafc !important;
+  }
+
+  /* Printed links are plain text, not blue underlines. */
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

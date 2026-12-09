@@ -246,13 +246,23 @@ def amount_input_text(rials: int, unit: str) -> str:
     return to_persian_digits(text).translate(_FA_SEPARATORS)
 
 
-def search_parties(business, query: str, role: str) -> list[dict[str, Any]]:
-    """Active persons matching name or phone (no roles, section 12-3); walk-in customer only for sales."""
+def search_parties(business, query: str, role: str, include_inactive: bool = False) -> dict[str, Any]:
+    """Active persons matching name or phone (no roles, section 12-3); walk-in customer only for sales.
+
+    Phase 4: returns the total match count and has_more so the combobox can
+    say «…و N مورد دیگر» instead of silently capping at PICKER_LIMIT.
+
+    include_inactive (review 1, Major 7): the report filter picker must see
+    the same parties the report context lists (ALL parties in the business);
+    document-entry pickers keep the active-only default.
+    """
     from django.db.models import Q
 
     from apps.core.types import normalize_digits
 
-    qs = Party.objects.filter(business=business, is_active=True)
+    qs = Party.objects.filter(business=business)
+    if not include_inactive:
+        qs = qs.filter(is_active=True)
     if role == "customer":
         pass  # sales side: everyone, including the walk-in customer
     elif role == "vendor":
@@ -263,6 +273,7 @@ def search_parties(business, query: str, role: str) -> list[dict[str, Any]]:
     if text:
         digits = normalize_digits(text)
         qs = qs.filter(Q(name__icontains=text) | Q(phone__icontains=digits))
+    total = qs.count()
     rows = []
     for party in qs.order_by("-is_system", "name")[:PICKER_LIMIT]:
         rows.append(
@@ -274,7 +285,7 @@ def search_parties(business, query: str, role: str) -> list[dict[str, Any]]:
                 "is_vendor": party.is_vendor,
             }
         )
-    return rows
+    return {"results": rows, "total": total, "has_more": total > len(rows)}
 
 
 def item_units(item) -> list[dict[str, str]]:
@@ -288,8 +299,14 @@ def item_units(item) -> list[dict[str, str]]:
     return units
 
 
-def search_items(business, query: str, unit: str, *, for_sale: bool) -> list[dict[str, Any]]:
-    """Active items matching name, code or barcode; exact code/barcode first."""
+def search_items(business, query: str, unit: str, *, for_sale: bool, warehouse_ids: set[int] | None = None) -> dict[str, Any]:
+    """Active items matching name, code or barcode; exact code/barcode first.
+
+    Phase 4: returns the total match count and has_more (see search_parties).
+    Review 2: warehouse_ids limits the shown stock to the member's allowed
+    warehouses (None = no limit) — a report reader must not learn exact
+    business-wide quantities from warehouses outside their Kardex.
+    """
     from django.db.models import Case, IntegerField, Q, Value, When
 
     from apps.core.types import format_qty_milli, normalize_digits, to_persian_digits
@@ -310,9 +327,13 @@ def search_items(business, query: str, unit: str, *, for_sale: bool) -> list[dic
         ).order_by("exact", "code")
     else:
         qs = qs.order_by("code")
+    total = qs.count()
     items = list(qs.prefetch_related("unit_conversions")[:PICKER_LIMIT])
     stock: dict[int, int] = {}
-    for bal in StockBalance.objects.filter(business=business, item__in=items):
+    stock_qs = StockBalance.objects.filter(business=business, item__in=items)
+    if warehouse_ids is not None:
+        stock_qs = stock_qs.filter(warehouse_id__in=warehouse_ids)
+    for bal in stock_qs:
         stock[bal.item_id] = stock.get(bal.item_id, 0) + bal.qty_milli
     rows = []
     for it in items:
@@ -330,7 +351,7 @@ def search_items(business, query: str, unit: str, *, for_sale: bool) -> list[dic
                 "units": item_units(it),
             }
         )
-    return rows
+    return {"results": rows, "total": total, "has_more": total > len(rows)}
 
 
 def invoice_share_text(inv, unit: str) -> str:

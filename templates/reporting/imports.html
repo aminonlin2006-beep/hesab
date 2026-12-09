@@ -6,6 +6,7 @@
 {% block content %}
 <div class="max-w-4xl mx-auto flex flex-col gap-3 pb-4">
 <div class="rounded-card px-4 py-3.5 text-white" style="background-color: {{ active_nav_section.dark|default:'#334155' }}"><h1 class="text-[18px] lg:text-[22px] font-extrabold">ورود اطلاعات از اکسل با پیش‌نمایش</h1></div>
+{% include "components/print_button.html" %}
 {% if error_message %}
 <div class="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ error_message }}</div>
 {% endif %}

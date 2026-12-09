@@ -81,8 +81,12 @@
     </form>
   {% endif %}
 
-  {% if type_chips %}{% include "components/list_filters.html" with chips=type_chips %}{% endif %}
+  {# Review 2: the search form must also render in turnover-picker mode, when type_chips is empty — the picker needs the search box too. #}
+  {% if type_chips or pick_turnover %}{% include "components/list_filters.html" with search_placeholder="جست‌وجو با نام یا شمارهٔ حساب" query=query chips=type_chips hidden=filter_hidden %}{% endif %}
+  {% include "components/print_button.html" %}
 
-  {% include "components/record_list.html" with records=records columns=list_columns show_badge=True show_links=True empty_title="حسابی ثبت نشده است" %}
+  <div id="hesabb-list-results">
+    {% include "components/record_list.html" with records=records columns=list_columns show_badge=True show_links=True empty_title="حسابی ثبت نشده است" %}
+  </div>
 </div>
 {% endblock %}

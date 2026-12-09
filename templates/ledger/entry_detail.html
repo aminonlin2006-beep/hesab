@@ -20,6 +20,10 @@
   {% endwith %}
   {% endwith %}
 
+  <div class="print:hidden flex gap-2">
+    <button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></button>
+  </div>
+
   <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
     <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ</span><span class="font-bold text-ink">{{ entry.effective_date|fa_jalali }}</span></div>
     <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سال مالی</span><span class="font-bold text-ink">{{ entry.fiscal_year.name }}</span></div>

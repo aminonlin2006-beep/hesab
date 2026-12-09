@@ -31,6 +31,26 @@ def fa_number(value: Any) -> str:
     return to_persian_digits(str(value)) if value not in (None, "") else "—"
 
 
+def account_number_norm_expr(field: str = "account_number"):
+    """A database expression for an account number normalised to ASCII
+    digits (PostgreSQL translate). Review 2: numbers saved before digit
+    normalisation may hold Persian/Arabic digits, even mixed with ASCII —
+    matching the query in both digit forms cannot match those. Normalising
+    the stored value during comparison matches every mixture, and the
+    caller keeps the four-digit-ending restriction for users without
+    view_profit_cost on the normalised value."""
+    from django.db.models import F, Func, Value
+
+    from apps.core.types import ARABIC_DIGITS, ASCII_DIGITS, PERSIAN_DIGITS
+
+    return Func(
+        F(field),
+        Value(PERSIAN_DIGITS + ARABIC_DIGITS),
+        Value(ASCII_DIGITS + ASCII_DIGITS),
+        function="translate",
+    )
+
+
 def status_badge(status: str, label: str | None = None) -> tuple[str, str]:
     return (status, label or STATUS_LABELS.get(status, status))
 

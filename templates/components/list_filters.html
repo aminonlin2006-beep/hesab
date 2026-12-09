@@ -1,14 +1,31 @@
-{% comment %}Search box + filter chips for list pages. hidden: [(name, value)], chips: [{label, url, active}].{% endcomment %}
-<form method="get" class="bg-surface rounded-card p-3 flex flex-col gap-2.5">
+{% comment %}Search box + filter chips for list pages. hidden: [(name, value)], chips: [{label, url, active}].
+Phase 5: the search is live — typing in q fires an htmx GET (300ms debounce)
+that swaps only #hesabb-list-results and pushes the URL; the submit button
+stays as the no-JS fallback. The input itself lives outside the swapped
+region, so focus is never lost.
+Review 1 (Major 1): the hx-* attributes belong only to the form that carries
+the search input — a second include without a search box (cheques: state
+chips) must stay a plain form, or typing in q would fire its unfiltered
+request too and replace the results / clear the URL.
+The chips row carries hx-swap-oob so a live response refreshes the chip
+links (which the server rebuilds with the current q) even though hx-select
+swaps only #hesabb-list-results. links_id must be unique per include on the
+page (cheques has two).{% endcomment %}
+<form method="get" class="bg-surface rounded-card p-3 flex flex-col gap-2.5"
+      {% if search_placeholder %}hx-get="{{ request.path }}" hx-trigger="input changed delay:300ms from:input[name='q']"
+      hx-target="#hesabb-list-results" hx-select="#hesabb-list-results" hx-push-url="true"{% endif %}>
   {% for name, value in hidden %}{% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}{% endfor %}
   {% if search_placeholder %}
     <div class="flex gap-2">
       <input type="search" name="q" value="{{ query }}" placeholder="{{ search_placeholder }}" aria-label="{{ search_placeholder }}" class="flex-1 min-w-0 h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
       <button type="submit" class="min-h-[44px] px-4 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[13.5px] font-bold">جست‌وجو</button>
+      <button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></button>
     </div>
+    {# Review 2: lists printed through this control (invoices, parties, items, journals) carry the same internal/non-tax disclaimer as the shared print button. #}
+    <p class="print-only text-[12px] text-ink-muted">صورتحساب داخلی — غیرمالیاتی</p>
   {% endif %}
   {% if chips %}
-    <div class="flex gap-2 overflow-x-auto pb-0.5">
+    <div id="{{ links_id|default:'hesabb-filter-links' }}" hx-swap-oob="true" class="flex gap-2 overflow-x-auto pb-0.5">
       {% for c in chips %}
         <a href="{{ c.url }}" class="shrink-0 min-h-[36px] px-3.5 rounded-pill text-[13px] font-bold flex items-center {% if c.active %}bg-brand-600 text-white{% else %}bg-bg text-ink-soft{% endif %}"{% if c.active %} aria-current="page"{% endif %}>{{ c.label }}</a>
       {% endfor %}
