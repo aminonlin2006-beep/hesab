@@ -139,21 +139,24 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
     if query:
         from django.db.models import Q
 
+        from apps.core.listing import account_number_norm_expr
+
         digits = normalize_digits(query)
         # Review 1 (CWE-203): the masked number shows only the last 4 digits
         # to users without view_profit_cost — they may only match that
         # visible suffix (a query of at most 4 digits); the full number is
-        # searchable only with the permission. Both digit forms are matched:
-        # numbers saved before normalisation may still hold Persian digits.
+        # searchable only with the permission.
+        # Review 2: normalise the STORED number too — numbers saved before
+        # digit normalisation may hold Persian/Arabic digits, even mixed
+        # with ASCII, which neither digit form of the query can match.
+        accounts = accounts.annotate(number_norm=account_number_norm_expr())
         if can_view_full:
             accounts = accounts.filter(
-                Q(name__icontains=query) | Q(account_number__icontains=digits)
-                | Q(account_number__icontains=to_persian_digits(digits))
+                Q(name__icontains=query) | Q(number_norm__icontains=digits)
             )
         elif digits and len(digits) <= 4:
             accounts = accounts.filter(
-                Q(name__icontains=query) | Q(account_number__iendswith=digits)
-                | Q(account_number__iendswith=to_persian_digits(digits))
+                Q(name__icontains=query) | Q(number_norm__iendswith=digits)
             )
         else:
             accounts = accounts.filter(Q(name__icontains=query))
@@ -211,10 +214,12 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
             "can_edit": can_edit,
             "can_policy": can_policy,
             "form_open": request.method == "POST",
-            "type_chips": [] if pick_turnover else chips(base, "type", [("", "همه"), ("cash", "صندوق‌ها"), ("bank", "حساب‌های بانکی"), ("petty", "تنخواه‌ها")], account_type),
+            "type_chips": [] if pick_turnover else chips(base, "type", [("", "همه"), ("cash", "صندوق‌ها"), ("bank", "حساب‌های بانکی"), ("petty", "تنخواه‌ها")], account_type, keep={"q": query}),
             # Review 1: the live search form must keep the selected account
             # type, or typing drops it (same pattern as the other lists).
-            "filter_hidden": [("type", account_type)],
+            # Review 2: the turnover picker must also keep pick=turnover in
+            # its search requests, or a search leaves picker mode.
+            "filter_hidden": [("type", account_type)] + ([("pick", "turnover")] if pick_turnover else []),
             "list_columns": ["عنوان", "نوع", "شماره حساب", "مانده", "در راه"],
             "section": sec,
         },
@@ -454,7 +459,10 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
                 chips(reverse("treasury:tx_list"), "group", TX_FILTERS, group, keep={"q": query}),
                 reverse("treasury:tx_list"), {"group": group, "q": query}, show_deleted,
             ),
-            "filter_hidden": [("group", group)],
+            # Review 2: the live search form must keep show=deleted while
+            # the deleted-documents chip is active, or typing in q silently
+            # swaps the deleted list back to the ordinary one.
+            "filter_hidden": [("group", group)] + ([("show", "deleted")] if show_deleted else []),
             "pagination": pagination,
             "list_columns": ["شماره", "نوع", "شخص یا حساب", "صندوق یا بانک", "تاریخ", "مبلغ"],
             "section": section("treasury"),

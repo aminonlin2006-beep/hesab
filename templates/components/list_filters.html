@@ -21,6 +21,8 @@ page (cheques has two).{% endcomment %}
       <button type="submit" class="min-h-[44px] px-4 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[13.5px] font-bold">جست‌وجو</button>
       <button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></button>
     </div>
+    {# Review 2: lists printed through this control (invoices, parties, items, journals) carry the same internal/non-tax disclaimer as the shared print button. #}
+    <p class="print-only text-[12px] text-ink-muted">صورتحساب داخلی — غیرمالیاتی</p>
   {% endif %}
   {% if chips %}
     <div id="{{ links_id|default:'hesabb-filter-links' }}" hx-swap-oob="true" class="flex gap-2 overflow-x-auto pb-0.5">

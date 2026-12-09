@@ -8,15 +8,19 @@
 <div class="max-w-4xl mx-auto flex flex-col gap-3 pb-4">
   {% include "components/page_header.html" with title="حساب‌های خلاف ماهیت" subtitle="مانده‌هایی که برخلاف طبیعت حساب‌اند" dark_bg=section.dark %}
   {% include "components/print_button.html" %}
+  {# Review 2: the shared report header identifies the business on the printed page (no `report`/`fy` in this context, so only the business name renders). #}
+  {% include "reporting/_report_header.html" %}
 
   {% if error_message %}
     <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error_message }}</div>
   {% endif %}
 
-  <form method="get" class="bg-surface rounded-card p-3 grid grid-cols-[1fr_auto] gap-2.5 items-end">
+  {# Review 2: the date filter form is screen-only; the printed page states the submitted date instead (date_to is already a formatted Jalali string). #}
+  <form method="get" class="bg-surface rounded-card p-3 grid grid-cols-[1fr_auto] gap-2.5 items-end print:hidden">
     {% include "components/field_jdate.html" with value=date_to input_id="cb-to" label="تا تاریخ" name="date_to" %}
     <button type="submit" class="min-h-[48px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">نمایش</button>
   </form>
+  <p class="print-only text-[13px] text-ink-soft">تا تاریخ {{ date_to }}</p>
 
   <section class="bg-surface rounded-card p-3.5 flex flex-col">
     <p class="text-[13px] text-ink-soft mb-2">مثلاً صندوقی که منفی شده، یا مشتری‌ای که بیشتر از بدهی‌اش پول داده (علی‌الحساب). همیشه خطا نیست، ولی ارزش بررسی دارد.</p>

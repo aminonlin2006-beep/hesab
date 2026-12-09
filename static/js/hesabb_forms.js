@@ -595,6 +595,15 @@
     return String(v || '').replace(/[۰-۹]/g, function (d) { return FA.indexOf(d); })
       .replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/٫/g, '.');
   }
+  // Review 2 (architecture): a client-generated idempotency key for party
+  // quick-create — stable per (name, phone) via ensureQuickKey, so retrying
+  // the same logical create returns the already-created party instead of
+  // a second one. crypto.randomUUID needs a secure context; the fallback
+  // only runs on plain-http dev hosts.
+  function newQuickKey() {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    return 'qk-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
   function pad(n) { return n < 10 ? '0' + n : String(n); }
   var MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
 
@@ -791,6 +800,15 @@
       },
       // ---- quick add (section 12-B): define a missing person or item without leaving the invoice
       quickError: '',
+      // Review 2 (architecture): idempotency key for party quick-create,
+      // stable per (name, phone) so retrying the same logical create
+      // returns the already-created party instead of a second one.
+      quickKey: '', quickKeyFor: '',
+      ensureQuickKey(name, phone) {
+        var content = (name || '') + '\u001f' + (phone || '');
+        if (this.quickKeyFor !== content) { this.quickKey = newQuickKey(); this.quickKeyFor = content; }
+        return this.quickKey;
+      },
       async quickPost(url, data) {
         var body = new FormData();
         Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
@@ -817,7 +835,7 @@
         var name = (this.party.q || '').trim();
         this.saving = true;
         try {
-          var created = await this.quickPost(cfg.quickPartyUrl, { name: name });
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, request_key: this.ensureQuickKey(name, '') });
           // Review 1: apply only if the user still wants this party — if
           // they picked another party or typed a different name while the
           // request was in flight, the response must not overwrite it.
@@ -838,12 +856,18 @@
         this.quickError = '';
         var name = (this.newParty.name || '').trim();
         if (name.length < 2) { this.quickError = 'نام شخص را بنویسید.'; return; }
+        var phone = (this.newParty.phone || '').trim();
+        // Review 2: capture the selection when the request starts — reject
+        // the response only if the selection CHANGED while it was pending.
+        // A party already selected when the mini-form opened (and still
+        // selected) must not block applying the new one.
+        var initialPartyId = this.party.id;
         this.saving = true;
         try {
-          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, phone: (this.newParty.phone || '').trim() });
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, phone: phone, request_key: this.ensureQuickKey(name, phone) });
           // Review 1: apply only if the mini-form is still open with the
           // same name and no other party was picked meanwhile.
-          if (this.newParty.open && (this.newParty.name || '').trim() === name && !this.party.id) {
+          if (this.newParty.open && (this.newParty.name || '').trim() === name && this.party.id === initialPartyId) {
             this.pickParty(created);
             this.newParty.open = false;
           }
@@ -905,6 +929,14 @@
       // x-data root here, so the CSRF token comes from this.$el (the
       // invoice form uses this.$refs.form, which does not exist here).
       quickError: '',
+      // Review 2 (architecture): idempotency key for party quick-create,
+      // stable per (name, phone) — see ensureQuickKey in the invoice form.
+      quickKey: '', quickKeyFor: '',
+      ensureQuickKey(name, phone) {
+        var content = (name || '') + '\u001f' + (phone || '');
+        if (this.quickKeyFor !== content) { this.quickKey = newQuickKey(); this.quickKeyFor = content; }
+        return this.quickKey;
+      },
       saving: false,
       role() { return this.roles[this.txType] || ''; },
       needsParty() { return !!this.role(); },
@@ -977,7 +1009,7 @@
         var txType = this.txType;
         this.saving = true;
         try {
-          var created = await this.quickPost(cfg.quickPartyUrl, { name: name });
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, request_key: this.ensureQuickKey(name, '') });
           // Review 1: apply only if the user still wants this party — same
           // type, same text, no other party picked while the request was
           // in flight.
@@ -997,14 +1029,18 @@
         this.quickError = '';
         var name = (this.newParty.name || '').trim();
         if (name.length < 2) { this.quickError = 'نام شخص را بنویسید.'; return; }
+        var phone = (this.newParty.phone || '').trim();
         var txType = this.txType;
+        // Review 2: capture the selection when the request starts — reject
+        // the response only if the selection CHANGED while it was pending.
+        var initialPartyId = this.party.id;
         this.saving = true;
         try {
-          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, phone: (this.newParty.phone || '').trim() });
+          var created = await this.quickPost(cfg.quickPartyUrl, { name: name, phone: phone, request_key: this.ensureQuickKey(name, phone) });
           // Review 1: apply only if the mini-form is still open with the
           // same name, the type did not change, and no other party was
           // picked meanwhile.
-          if (this.txType === txType && this.newParty.open && (this.newParty.name || '').trim() === name && !this.party.id) {
+          if (this.txType === txType && this.newParty.open && (this.newParty.name || '').trim() === name && this.party.id === initialPartyId) {
             this.pickParty(created);
             this.newParty.open = false;
           }
@@ -1094,7 +1130,22 @@
   // Enter goes to the active (first) result, Escape closes.
   window.hesabbGlobalSearch = function (cfg) {
     return {
+      // Review 2: each instance (desktop + mobile) owns a unique list id so
+      // aria-controls/activedescendant point at its own dropdown. The
+      // counter lives on window so a second load of this file cannot reuse
+      // an id an earlier instance already owns.
+      listId: 'hesabb-global-search-' + (window.__hesabbGsSeq = (window.__hesabbGsSeq || 0) + 1),
       q: '', groups: [], total: 0, open: false, activeG: 0, activeI: 0, searching: false, seq: 0,
+      // Review 2: advance the generation immediately on every keystroke so
+      // an in-flight response for the previous query can never land after
+      // the query changed; only sending the new request stays debounced
+      // (search() below).
+      bump() { this.seq++; this.searching = true; },
+      activeOptionId() {
+        var f = this.flat();
+        if (!this.open || !f.length) return null;
+        return this.listId + '-' + this.activeG + '-' + this.activeI;
+      },
       async search() {
         var query = (this.q || '').trim();
         // Review 1: invalidate any in-flight response FIRST — a pending
@@ -1160,7 +1211,19 @@
       // does not search the combined label (which finds nothing).
       label: cfg.label || '',
       value: cfg.value || '',
+      // Review 2: unique list id (the party and account pickers share the
+      // page) for aria-controls/activedescendant.
+      listId: cfg.listId || '',
       results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, remainingResults: 0, seq: 0,
+      // Review 2: when the user leaves the input with unconfirmed text,
+      // restore the selected label (or clear the text when nothing is
+      // selected) so the displayed text never disagrees with the value
+      // that will be submitted.
+      restoreLabel() { this.q = this.value ? this.label : ''; },
+      activeOptionId() {
+        if (!this.open || !this.results.length || this.active < 0) return null;
+        return this.listId + '-' + this.active;
+      },
       async search() {
         var mine = ++this.seq;
         this.searching = true;

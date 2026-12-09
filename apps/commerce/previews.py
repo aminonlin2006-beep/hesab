@@ -299,10 +299,13 @@ def item_units(item) -> list[dict[str, str]]:
     return units
 
 
-def search_items(business, query: str, unit: str, *, for_sale: bool) -> dict[str, Any]:
+def search_items(business, query: str, unit: str, *, for_sale: bool, warehouse_ids: set[int] | None = None) -> dict[str, Any]:
     """Active items matching name, code or barcode; exact code/barcode first.
 
     Phase 4: returns the total match count and has_more (see search_parties).
+    Review 2: warehouse_ids limits the shown stock to the member's allowed
+    warehouses (None = no limit) — a report reader must not learn exact
+    business-wide quantities from warehouses outside their Kardex.
     """
     from django.db.models import Case, IntegerField, Q, Value, When
 
@@ -327,7 +330,10 @@ def search_items(business, query: str, unit: str, *, for_sale: bool) -> dict[str
     total = qs.count()
     items = list(qs.prefetch_related("unit_conversions")[:PICKER_LIMIT])
     stock: dict[int, int] = {}
-    for bal in StockBalance.objects.filter(business=business, item__in=items):
+    stock_qs = StockBalance.objects.filter(business=business, item__in=items)
+    if warehouse_ids is not None:
+        stock_qs = stock_qs.filter(warehouse_id__in=warehouse_ids)
+    for bal in stock_qs:
         stock[bal.item_id] = stock.get(bal.item_id, 0) + bal.qty_milli
     rows = []
     for it in items:

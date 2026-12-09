@@ -257,14 +257,21 @@ def _kardex_data(request, business, item):
 
     raw_from = (request.GET.get("date_from") or "").strip()
     raw_to = (request.GET.get("date_to") or "").strip()
+    # Review 2: validate each date independently — an invalid date_to must
+    # not discard a valid date_from (and vice versa); only the invalid one
+    # is ignored. Both the displayed movements and the print view share
+    # this helper, so the filters stay consistent between them.
     date_from = date_to = None
-    try:
-        if raw_from:
+    if raw_from:
+        try:
             date_from = jalali_to_gregorian(raw_from)
-        if raw_to:
+        except ValueError:
+            pass
+    if raw_to:
+        try:
             date_to = jalali_to_gregorian(raw_to)
-    except ValueError:
-        date_from = date_to = None
+        except ValueError:
+            pass
     wh = ensure_default_warehouse(business)
     # Batch 5-C3: one kardex per warehouse; chips appear when the item has moved in more than one.
     # Review 1 (Major 6): the member's warehouse restriction applies BEFORE
@@ -304,8 +311,23 @@ def _kardex_data(request, business, item):
         if first_allowed is not None:
             wh = first_allowed
     base = reverse("inventory:item_kardex", args=[item.id])
+    # Review 2: switching warehouses must keep the selected date range
+    # (it is cleared only through the remove-filter action, not by
+    # navigating). The raw Jalali strings are kept as typed.
+    from urllib.parse import urlencode
+
+    chip_params = {}
+    if raw_from:
+        chip_params["date_from"] = raw_from
+    if raw_to:
+        chip_params["date_to"] = raw_to
     wh_chips = (
-        [{"label": w.name, "url": f"{base}?wh={w.id}", "active": w.id == wh.id} for w in used] if len(used) > 1 else []
+        [
+            {"label": w.name, "url": f"{base}?{urlencode({'wh': w.id, **chip_params})}", "active": w.id == wh.id}
+            for w in used
+        ]
+        if len(used) > 1
+        else []
     )
     bal = StockBalance.objects.filter(business=business, item=item, warehouse=wh).first()
     movements = list(

@@ -18,17 +18,17 @@ then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, va
     {% endif %}
     {% if parties %}
       <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>شخص</span>
-        <div class="relative" @click.outside="open = false" x-data="hesabbFilterPicker({ url: '{% url 'reporting:report_party_search' %}', extra: '&role=customer', value: '{% if selected_party %}{{ selected_party.id }}{% endif %}', label: '{% if selected_party %}{{ selected_party.name|escapejs }}{% endif %}' })">
+        <div class="relative" @click.outside="open = false" x-data="hesabbFilterPicker({ url: '{% url 'reporting:report_party_search' %}', extra: '&role=customer', listId: 'report-party-options', value: '{% if selected_party %}{{ selected_party.id }}{% endif %}', label: '{% if selected_party %}{{ selected_party.name|escapejs }}{% endif %}' })">
           <input type="hidden" name="party_id" :value="value">
-          <input type="text" x-model="q" @input.debounce.250ms="search()" @focus="search()"
+          <input type="text" x-model="q" @input.debounce.250ms="search()" @focus="search()" @blur="restoreLabel()"
                  @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
                  @keydown.enter.prevent="pick(results[active])" @keydown.escape="open = false"
-                 role="combobox" :aria-expanded="open" aria-autocomplete="list" autocomplete="off"
+                 role="combobox" :aria-expanded="open" :aria-controls="listId" :aria-activedescendant="activeOptionId()" aria-autocomplete="list" autocomplete="off"
                  placeholder="جست‌وجوی شخص با نام یا تلفن"
                  class="h-12 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
-          <ul x-show="open && results.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+          <ul x-show="open && results.length" x-cloak :id="listId" role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
             <template x-for="(p, i) in results" :key="p.id">
-              <li role="option" :aria-selected="i === active" @mousedown.prevent="pick(p)"
+              <li role="option" :id="listId + '-' + i" :aria-selected="i === active" @mousedown.prevent="pick(p)"
                   :class="i === active ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
                 <span class="text-[14px] font-bold text-ink" x-text="p.label || p.name"></span>
                 <bdi dir="ltr" class="text-[12px] text-ink-muted" x-text="p.phone || ''"></bdi>
@@ -45,17 +45,17 @@ then «نمایش»، «چاپ» and «خروجی اکسل». hidden: [(name, va
     {% endif %}
     {% if accounts %}
       <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>حساب</span>
-        <div class="relative" @click.outside="open = false" x-data="hesabbFilterPicker({ url: '{% url 'reporting:account_search' %}', value: '{% if selected_account %}{{ selected_account.id }}{% endif %}', label: '{% if selected_account %}{{ selected_account.code }} — {{ selected_account.name|escapejs }}{% endif %}' })">
+        <div class="relative" @click.outside="open = false" x-data="hesabbFilterPicker({ url: '{% url 'reporting:account_search' %}', listId: 'report-account-options', value: '{% if selected_account %}{{ selected_account.id }}{% endif %}', label: '{% if selected_account %}{{ selected_account.code }} — {{ selected_account.name|escapejs }}{% endif %}' })">
           <input type="hidden" name="account_id" :value="value">
-          <input type="text" x-model="q" @input.debounce.250ms="search()" @focus="search()"
+          <input type="text" x-model="q" @input.debounce.250ms="search()" @focus="search()" @blur="restoreLabel()"
                  @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
                  @keydown.enter.prevent="pick(results[active])" @keydown.escape="open = false"
-                 role="combobox" :aria-expanded="open" aria-autocomplete="list" autocomplete="off"
+                 role="combobox" :aria-expanded="open" :aria-controls="listId" :aria-activedescendant="activeOptionId()" aria-autocomplete="list" autocomplete="off"
                  placeholder="جست‌وجوی حساب با کد یا نام"
                  class="h-12 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
-          <ul x-show="open && results.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+          <ul x-show="open && results.length" x-cloak :id="listId" role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
             <template x-for="(p, i) in results" :key="p.id">
-              <li role="option" :aria-selected="i === active" @mousedown.prevent="pick(p)"
+              <li role="option" :id="listId + '-' + i" :aria-selected="i === active" @mousedown.prevent="pick(p)"
                   :class="i === active ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
                 <span class="text-[14px] font-bold text-ink" x-text="p.label || p.name"></span>
               </li>

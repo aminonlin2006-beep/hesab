@@ -5,7 +5,14 @@ no inline handlers); the row is hidden on paper itself.
 Review 1: the print-only label below states the document is an internal,
 non-tax invoice (architecture 3.6) on every page that prints itself through
 this component — the standalone print views carry their own label.
+Review 2: the print-only header below identifies the business (and the
+fiscal year when the page has one) on paper — base.html hides the app
+headers/sidebar in print, so without it a printed page carries no business
+name at all (treasury review pages, dashboard, count detail, transfers,
+warehouses, chart of accounts, contra balances, ...). active_business
+comes from the context processor, so it is present on every page.
 {% endcomment %}
+{% if active_business %}<p class="print-only print-header"><b>{{ active_business.name }}</b>{% if fy.name %}<span>سال مالی {{ fy.name }}</span>{% endif %}</p>{% endif %}
 <div class="print:hidden flex gap-2">
   <button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></button>
 </div>

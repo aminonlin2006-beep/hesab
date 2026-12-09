@@ -14,6 +14,8 @@ from django.views.decorators.http import require_GET, require_http_methods
 import datetime
 from apps.commerce.models import Party
 from apps.core.context_processors import get_request_business
+from apps.core.listing import account_number_norm_expr
+from apps.core.member_limits import allowed_warehouse_ids
 from apps.core.models import Business
 from apps.core.permissions import (
     PERM_ADD_ACCOUNT,
@@ -179,7 +181,9 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
             }
         )
 
-    items = search_items(business, q, unit, for_sale=True)
+    items = search_items(
+        business, q, unit, for_sale=True, warehouse_ids=allowed_warehouse_ids(request.user, business)
+    )
     if len(q) >= 2 and items["results"]:
         groups.append(
             {
@@ -248,19 +252,19 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
     # digits to users without view_profit_cost — searching the full number
     # would let them probe it. Such users may only match the visible suffix
     # (a query of at most 4 digits); the full number is searchable only
-    # with the permission. Both digit forms are matched: numbers saved
-    # before normalisation may still hold Persian digits.
+    # with the permission.
+    # Review 2: normalise the STORED number too — numbers saved before
+    # digit normalisation may hold Persian/Arabic digits, even mixed with
+    # ASCII, which neither digit form of the query can match.
     can_view_full = has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST)
     if can_view_full:
-        acc_qs = FinancialAccount.objects.filter(business=business).filter(
-            Q(name__icontains=q) | Q(account_number__icontains=digits)
-            | Q(account_number__icontains=to_persian_digits(digits))
-        )
+        acc_qs = FinancialAccount.objects.filter(business=business).annotate(
+            number_norm=account_number_norm_expr()
+        ).filter(Q(name__icontains=q) | Q(number_norm__icontains=digits))
     elif digits and len(digits) <= 4:
-        acc_qs = FinancialAccount.objects.filter(business=business).filter(
-            Q(name__icontains=q) | Q(account_number__iendswith=digits)
-            | Q(account_number__iendswith=to_persian_digits(digits))
-        )
+        acc_qs = FinancialAccount.objects.filter(business=business).annotate(
+            number_norm=account_number_norm_expr()
+        ).filter(Q(name__icontains=q) | Q(number_norm__iendswith=digits))
     else:
         acc_qs = FinancialAccount.objects.filter(business=business).filter(Q(name__icontains=q))
     acc_total = acc_qs.count()
