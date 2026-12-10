@@ -126,7 +126,16 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
             messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
 
     can_view_full = has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST)
-    accounts = FinancialAccount.objects.filter(business=business).order_by("account_type", "name")
+    from apps.core.listing import parse_sort, persian_letters_expr
+
+    # List-print fix: explicit sort. Default: name (Persian alphabetical),
+    # keeping the existing account-type grouping first.
+    account_sorts = {
+        "name": ("نام (الفبا)", ("account_type", persian_letters_expr("name"), "id")),
+        "name_desc": ("نام (عکس الفبا)", ("account_type", persian_letters_expr("name").desc(), "-id")),
+    }
+    sort_key, (_sort_label, sort_order) = parse_sort(request, account_sorts, "name")
+    accounts = FinancialAccount.objects.filter(business=business).order_by(*sort_order)
     account_type = request.GET.get("type", "")
     pick_turnover = request.GET.get("pick") == "turnover"
     if account_type in {FinancialAccount.TYPE_BANK, FinancialAccount.TYPE_CASH}:
@@ -214,13 +223,15 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
             "can_edit": can_edit,
             "can_policy": can_policy,
             "form_open": request.method == "POST",
-            "type_chips": [] if pick_turnover else chips(base, "type", [("", "همه"), ("cash", "صندوق‌ها"), ("bank", "حساب‌های بانکی"), ("petty", "تنخواه‌ها")], account_type, keep={"q": query}),
+            "type_chips": [] if pick_turnover else chips(base, "type", [("", "همه"), ("cash", "صندوق‌ها"), ("bank", "حساب‌های بانکی"), ("petty", "تنخواه‌ها")], account_type, keep={"q": query, "sort": sort_key}),
             # Review 1: the live search form must keep the selected account
             # type, or typing drops it (same pattern as the other lists).
             # Review 2: the turnover picker must also keep pick=turnover in
             # its search requests, or a search leaves picker mode.
             "filter_hidden": [("type", account_type)] + ([("pick", "turnover")] if pick_turnover else []),
             "list_columns": ["عنوان", "نوع", "شماره حساب", "مانده", "در راه"],
+            "sort_options": [(key, label) for key, (label, _order) in account_sorts.items()],
+            "sort_current": sort_key,
             "section": sec,
         },
     )
@@ -523,9 +534,23 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
         if normalized.isascii() and normalized.isdecimal() and len(normalized) <= 18:
             matches |= Q(number=int(normalized))
         transactions = transactions.filter(matches)
-    from apps.core.listing import paginate_list
+    from django.db.models import F
 
-    page_obj, pagination = paginate_list(request, transactions.order_by("-effective_date", "-id"))
+    from apps.core.listing import paginate_list, parse_sort, persian_letters_expr
+
+    # List-print fix: person-first rows + explicit sort. Default: newest first.
+    tx_sorts = {
+        "date_desc": ("جدیدترین اول", ("-effective_date", F("number").desc(nulls_last=True), "-id")),
+        "date_asc": ("قدیمی‌ترین اول", ("effective_date", F("number").asc(nulls_last=True), "id")),
+        "name": ("نام شخص (الفبا)", (persian_letters_expr("party__name"), F("number").asc(nulls_last=True), "id")),
+        "name_desc": ("نام شخص (عکس الفبا)", (persian_letters_expr("party__name").desc(), F("number").desc(nulls_last=True), "-id")),
+        "number": ("شمارهٔ سند (صعودی)", (F("number").asc(nulls_last=True), "id")),
+        "number_desc": ("شمارهٔ سند (نزولی)", (F("number").desc(nulls_last=True), "-id")),
+        "amount_desc": ("مبلغ (بیشترین اول)", ("-amount_rial", F("number").desc(nulls_last=True), "-id")),
+        "amount_asc": ("مبلغ (کمترین اول)", ("amount_rial", F("number").asc(nulls_last=True), "id")),
+    }
+    sort_key, (_sort_label, sort_order) = parse_sort(request, tx_sorts, "date_desc")
+    page_obj, pagination = paginate_list(request, transactions.order_by(*sort_order))
     transactions = list(page_obj.object_list)
 
     unit = business.display_currency
@@ -535,16 +560,19 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
         if t.tx_type == CashTransaction.TX_TRANSFER and t.destination_financial_account:
             counterpart = f"به {t.destination_financial_account.name}"
         account = t.financial_account.name if t.financial_account else "—"
-        number = fa_number(t.number) if t.number else "پیش‌نویس"
+        number_text = fa_number(t.number) if t.number else "پیش‌نویس"
         records.append(
             {
-                "title": f"{t.get_tx_type_display()} {number if t.number else ''}".strip(),
+                # List-print fix: the person/account is the row identity;
+                # the type + number is the muted second line. A row with
+                # no counterpart falls back to type + number as its title.
+                "title": counterpart or f"{t.get_tx_type_display()} {number_text}",
                 "url": reverse("treasury:tx_detail", args=[t.id]),
-                "meta": " · ".join(x for x in (counterpart, account if account != "—" else "") if x),
+                "meta": f"{t.get_tx_type_display()} {number_text}" + (f" · {account}" if account != "—" else ""),
                 "date": fa_date(t.effective_date),
                 "amount": fa_money(t.amount_rial, unit),
                 "badge": status_badge(t.status, t.get_status_display()),
-                "cells": [number, t.get_tx_type_display(), counterpart or "—", account, fa_date(t.effective_date), fa_money(t.amount_rial, unit)],
+                "cells": [counterpart or "—", number_text, t.get_tx_type_display(), account, fa_date(t.effective_date), fa_money(t.amount_rial, unit)],
                 "links": [("چاپ", reverse("treasury:tx_print", args=[t.id]))],
             }
         )
@@ -558,15 +586,17 @@ def cash_tx_list_view(request: HttpRequest) -> HttpResponse:
             "query": query,
             "group": group,
             "group_chips": _with_deleted_chip(
-                chips(reverse("treasury:tx_list"), "group", TX_FILTERS, group, keep={"q": query}),
-                reverse("treasury:tx_list"), {"group": group, "q": query}, show_deleted,
+                chips(reverse("treasury:tx_list"), "group", TX_FILTERS, group, keep={"q": query, "sort": sort_key}),
+                reverse("treasury:tx_list"), {"group": group, "q": query, "sort": sort_key}, show_deleted,
             ),
             # Review 2: the live search form must keep show=deleted while
             # the deleted-documents chip is active, or typing in q silently
             # swaps the deleted list back to the ordinary one.
             "filter_hidden": [("group", group)] + ([("show", "deleted")] if show_deleted else []),
             "pagination": pagination,
-            "list_columns": ["شماره", "نوع", "شخص یا حساب", "صندوق یا بانک", "تاریخ", "مبلغ"],
+            "list_columns": ["شخص یا حساب", "شماره", "نوع", "صندوق یا بانک", "تاریخ", "مبلغ"],
+            "sort_options": [(key, label) for key, (label, _order) in tx_sorts.items()],
+            "sort_current": sort_key,
             "section": section("treasury"),
         },
     )
