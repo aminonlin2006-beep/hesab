@@ -23,6 +23,7 @@ from apps.core.form_inputs import FormInputError, form_error_message, parse_form
 from apps.core.navigation import NAV_SECTIONS
 from apps.core.permissions import PERM_MANUAL_JOURNAL, PERM_OWNER_EQUITY, PERM_POST_DOCUMENT
 from apps.core.services import extract_client_ip, require_business_permission
+from apps.core.simple_mode import simple_mode_lock_redirect
 from apps.core.types import amount_in_words, format_jalali, today_tehran
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 from apps.ledger.models import Account
@@ -234,6 +235,11 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
     extra_perm = {"owner": PERM_OWNER_EQUITY, "free": PERM_MANUAL_JOURNAL}.get(group_key)
     if extra_perm:
         require_business_permission(request.user, business, extra_perm, resource_type="CashTransaction", ip_address=ip_addr)
+    if group_key == "free":
+        # «سایر دریافت و پرداخت» is an advanced nav item: locked in simple mode.
+        locked = simple_mode_lock_redirect(request, business)
+        if locked is not None:
+            return locked
     section = _section(group["section"])
     unit = business.display_currency
     fv = _form_values(request, tx_type)
