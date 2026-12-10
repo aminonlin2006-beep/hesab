@@ -26,7 +26,7 @@
     </div>
   {% endif %}
 
-  {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="شمارهٔ چک، صیاد، نام شخص یا بانک" query=query chips=kind_chips links_id="hesabb-filter-links-kind" %}
+  {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="شمارهٔ چک، صیاد، نام شخص یا بانک" query=query chips=kind_chips links_id="hesabb-filter-links-kind" sort_options=sort_options sort_current=sort_current %}
   {% include "components/list_filters.html" with chips=state_chips links_id="hesabb-filter-links-state" %}
 
   <div id="hesabb-list-results">
