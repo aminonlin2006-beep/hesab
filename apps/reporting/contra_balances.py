@@ -14,6 +14,7 @@ from apps.core.form_inputs import form_error_message, parse_form_date
 from apps.core.listing import fa_money, section
 from apps.core.permissions import PERM_VIEW_PROFIT_COST
 from apps.core.services import extract_client_ip, require_business_permission
+from apps.core.simple_mode import simple_mode_lock_redirect
 from apps.core.types import format_jalali, today_tehran
 from apps.ledger.models import Account, FiscalYear
 from apps.ledger.reports import trial_balance_report
@@ -40,6 +41,9 @@ def contra_balances_view(request: HttpRequest) -> HttpResponse:
         return redirect("core:business_select")
     require_business_permission(request.user, business, PERM_VIEW_PROFIT_COST, resource_type="Report",
                                 ip_address=extract_client_ip(request), action_label="contra_balances")
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
     error_message = ""
     date_to = today_tehran()
     raw = (request.GET.get("date_to") or "").strip()

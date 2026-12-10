@@ -23,6 +23,7 @@ from apps.core.form_inputs import FormInputError, form_error_message, parse_form
 from apps.core.navigation import NAV_SECTIONS
 from apps.core.permissions import PERM_MANUAL_JOURNAL, PERM_OWNER_EQUITY, PERM_POST_DOCUMENT
 from apps.core.services import extract_client_ip, require_business_permission
+from apps.core.simple_mode import simple_mode_lock_redirect
 from apps.core.types import amount_in_words, format_jalali, today_tehran
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 from apps.ledger.models import Account
@@ -220,13 +221,21 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
         copy_source = T.objects.filter(business=business, pk=int(request.GET["copy"])).first()
         if copy_source is not None and copy_source.tx_type not in TYPE_TO_GROUP:
             copy_source = None
-    tx_type = (
-        data.get("tx_type")
-        or request.GET.get("tx_type")
-        or (original.tx_type if original else "")
-        or (copy_source.tx_type if copy_source else "")
-        or T.TX_RECEIPT
-    )
+    # The prefill below overwrites form_values.tx_type with the edited/copied
+    # document's type, so the form will carry — and submit — the source
+    # document's type, not the requested one. Resolve that type first:
+    # otherwise ?copy=<free-entry>&tx_type=receipt would render the locked
+    # free-entry form in simple mode. (CodeRabbit PR #8 finding 1.)
+    if request.method == "GET" and (original is not None or copy_source is not None):
+        tx_type = original.tx_type if original is not None else copy_source.tx_type
+    else:
+        tx_type = (
+            data.get("tx_type")
+            or request.GET.get("tx_type")
+            or (original.tx_type if original else "")
+            or (copy_source.tx_type if copy_source else "")
+            or T.TX_RECEIPT
+        )
     if tx_type not in TYPE_TO_GROUP:
         tx_type = T.TX_RECEIPT
     group_key = TYPE_TO_GROUP[tx_type]
@@ -234,6 +243,11 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
     extra_perm = {"owner": PERM_OWNER_EQUITY, "free": PERM_MANUAL_JOURNAL}.get(group_key)
     if extra_perm:
         require_business_permission(request.user, business, extra_perm, resource_type="CashTransaction", ip_address=ip_addr)
+    if group_key == "free":
+        # «سایر دریافت و پرداخت» is an advanced nav item: locked in simple mode.
+        locked = simple_mode_lock_redirect(request, business)
+        if locked is not None:
+            return locked
     section = _section(group["section"])
     unit = business.display_currency
     fv = _form_values(request, tx_type)

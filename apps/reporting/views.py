@@ -30,6 +30,7 @@ from apps.core.services import (
     has_business_permission,
     require_business_permission,
 )
+from apps.core.simple_mode import simple_mode_lock_redirect
 from apps.core.types import format_jalali, jalali_to_gregorian
 from apps.ledger.models import FiscalYear
 from apps.ledger.services import create_fiscal_year
@@ -860,6 +861,9 @@ def reconciliation_report_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_REPORTS, resource_type="ReconciliationReport", ip_address=ip_addr
     )
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
     fiscal_years, fy, _, _, error, _, _ = _resolve_fy_and_dates(request, business)
     report = control_reconciliation_report(fiscal_year=fy) if fy else None
 
