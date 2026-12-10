@@ -23,11 +23,11 @@
     {% endif %}
 
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-      <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #16A34A">
+      <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #4F46E5">
         <span class="text-[12px] lg:text-[13px] text-ink-soft">جمع فروش خالص</span>
         <span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=report.total_net_sales unit=report.display_currency %}</span>
       </div>
-      <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #475569">
+      <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #4F46E5">
         <span class="text-[12px] lg:text-[13px] text-ink-soft">جمع بهای تمام‌شده</span>
         <span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=report.total_cogs unit=report.display_currency %}</span>
       </div>

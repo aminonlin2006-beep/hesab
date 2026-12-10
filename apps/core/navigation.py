@@ -7,13 +7,17 @@ from urllib.parse import parse_qsl
 
 from django.urls import reverse
 
+# Single brand accent (design audit F2, decided 2026-12-10): every section
+# uses brand-600 + tint #E0E7FF + dark #4338CA. Section identity lives in
+# the icon + label, not in a per-section colour. Keep the color/tint/dark
+# keys so templates keep working through the same variables.
 NAV_SECTIONS: list[dict[str, Any]] = [
     {
         "id": "sales",
         "label": "فروش",
-        "color": "#16A34A",
-        "tint": "#DCFCE7",
-        "dark": "#15803D",
+        "color": "#4F46E5",
+        "tint": "#E0E7FF",
+        "dark": "#4338CA",
         "icon": "receipt",
         "items": [
             {"label": "فاکتور فروش", "url_name": "commerce:invoice_create", "query": "type=sales", "perm": "post_document", "icon": "doc"},
@@ -27,9 +31,9 @@ NAV_SECTIONS: list[dict[str, Any]] = [
     {
         "id": "treasury",
         "label": "دریافت و پرداخت",
-        "color": "#2563EB",
-        "tint": "#DBEAFE",
-        "dark": "#1D4ED8",
+        "color": "#4F46E5",
+        "tint": "#E0E7FF",
+        "dark": "#4338CA",
         "icon": "swap",
         "items": [
             {"label": "دریافت", "url_name": "treasury:tx_create", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow"},
@@ -45,9 +49,9 @@ NAV_SECTIONS: list[dict[str, Any]] = [
     {
         "id": "stock",
         "label": "کالا و انبار",
-        "color": "#7C3AED",
-        "tint": "#EDE9FE",
-        "dark": "#6D28D9",
+        "color": "#4F46E5",
+        "tint": "#E0E7FF",
+        "dark": "#4338CA",
         "icon": "box",
         "items": [
             {"label": "کالاها و خدمات", "url_name": "inventory:item_list", "query": "", "perm": "view_reports", "icon": "box"},
@@ -61,9 +65,9 @@ NAV_SECTIONS: list[dict[str, Any]] = [
     {
         "id": "people",
         "label": "اشخاص",
-        "color": "#DB2777",
-        "tint": "#FCE7F3",
-        "dark": "#BE185D",
+        "color": "#4F46E5",
+        "tint": "#E0E7FF",
+        "dark": "#4338CA",
         "icon": "users",
         "items": [
             {"label": "فهرست اشخاص", "url_name": "commerce:party_list", "query": "", "perm": "view_reports", "icon": "users"},
@@ -75,9 +79,9 @@ NAV_SECTIONS: list[dict[str, Any]] = [
     {
         "id": "bank",
         "label": "بانک و صندوق",
-        "color": "#0891B2",
-        "tint": "#CFFAFE",
-        "dark": "#0E7490",
+        "color": "#4F46E5",
+        "tint": "#E0E7FF",
+        "dark": "#4338CA",
         "icon": "bank",
         "items": [
             {"label": "حساب‌های بانکی", "url_name": "treasury:account_list", "query": "type=bank", "perm": "view_reports", "icon": "bank"},
@@ -94,9 +98,9 @@ NAV_SECTIONS: list[dict[str, Any]] = [
     {
         "id": "purchase",
         "label": "خرید و هزینه",
-        "color": "#EA580C",
-        "tint": "#FFEDD5",
-        "dark": "#C2410C",
+        "color": "#4F46E5",
+        "tint": "#E0E7FF",
+        "dark": "#4338CA",
         "icon": "cart",
         "items": [
             {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "doc"},
@@ -110,9 +114,9 @@ NAV_SECTIONS: list[dict[str, Any]] = [
     {
         "id": "reports",
         "label": "گزارش‌ها",
-        "color": "#D97706",
-        "tint": "#FEF3C7",
-        "dark": "#B45309",
+        "color": "#4F46E5",
+        "tint": "#E0E7FF",
+        "dark": "#4338CA",
         "icon": "chart",
         "items": [
             {"label": "سود و زیان", "url_name": "reporting:management", "query": "section=income", "perm": "view_profit_cost", "icon": "chart"},
@@ -146,9 +150,9 @@ NAV_SECTIONS: list[dict[str, Any]] = [
     {
         "id": "tools",
         "label": "ابزارها",
-        "color": "#0F766E",
-        "tint": "#CCFBF1",
-        "dark": "#115E59",
+        "color": "#4F46E5",
+        "tint": "#E0E7FF",
+        "dark": "#4338CA",
         "icon": "grid",
         "items": [
             {"label": "اطلاعات اول دوره", "url_name": "treasury:opening_balance", "query": "", "perm": "manual_journal", "icon": "doc"},
@@ -161,9 +165,9 @@ NAV_SECTIONS: list[dict[str, Any]] = [
     {
         "id": "settings",
         "label": "تنظیمات",
-        "color": "#475569",
-        "tint": "#E2E8F0",
-        "dark": "#334155",
+        "color": "#4F46E5",
+        "tint": "#E0E7FF",
+        "dark": "#4338CA",
         "icon": "gear",
         "items": [
             {"label": "اطلاعات کسب‌وکار", "url_name": "core:settings", "query": "", "perm": "manage_settings", "icon": "gear"},
@@ -174,18 +178,18 @@ NAV_SECTIONS: list[dict[str, Any]] = [
 ]
 
 QUICK_ACTIONS: list[dict[str, str]] = [
-    {"label": "فاکتور فروش", "url_name": "commerce:invoice_create", "query": "type=sales", "perm": "post_document", "icon": "receipt", "color": "#16A34A", "tint": "#DCFCE7"},
-    {"label": "فروش نقدی", "url_name": "commerce:invoice_create", "query": "type=sales&mode=cash", "perm": "post_document", "icon": "cash", "color": "#0891B2", "tint": "#CFFAFE"},
-    {"label": "دریافت", "url_name": "treasury:tx_create", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow", "color": "#2563EB", "tint": "#DBEAFE"},
-    {"label": "پرداخت", "url_name": "treasury:tx_create", "query": "tx_type=payment", "perm": "post_document", "icon": "outArrow", "color": "#EA580C", "tint": "#FFEDD5"},
-    {"label": "ثبت هزینه", "url_name": "treasury:tx_create", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc", "color": "#DB2777", "tint": "#FCE7F3"},
+    {"label": "فاکتور فروش", "url_name": "commerce:invoice_create", "query": "type=sales", "perm": "post_document", "icon": "receipt", "color": "#4F46E5", "tint": "#E0E7FF"},
+    {"label": "فروش نقدی", "url_name": "commerce:invoice_create", "query": "type=sales&mode=cash", "perm": "post_document", "icon": "cash", "color": "#4F46E5", "tint": "#E0E7FF"},
+    {"label": "دریافت", "url_name": "treasury:tx_create", "query": "tx_type=receipt", "perm": "post_document", "icon": "inArrow", "color": "#4F46E5", "tint": "#E0E7FF"},
+    {"label": "پرداخت", "url_name": "treasury:tx_create", "query": "tx_type=payment", "perm": "post_document", "icon": "outArrow", "color": "#4F46E5", "tint": "#E0E7FF"},
+    {"label": "ثبت هزینه", "url_name": "treasury:tx_create", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc", "color": "#4F46E5", "tint": "#E0E7FF"},
 ]
 
 QUICK_SHEET_ACTIONS: list[dict[str, str]] = [
     *QUICK_ACTIONS,
-    {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "cart", "color": "#EA580C", "tint": "#FFEDD5"},
-    {"label": "انتقال وجه", "url_name": "treasury:tx_create", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap", "color": "#2563EB", "tint": "#DBEAFE"},
-    {"label": "برگشت از فروش (انتخاب فاکتور)", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret", "color": "#16A34A", "tint": "#DCFCE7"},
+    {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "cart", "color": "#4F46E5", "tint": "#E0E7FF"},
+    {"label": "انتقال وجه", "url_name": "treasury:tx_create", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap", "color": "#4F46E5", "tint": "#E0E7FF"},
+    {"label": "برگشت از فروش (انتخاب فاکتور)", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret", "color": "#4F46E5", "tint": "#E0E7FF"},
     {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "book", "color": "#4F46E5", "tint": "#E0E7FF", "advanced": True},
 ]
 
@@ -239,7 +243,7 @@ def assembled_sections(business: Any = None) -> list[dict[str, Any]]:
         for item in spec.nav_items:
             target = module_section(business, spec.id, item.get("section", spec.id))
             if target not in by_id:
-                new = {"id": target, "label": spec.label, "color": "#475569", "tint": "#F1F5F9", "dark": "#334155", "icon": "list", "items": [], "module": spec.id}
+                new = {"id": target, "label": spec.label, "color": "#4F46E5", "tint": "#E0E7FF", "dark": "#4338CA", "icon": "list", "items": [], "module": spec.id}
                 sections.append(new)
                 by_id[target] = new
             by_id[target]["items"].append({**item, "module": spec.id})
