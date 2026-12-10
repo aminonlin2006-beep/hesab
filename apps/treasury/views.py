@@ -226,24 +226,40 @@ def financial_account_list_view(request: HttpRequest) -> HttpResponse:
     )
 
 
-def _turnover_rows(business, fa):
+def _turnover_rows(business, fa, date_from=None, date_to=None):
     """Shared by the turnover page and its print view: movements with the
-    running settled balance (the same running-balance computation)."""
+    running settled balance (the same running-balance computation).
+
+    With a date range, the running balance starts from the settled
+    balance of all movements before date_from (the opening balance of
+    the range), so a filtered page never restarts the balance at zero.
+    Returns (rows, settled_balance, in_transit_balance, opening_settled).
+    """
     movements = list(
         CashMovement.objects.filter(business=business, financial_account=fa).order_by(
             "effective_date", "id"
         )
     )
+    opening_settled = 0
     running_settled = 0
     rows = []
     for mv in movements:
         if mv.bucket == CashMovement.BUCKET_SETTLED:
-            running_settled += mv.amount_rial if mv.direction == CashMovement.DIR_IN else -mv.amount_rial
-        rows.append({"mv": mv, "running_settled": running_settled})
+            delta = mv.amount_rial if mv.direction == CashMovement.DIR_IN else -mv.amount_rial
+        else:
+            delta = 0
+        if date_from is not None and mv.effective_date < date_from:
+            opening_settled += delta
+            continue
+        if date_to is not None and mv.effective_date > date_to:
+            continue
+        running_settled += delta
+        rows.append({"mv": mv, "running_settled": opening_settled + running_settled})
     return (
         rows,
         get_financial_account_balance(fa, bucket=CashMovement.BUCKET_SETTLED),
         get_financial_account_balance(fa, bucket=CashMovement.BUCKET_IN_TRANSIT),
+        opening_settled,
     )
 
 
@@ -264,7 +280,59 @@ def financial_account_turnover_view(request: HttpRequest, account_id: int) -> Ht
     )
 
     fa = get_object_or_404(FinancialAccount, pk=account_id, business=business)
-    rows, settled_balance, in_transit_balance = _turnover_rows(business, fa)
+
+    # Phase 3 (UI redesign §3): visible Jalali date-range filter; an
+    # invalid date shows an error and falls back to the full list.
+    raw_from = (request.GET.get("date_from") or "").strip()
+    raw_to = (request.GET.get("date_to") or "").strip()
+    date_from = date_to = None
+    error = ""
+    try:
+        if raw_from:
+            date_from = jalali_to_gregorian(raw_from)
+        if raw_to:
+            date_to = jalali_to_gregorian(raw_to)
+    except ValueError:
+        error = "فرمت تاریخ شمسی نامعتبر است (مثال: 1405/01/01)."
+        date_from = date_to = None
+    if date_from is not None and date_to is not None and date_from > date_to:
+        error = "تاریخ «از» نمی‌تواند بعد از تاریخ «تا» باشد."
+        date_from = date_to = None
+
+    rows, settled_balance, in_transit_balance, opening_settled = _turnover_rows(
+        business, fa, date_from=date_from, date_to=date_to
+    )
+
+    export_fmt = request.GET.get("export")
+    if export_fmt in ("csv", "xlsx"):
+        from apps.core.doclinks import doc_title
+        from apps.reporting.exporters import export_report_bytes
+
+        headers = ["تاریخ", "سرفصل", "جهت", "روش", "مبلغ (ریال)", "مانده قطعی تجمعی (ریال)", "مبدأ"]
+        export_rows = [
+            [
+                format_jalali(r["mv"].effective_date, persian_digits=False),
+                r["mv"].get_bucket_display(),
+                r["mv"].get_direction_display(),
+                r["mv"].get_method_display(),
+                r["mv"].amount_rial,
+                r["running_settled"],
+                doc_title(r["mv"].source_type, r["mv"].source_id),
+            ]
+            for r in rows
+        ]
+        payload, content_type, ext = export_report_bytes(
+            business=business,
+            actor=request.user,
+            report_key="account_turnover",
+            file_format=export_fmt,
+            headers=headers,
+            rows=export_rows,
+            ip_address=extract_client_ip(request),
+        )
+        resp = HttpResponse(payload, content_type=content_type)
+        resp["Content-Disposition"] = f'attachment; filename="account_turnover_{fa.id}.{ext}"'
+        return resp
 
     return render(
         request,
@@ -275,6 +343,11 @@ def financial_account_turnover_view(request: HttpRequest, account_id: int) -> Ht
             "rows": rows,
             "settled_balance": settled_balance,
             "in_transit_balance": in_transit_balance,
+            "opening_settled": opening_settled,
+            "date_filtered": date_from is not None or date_to is not None,
+            "raw_from": raw_from,
+            "raw_to": raw_to,
+            "error": error,
         },
     )
 
@@ -297,7 +370,30 @@ def financial_account_turnover_print_view(request: HttpRequest, account_id: int)
     )
 
     fa = get_object_or_404(FinancialAccount, pk=account_id, business=business)
-    rows, settled_balance, in_transit_balance = _turnover_rows(business, fa)
+
+    # CodeRabbit review 2 on PR #5, Major: the print link used to drop the
+    # selected date range, so the print showed every movement while the
+    # page showed the filtered range. Parse the same dates (same
+    # validation as the display view) and pass them to _turnover_rows.
+    raw_from = (request.GET.get("date_from") or "").strip()
+    raw_to = (request.GET.get("date_to") or "").strip()
+    date_from = date_to = None
+    error = ""
+    try:
+        if raw_from:
+            date_from = jalali_to_gregorian(raw_from)
+        if raw_to:
+            date_to = jalali_to_gregorian(raw_to)
+    except ValueError:
+        error = "فرمت تاریخ شمسی نامعتبر است (مثال: 1405/01/01)."
+        date_from = date_to = None
+    if date_from is not None and date_to is not None and date_from > date_to:
+        error = "تاریخ «از» نمی‌تواند بعد از تاریخ «تا» باشد."
+        date_from = date_to = None
+
+    rows, settled_balance, in_transit_balance, opening_settled = _turnover_rows(
+        business, fa, date_from=date_from, date_to=date_to
+    )
     return render(
         request,
         "treasury/account_turnover_print.html",
@@ -307,7 +403,13 @@ def financial_account_turnover_print_view(request: HttpRequest, account_id: int)
             "rows": rows,
             "settled_balance": settled_balance,
             "in_transit_balance": in_transit_balance,
+            "opening_settled": opening_settled,
+            "date_filtered": date_from is not None or date_to is not None,
+            "raw_from": raw_from,
+            "raw_to": raw_to,
+            "error": error,
             "doc_title": f"گردش {fa.name}",
+            "page_size": "A4",
             "back_url": reverse("treasury:account_turnover", args=[fa.id]),
         },
     )
@@ -620,7 +722,8 @@ def cash_tx_detail_view(request: HttpRequest, tx_id: int) -> HttpResponse:
 @login_required
 @require_GET
 def cash_tx_print_view(request: HttpRequest, tx_id: int) -> HttpResponse:
-    """Phase 2: standalone A4 print of one receipt/payment document."""
+    """Phase 2: standalone A5 print of one receipt/payment document
+    (UI redesign phase 2, audit §4.2: receipts/payments print A5 portrait)."""
     business, _ = get_request_business(request)
     if business is None:
         return redirect("core:business_select")
@@ -656,6 +759,7 @@ def cash_tx_print_view(request: HttpRequest, tx_id: int) -> HttpResponse:
             "amount_words": amount_in_words(tx.amount_rial, business.display_currency),
             "doc_title": f"{tx.get_tx_type_display()} {number}".strip(),
             "doc_date": tx.effective_date,
+            "page_size": "A5",
             "section_dark": listing_section("treasury").get("dark", "#4F46E5"),
             "back_url": reverse("treasury:tx_detail", args=[tx.id]),
         },

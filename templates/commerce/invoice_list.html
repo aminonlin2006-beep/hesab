@@ -15,7 +15,7 @@
   {% if not pick_return and "post_document" in user_permissions %}
     <div class="grid grid-cols-2 sm:flex gap-2">
       {% if inv_type != "purchase" and inv_type != "purchase_return" %}
-        <a href="{% url 'commerce:invoice_create' %}?type=sales" class="min-h-[44px] px-4 rounded-field text-white text-[14px] font-bold flex items-center justify-center" style="background-color: {{ section.dark }}">+ فاکتور فروش</a>
+        <a href="{% url 'commerce:invoice_create' %}?type=sales" class="bg-emerald-700 hover:bg-emerald-800 min-h-[44px] px-4 rounded-field text-white text-[14px] font-bold flex items-center justify-center">+ فاکتور فروش</a>
         <a href="{% url 'commerce:invoice_create' %}?type=sales&mode=cash" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center">+ فروش نقدی</a>
       {% endif %}
       {% if inv_type != "sales" and inv_type != "sales_return" %}

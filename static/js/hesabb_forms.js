@@ -411,6 +411,54 @@
       downloadWatchdog(link, restoreLink);
     }, false);
 
+    // Phase 1 UI redesign: dashboard-alert dismiss (delegated, no inline
+    // onclick — strict CSP). Optimistic removal: the box disappears at once
+    // and comes back with an error toast if the POST fails, so a failed
+    // dismiss is never silent.
+    document.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('[data-hesabb-dismiss-alert]') : null;
+      if (!btn || e.defaultPrevented) return;
+      if ((e.button !== undefined && e.button !== 0) || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      var box = btn.closest('[data-hesabb-alert-box]');
+      if (!box) return;
+      var url = btn.getAttribute('data-dismiss-url');
+      if (!url) return;
+      e.preventDefault();
+      if (btn.getAttribute('aria-busy') === 'true') return;
+      btn.setAttribute('aria-busy', 'true');
+      var parent = box.parentNode;
+      var next = box.nextSibling;
+      var section = box.closest('[data-hesabb-alerts-section]');
+      var sectionHidden = false;
+      parent.removeChild(box);
+      if (section && !section.querySelector('[data-hesabb-alert-box]')) {
+        section.style.display = 'none';
+        sectionHidden = true;
+      }
+      var token = document.querySelector('input[name=csrfmiddlewaretoken]');
+      var body = new FormData();
+      body.append('alert_type', btn.getAttribute('data-alert-type') || '');
+      var entityKey = btn.getAttribute('data-entity-key');
+      if (entityKey) body.append('entity_key', entityKey);
+      var signature = btn.getAttribute('data-signature');
+      if (signature) body.append('signature', signature);
+      hesabbPostJson(url, body, token).then(function (resp) {
+        if (!resp) throw new Error('no response');
+        if (!resp.ok) {
+          return resp.json().then(function (data) {
+            throw new Error((data && data.error) || NET_ERROR_MSG);
+          }, function () { throw new Error(NET_ERROR_MSG); });
+        }
+      }).catch(function (err) {
+        // Restore the box (and its section) and say so — never silent.
+        if (next) parent.insertBefore(box, next); else parent.appendChild(box);
+        if (sectionHidden) section.style.display = '';
+        window.hesabbToast(err && err.message ? err.message : NET_ERROR_MSG, 'error');
+      }).finally(function () {
+        btn.removeAttribute('aria-busy');
+      });
+    }, false);
+
     window.addEventListener('pageshow', function () {
       document.querySelectorAll('form[aria-busy="true"]').forEach(function (f) { f.removeAttribute('data-download-pending'); restoreForm(f); });
       document.querySelectorAll('a[data-download][aria-busy="true"]').forEach(function (l) { l.removeAttribute('data-download-pending'); restoreLink(l); });
@@ -1347,6 +1395,27 @@
       var input = e.target && e.target.closest ? e.target.closest('[data-hesabb-shrink]') : null;
       if (input) window.hesabbShrinkUpload(input);
     });
+  }
+
+  // UI redesign phase 2 (§4.2): the combined receipt/payment preview
+  // posts action=review with ?print=1 and lands on the review page with
+  // data-hesabb-auto-print — open the print dialog once the page (and
+  // its fonts) is ready. Only that marker triggers it; every other
+  // review page is unaffected. The typeof guard keeps this boot code
+  // harmless where document.querySelector is unavailable (the minimal
+  // fake-DOM harnesses for the download-toast tests only provide
+  // querySelectorAll): in a real browser querySelector always exists,
+  // so the feature is unchanged there.
+  if (!window.hesabbAutoPrint && typeof document.querySelector === 'function' && document.querySelector('[data-hesabb-auto-print]')) {
+    window.hesabbAutoPrint = true;
+    var doAutoPrint = function () { window.print(); };
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function () { setTimeout(doAutoPrint, 50); });
+    } else if (document.readyState === 'complete') {
+      setTimeout(doAutoPrint, 50);
+    } else {
+      window.addEventListener('load', function () { setTimeout(doAutoPrint, 50); });
+    }
   }
 })();
 

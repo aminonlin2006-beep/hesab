@@ -4,7 +4,7 @@
 {% block desktop_page_title %}پیشخوان{% endblock %}
 
 {% block mobile_header %}
-<div class="lg:hidden bg-brand-900 text-white px-5 pt-4 pb-[70px] -mx-0 print:hidden">
+<div class="lg:hidden bg-brand-900 text-white px-5 pt-4 pb-4 -mx-0 print:hidden">
   <div class="flex items-center justify-between gap-3">
     <div class="flex flex-col gap-0.5 min-w-0">
       <span class="text-[13px] text-[#C7D2FE] truncate">{{ active_business.name|default:"کسب‌وکار" }}</span>
@@ -43,22 +43,22 @@
 {% block content %}
 <div class="space-y-5">
   {% if kpis %}
-    <div class="-mt-[62px] lg:mt-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3.5">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3.5">
       {% include "components/summary_card.html" with label="موجودی بانک و صندوق" amount=cash_bank_total unit=kpis.display_currency accent="#0891B2" unit_color="#0E7490" %}
       {% include "components/summary_card.html" with label="فروش امروز" amount=kpis.today_sales unit=kpis.display_currency accent="#16A34A" unit_color="#15803D" %}
       {% include "components/summary_card.html" with label="طلب از مشتریان" amount=kpis.total_receivables unit=kpis.display_currency accent="#DB2777" unit_color="#BE185D" %}
       {% include "components/summary_card.html" with label="بدهی به تأمین‌کنندگان" amount=kpis.total_payables unit=kpis.display_currency accent="#EA580C" unit_color="#C2410C" %}
     </div>
 
-    <div class="space-y-2">
+    <div class="space-y-2 print:hidden" data-hesabb-alerts-section>
       {% if kpis.any_negative_cash %}
-        {% include "components/confirm_box.html" with tone="danger" title="هشدار ماندهٔ منفی وجه" message="دست‌کم یک صندوق یا حساب بانکی دارای ماندهٔ منفی است." %}
+        {% include "components/confirm_box.html" with tone="danger" title="هشدار ماندهٔ منفی وجه" message="دست‌کم یک صندوق یا حساب بانکی دارای ماندهٔ منفی است." dismiss_type="negative_cash" dismiss_signature=alert_signatures.negative_cash %}
       {% endif %}
       {% if kpis.negative_stock_count > 0 %}
-        {% include "components/confirm_box.html" with tone="danger" title="هشدار موجودی منفی کالا" message="تعدادی از کالاها دارای موجودی منفی هستند." %}
+        {% include "components/confirm_box.html" with tone="danger" title="هشدار موجودی منفی کالا" message="تعدادی از کالاها دارای موجودی منفی هستند." dismiss_type="negative_stock" dismiss_signature=alert_signatures.negative_stock %}
       {% endif %}
       {% if "view_profit_cost" in user_permissions and kpis.provisional_lines_count > 0 %}
-        {% include "components/confirm_box.html" with tone="warning" title="هشدار بهای موقت" message="برخی ردیف‌های فروش با بهای موقت ثبت شده‌اند و پس از خرید بعدی تسویه می‌شوند." %}
+        {% include "components/confirm_box.html" with tone="warning" title="هشدار بهای موقت" message="برخی ردیف‌های فروش با بهای موقت ثبت شده‌اند و پس از خرید بعدی تسویه می‌شوند." dismiss_type="provisional_cost" dismiss_signature=alert_signatures.provisional_cost %}
       {% endif %}
     </div>
   {% endif %}
@@ -94,25 +94,28 @@
     </section>
   {% endif %}
   {% if due_reminders %}
-    <section class="bg-surface rounded-card p-4 shadow-[0_2px_8px_rgba(30,27,75,0.05)] border-r-4 border-[#B45309]">
+    <section class="bg-surface rounded-card p-4 shadow-[0_2px_8px_rgba(30,27,75,0.05)] border-r-4 border-[#B45309]" data-hesabb-alerts-section>
       {% include "components/section_header.html" with title="یادآوری تسویه" %}
       <div class="flex flex-col">
         {% for r in due_reminders %}
-        <a href="{{ r.url }}" class="min-h-[48px] py-1.5 flex items-center justify-between gap-3 border-b border-line last:border-0 text-[14px]">
-          <span class="flex flex-col min-w-0"><span class="font-bold text-ink truncate">{{ r.title }}</span><span class="text-[12px] text-ink-muted">{% if r.days_left < 0 %}{{ r.days_left|stringformat:"d"|slice:"1:"|fa_digits }} روز گذشته از موعد{% elif r.days_left == 0 %}موعد امروز است{% else %}{{ r.days_left|fa_digits }} روز مانده · {{ r.due }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
-          <span class="whitespace-nowrap {% if r.days_left < 0 %}text-[#B91C1C] font-bold{% else %}text-ink-soft{% endif %}">{{ r.amount }}</span>
-        </a>
+        <div data-hesabb-alert-box class="min-h-[48px] py-1.5 flex items-center justify-between gap-3 border-b border-line last:border-0 text-[14px]">
+          <a href="{{ r.url }}" class="flex-1 min-w-0 flex items-center justify-between gap-3">
+            <span class="flex flex-col min-w-0"><span class="font-bold text-ink truncate">{{ r.title }}</span><span class="text-[12px] text-ink-muted">{% if r.days_left < 0 %}{{ r.days_left|stringformat:"d"|slice:"1:"|fa_digits }} روز گذشته از موعد{% elif r.days_left == 0 %}موعد امروز است{% else %}{{ r.days_left|fa_digits }} روز مانده · {{ r.due }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
+            <span class="whitespace-nowrap {% if r.days_left < 0 %}text-[#B91C1C] font-bold{% else %}text-ink-soft{% endif %}">{{ r.amount }}</span>
+          </a>
+          <button type="button" data-hesabb-dismiss-alert data-alert-type="due_reminder" data-entity-key="{{ r.id }}" data-dismiss-url="{% url 'core:dashboard_alert_dismiss' %}" aria-label="بستن هشدار" class="shrink-0 w-11 h-11 flex items-center justify-center rounded-full">{% include "components/icon.html" with name="close" size="20" %}</button>
+        </div>
         {% endfor %}
       </div>
     </section>
   {% endif %}
   {% if low_stock %}
-    <section class="bg-surface rounded-card p-4 shadow-[0_2px_8px_rgba(30,27,75,0.05)]">
+    <section class="bg-surface rounded-card p-4 shadow-[0_2px_8px_rgba(30,27,75,0.05)]" data-hesabb-alerts-section>
       {% url "inventory:item_list" as items_url %}
       {% include "components/section_header.html" with title="کالای رو به اتمام" action_url=items_url action_label="همهٔ کالاها" %}
       <div class="flex flex-col">
         {% for it in low_stock %}
-        <div class="min-h-[44px] flex items-center justify-between gap-3 border-b border-line last:border-0 text-[14px]"><span class="font-bold text-ink">{{ it.name }}</span><span class="whitespace-nowrap {% if it.short %}text-[#B91C1C] font-bold{% else %}text-ink-soft{% endif %}">{{ it.qty }} {{ it.unit }} <span class="text-[12px] text-ink-soft">(نقطهٔ سفارش {{ it.reorder }})</span></span></div>
+        <div data-hesabb-alert-box class="min-h-[44px] flex items-center justify-between gap-3 border-b border-line last:border-0 text-[14px]"><span class="font-bold text-ink">{{ it.name }}</span><span class="whitespace-nowrap {% if it.short %}text-[#B91C1C] font-bold{% else %}text-ink-soft{% endif %}">{{ it.qty }} {{ it.unit }} <span class="text-[12px] text-ink-soft">(نقطهٔ سفارش {{ it.reorder }})</span></span><button type="button" data-hesabb-dismiss-alert data-alert-type="low_stock_item" data-entity-key="{{ it.id }}" data-dismiss-url="{% url 'core:dashboard_alert_dismiss' %}" aria-label="بستن هشدار" class="shrink-0 w-11 h-11 flex items-center justify-center rounded-full">{% include "components/icon.html" with name="close" size="20" %}</button></div>
         {% endfor %}
       </div>
     </section>

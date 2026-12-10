@@ -32,12 +32,12 @@
       {% include "components/field_jdate.html" with value=today_jalali input_id="reverse-date" label="تاریخ معکوس" name="reverse_date_jalali" %}
       <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>دلیل</span>
         <input type="text" name="reason" required class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
-      <button type="button" x-show="!confirmReverse" @click="confirmReverse = true" class="min-h-[48px] rounded-cta border-2 border-[#B45309] text-[#B45309] text-[14px] font-extrabold">معکوس کردن اطلاعات اول دوره</button>
+      <button type="button" x-show="!confirmReverse" @click="confirmReverse = true" class="min-h-[48px] rounded-cta border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] text-[14px] font-extrabold">معکوس کردن اطلاعات اول دوره</button>
       <div x-show="confirmReverse" x-cloak class="flex flex-col gap-2.5">
         {% include "components/confirm_box.html" with tone="danger" title="معکوس کردن اطلاعات اول دوره" message="سند اول دوره با تاریخ انتخاب‌شده معکوس می‌شود و می‌توانید دوباره اطلاعات اول دوره را ثبت کنید." %}
         <div class="grid grid-cols-2 gap-2.5">
           <button type="button" @click="confirmReverse = false" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155]">انصراف</button>
-          <button type="submit" class="min-h-[48px] rounded-cta bg-[#B45309] text-white text-[14px] font-extrabold">بله، معکوس شود</button>
+          <button type="submit" class="min-h-[48px] rounded-cta bg-[#B91C1C] text-white text-[14px] font-extrabold">بله، معکوس شود</button>
         </div>
       </div>
     </form>
@@ -107,7 +107,7 @@
     </section>
 
     <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
-      <button type="submit" name="action" value="review" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+      <button type="submit" name="action" value="review" class="bg-emerald-700 hover:bg-emerald-800 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2">
         <span>ادامه و بازبینی</span>{% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
       </button>
     </div>

@@ -9,12 +9,12 @@
       </div>
       {% if al.status != 'active' %}<span class="text-[12px] text-ink-muted">لغو شد{% if al.reason %}: {{ al.reason }}{% endif %}</span>{% endif %}
       {% if al.release_url %}
-        <button type="button" x-show="!releasing" @click="releasing = true" class="self-start min-h-[40px] px-3 rounded-field bg-bg text-[13px] font-bold text-[#B45309]">لغو این تسویه</button>
+        <button type="button" x-show="!releasing" @click="releasing = true" class="self-start min-h-[40px] px-3 rounded-field bg-bg text-[13px] font-bold text-[#B91C1C]">لغو این تسویه</button>
         <form x-show="releasing" x-cloak method="post" action="{{ al.release_url }}" class="grid grid-cols-[1fr_auto_auto] gap-2">
           {% csrf_token %}
           <input type="text" name="reason" required placeholder="دلیل لغو" aria-label="دلیل لغو" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
           <button type="button" @click="releasing = false" class="min-h-[44px] px-3 rounded-field border border-[#CBD5E1] text-[13px] font-bold text-[#334155]">انصراف</button>
-          <button type="submit" class="min-h-[44px] px-3 rounded-field bg-[#B45309] text-white text-[13px] font-bold">لغو</button>
+          <button type="submit" class="min-h-[44px] px-3 rounded-field bg-[#B91C1C] text-white text-[13px] font-bold">لغو</button>
         </form>
       {% endif %}
     </div>

@@ -7,14 +7,14 @@
 <div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
   {% include "components/page_header.html" with title="سوابق فعالیت کاربران" subtitle="فقط خواندنی؛ هیچ رویدادی ویرایش یا حذف نمی‌شود" dark_bg=section.dark %}
   {% include "components/print_button.html" %}
-  <form method="get" hx-get="{% url 'core:audit_list' %}" hx-target="#audit-table-container" hx-push-url="true" hx-disabled-elt="#audit-filter-submit" hx-trigger="input changed delay:300ms from:input[name='event_type'], change from:select[name='status']" class="bg-surface rounded-card p-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2.5">
+  <form method="get" hx-get="{% url 'core:audit_list' %}" hx-target="#audit-table-container" hx-push-url="true" hx-disabled-elt="#audit-filter-submit" hx-trigger="input changed delay:300ms from:input[name='event_type'], change from:select[name='status']" class="bg-surface rounded-card p-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2.5 print:hidden">
     <select name="status" aria-label="وضعیت" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[14px] text-ink bg-surface">
       <option value="">همهٔ وضعیت‌ها</option>
       <option value="success" {% if status_filter == 'success' %}selected{% endif %}>انجام شد</option>
       <option value="rejected" {% if status_filter == 'rejected' %}selected{% endif %}>رد شد</option>
     </select>
     <input type="text" name="event_type" value="{{ event_type_filter }}" placeholder="کد رویداد، مثلاً invoice" aria-label="کد رویداد" dir="ltr" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface text-right">
-    <button type="submit" id="audit-filter-submit" class="min-h-[44px] px-4 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[13.5px] font-bold"><span class="htmx-indicator" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="display:inline-block;vertical-align:middle;flex-shrink:0"><circle cx="12" cy="12" r="9" opacity="0.25"></circle><path d="M12 3a9 9 0 0 1 9 9"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"/></path></svg></span>فیلتر</button>
+    <button type="submit" id="audit-filter-submit" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-ink text-[13.5px] font-bold"><span class="htmx-indicator" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="display:inline-block;vertical-align:middle;flex-shrink:0"><circle cx="12" cy="12" r="9" opacity="0.25"></circle><path d="M12 3a9 9 0 0 1 9 9"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"/></path></svg></span>فیلتر</button>
   </form>
   <div id="audit-table-container">
     {% include "core/partials/audit_table.html" %}

@@ -1,4 +1,31 @@
 {% load hesabb_tags %}
+{% if section.locked %}
+{# Phase 3 (§1.3): locked section in simple mode — greyed, taps go to Settings, with the reason shown. #}
+<div class="lg:hidden">
+  <a href="{{ section.lock_url }}" class="w-full min-h-[112px] bg-surface rounded-tile px-1.5 pt-4 pb-3 flex flex-col items-center gap-2 shadow-[0_2px_8px_rgba(30,27,75,0.06)] opacity-70">
+    <span class="w-[50px] h-[50px] rounded-[15px] text-white flex items-center justify-center opacity-60" style="background-color: {{ section.color }}">
+      {% include "components/icon.html" with name=section.icon size="26" %}
+    </span>
+    <span class="text-[13.5px] font-bold text-ink text-center leading-[1.4]">{{ section.label }} {% include "components/icon.html" with name="lock" size="14" %}</span>
+    <span class="text-[11px] text-ink-muted text-center leading-[1.4] px-1">{{ section.lock_note }}</span>
+  </a>
+</div>
+<div class="hidden lg:flex bg-surface rounded-tile p-4 flex-col gap-2.5 shadow-[0_2px_8px_rgba(30,27,75,0.05)] opacity-70" id="section-{{ section.id }}">
+  <div class="flex items-center gap-2.5">
+    <span class="w-[42px] h-[42px] rounded-[13px] text-white flex items-center justify-center shrink-0 opacity-60" style="background-color: {{ section.color }}">
+      {% include "components/icon.html" with name=section.icon size="22" %}
+    </span>
+    <span class="text-[16px] font-extrabold text-ink">{{ section.label }}</span>
+    {% include "components/icon.html" with name="lock" size="18" %}
+  </div>
+  <p class="text-[12.5px] text-ink-muted">{{ section.lock_note }}</p>
+  <div class="flex flex-wrap gap-1.5">
+    {% for item in section.items %}
+      <a href="{{ item.url }}" class="text-[13px] font-medium text-[#64748B] px-2.5 py-2 rounded-[9px] min-h-[44px] inline-flex items-center hover:opacity-90 transition-opacity" style="background-color: {{ section.tint }}">{{ item.label }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
 <div class="lg:hidden">
   <button type="button" @click="openSheet('{{ section.id }}')" class="w-full min-h-[112px] bg-surface rounded-tile px-1.5 pt-4 pb-3 flex flex-col items-center gap-2 shadow-[0_2px_8px_rgba(30,27,75,0.06)] active:scale-[0.98] transition-transform">
     <span class="w-[50px] h-[50px] rounded-[15px] text-white flex items-center justify-center" style="background-color: {{ section.color }}">
@@ -21,3 +48,4 @@
     {% endfor %}
   </div>
 </div>
+{% endif %}

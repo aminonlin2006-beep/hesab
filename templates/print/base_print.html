@@ -1,9 +1,16 @@
 {% comment %}
-Shared standalone print layout (gem/print-live-search, phase 2).
+Shared standalone print layout (gem/print-live-search, phase 2;
+UI redesign phase 2: page_size + «تهیه‌شده در» footer + preview back-form).
 Mirrors the two existing A4 pages (invoice_print, party_statement_print):
 business logo + name, document title, body, signature lines, internal-note
 footer. A print button row (hidden on paper) opens window.print() through
 the delegated data-hesabb-print listener; «بازگشت» returns to back_url.
+page_size (default A4) sets the @page size: "A5" for receipt/payment
+previews and print views, "A5 landscape" for cheques. printed_at comes
+from the context processor on every render.
+Preview pages (unsaved documents) override print_back with a POST form
+that carries the filled values back to the entry form (action=edit) —
+a plain back link would lose them.
 {% endcomment %}
 {% load static hesabb_tags %}<!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -11,14 +18,16 @@ the delegated data-hesabb-print listener; «بازگشت» returns to back_url.
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ doc_title }} — {{ business.name }}</title>
+  <link rel="preload" href="{% static 'fonts/vazirmatn/Vazirmatn-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'fonts/vazirmatn/Vazirmatn-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="stylesheet" href="{% static 'css/print.css' %}">
-  <style>@page { size: A4; margin: 12mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }</style>
+  <style>@page { size: {{ page_size|default:"A4" }}; margin: 12mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }</style>
 </head>
 <body class="bg-bg print:bg-white text-ink font-sans">
   <div class="print:hidden {% block print_button_row_class %}max-w-[760px]{% endblock %} mx-auto px-4 pt-4 flex gap-2">
-    <button type="button" data-hesabb-print class="min-h-[44px] px-5 rounded-field bg-brand-600 text-white text-[14px] font-bold">چاپ</button>
-    {% if back_url %}<a href="{{ back_url }}" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center">بازگشت</a>{% endif %}
+    <button type="button" data-hesabb-print class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-ink text-[14px] font-bold">چاپ</button>
+    {% block print_back %}{% if back_url %}<a href="{{ back_url }}" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center">بازگشت</a>{% endif %}{% endblock %}
   </div>
   <main class="{% block print_main_class %}max-w-[760px]{% endblock %} mx-auto my-4 print:my-0 bg-white rounded-card print:rounded-none border border-line print:border-0 p-6 print:p-0">
     <header class="flex items-start justify-between gap-4 border-b-2 border-ink pb-3">
@@ -40,6 +49,7 @@ the delegated data-hesabb-print listener; «بازگشت» returns to back_url.
       <div class="border-t border-[#94A3B8] pt-2">{% block print_sign_second %}امضای طرف حساب{% endblock %}</div>
     </footer>
     <p class="mt-6 text-[11px] text-ink-muted text-center">این صورتحساب داخلی است و صورتحساب رسمی مالیاتی نیست.</p>
+    {% if printed_at %}<p class="mt-2 text-[11px] text-ink-muted text-center">تهیه‌شده در {{ printed_at|fa_jalali_datetime }}</p>{% endif %}
   </main>
   <script src="{% static 'js/hesabb_forms.js' %}"></script>
 </body>

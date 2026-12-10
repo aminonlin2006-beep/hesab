@@ -9,7 +9,7 @@
 <script id="mp-cash" type="application/json">[{% for a in cash_accounts %}{"id": "{{ a.id }}", "name": "{{ a.name|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}]</script>
 <script id="mp-bank" type="application/json">[{% for a in bank_accounts %}{"id": "{{ a.id }}", "name": "{{ a.name|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}]</script>
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
-<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4"
+<form method="post" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4"
       x-data="hesabbMultiPay({
         direction: '{{ form_values.direction }}',
         party: {% if selected_party %}{ id: {{ selected_party.id }}, name: '{{ selected_party.name|escapejs }}' }{% else %}null{% endif %},
@@ -72,7 +72,7 @@
           <input type="tel" x-model="newParty.phone" placeholder="موبایل (اختیاری)" aria-label="موبایل شخص جدید" dir="ltr" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface text-right">
           <div class="grid grid-cols-2 gap-2">
             <button type="button" @click="newParty.open = false" class="min-h-[44px] rounded-field border border-[#CBD5E1] text-[13.5px] font-bold text-[#334155]">انصراف</button>
-            <button type="button" :disabled="saving" @click="saveNewParty()" class="min-h-[44px] rounded-field bg-brand-600 text-white text-[13.5px] font-bold disabled:opacity-40" x-text="saving ? 'در حال ثبت…' : 'ثبت شخص'">ثبت شخص</button>
+            <button type="button" :disabled="saving" @click="saveNewParty()" class="min-h-[44px] rounded-field bg-emerald-700 hover:bg-emerald-800 text-white text-[13.5px] font-bold disabled:opacity-40" x-text="saving ? 'در حال ثبت…' : 'ثبت شخص'">ثبت شخص</button>
           </div>
         </div>
         {% endif %}
@@ -86,7 +86,7 @@
     <section class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 border-r-4" style="border-color: {{ section.color }}">
       <div class="flex items-center justify-between gap-2">
         <span class="text-[14px] font-extrabold text-ink" x-text="'ردیف ' + fa(i + 1)"></span>
-        <button type="button" x-show="rows.length > 1" @click="remove(i)" class="min-h-[40px] px-3 rounded-field text-[13px] font-bold text-[#B45309]">حذف ردیف</button>
+        <button type="button" x-show="rows.length > 1" @click="remove(i)" class="min-h-[40px] px-3 rounded-field text-[13px] font-bold text-[#B91C1C]">حذف ردیف</button>
       </div>
       <div role="radiogroup" aria-label="روش" class="grid gap-1 bg-[#F1F5F9] rounded-field p-1" :class="direction === 'in' ? 'grid-cols-4' : 'grid-cols-3'">
         {% for value, label in methods %}
@@ -137,9 +137,18 @@
   </section>
 
   <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
-    <button type="submit" name="action" value="review" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+    <button type="submit" name="action" value="review" class="bg-emerald-700 hover:bg-emerald-800 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2">
       <span>ادامه و بازبینی</span>
       {% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
+    </button>
+    {% comment %}
+    UI redesign phase 2 (§4.2): multi_pay.py is protected, so there is no
+    preview_print branch for combined receipts/payments. This button posts
+    the same review action with ?print=1; the review page then opens the
+    print dialog itself (data-hesabb-auto-print) and prints A5.
+    {% endcomment %}
+    <button type="submit" name="action" value="review" formaction="{% url 'treasury:multi_pay' %}?print=1" class="mt-2.5 w-full min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4 flex items-center justify-center gap-2">
+      {% include "components/icon.html" with name="doc" size="18" %}<span>چاپ پیش‌نمایش</span>
     </button>
   </div>
 </form>

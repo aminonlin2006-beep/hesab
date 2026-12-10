@@ -6,7 +6,7 @@
 
 {% block content %}
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
-<div class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
+<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
   {% include "components/page_header.html" with title="انتقال بین انبارها" subtitle="کالا با همان بهای تمام‌شده از یک انبار به انبار دیگر می‌رود" dark_bg=section.dark %}
   {% include "components/print_button.html" %}
 
@@ -17,7 +17,7 @@
   {% if warehouses|length < 2 %}
     <div class="bg-surface rounded-card p-5 flex flex-col gap-3 items-center text-center">
       <span class="text-[14px] text-ink-muted">برای انتقال، دست‌کم دو انبار فعال لازم است.</span>
-      <a href="{% url 'inventory:warehouse_list' %}" class="min-h-[48px] px-5 rounded-cta text-white text-[14px] font-extrabold flex items-center" style="background-color: {{ section.dark }}">ساختن انبار تازه</a>
+      <a href="{% url 'inventory:warehouse_list' %}" class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] px-5 rounded-cta text-white text-[14px] font-extrabold flex items-center">ساختن انبار تازه</a>
     </div>
   {% elif can_post and rows %}
   <form method="post" class="flex flex-col gap-3" x-data="hesabbClientFilter()">
@@ -37,7 +37,7 @@
         {% if review.blocked %}
           <div class="text-[13px] text-[#991B1B] bg-[#FEF2F2] rounded-field px-3 py-2">موجودی انبار مبدأ برای ردیف‌های قرمز کافی نیست؛ تعداد را کم کنید.</div>
         {% else %}
-          <button type="submit" name="action" value="post" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">ثبت انتقال</button>
+          <button type="submit" name="action" value="post" class="bg-emerald-700 hover:bg-emerald-800 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold">ثبت انتقال</button>
         {% endif %}
       </section>
     {% endif %}
@@ -72,7 +72,7 @@
         <div class="border border-line rounded-cta p-3 flex flex-col gap-2" x-show="matches('{{ row.item.name|escapejs }} {{ row.item.code|escapejs }}')">
           <input type="hidden" name="item_id" value="{{ row.item.id }}">
           <div class="flex justify-between gap-2">
-            <span class="text-[14.5px] font-bold text-ink">{{ row.item.name }} <span class="text-[12px] font-normal text-ink-muted">{{ row.item.code|fa_digits }}</span></span>
+            <span class="text-[14.5px] font-bold text-ink">{{ row.item.name }} <span class="text-[12px] font-normal text-ink-muted">کد {{ row.item.code|fa_digits }}</span></span>
           </div>
           <span class="text-[12px] text-ink-muted">{% for name, q in row.per_wh %}{{ name }}: {{ q|fa_qty }}{% if not forloop.last %} · {% endif %}{% empty %}موجودی ندارد{% endfor %}</span>
           <label class="flex flex-col gap-1 text-[12px] font-bold text-[#334155]">
@@ -84,7 +84,7 @@
     </section>
 
     <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
-      <button type="submit" name="action" value="review" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+      <button type="submit" name="action" value="review" class="bg-emerald-700 hover:bg-emerald-800 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2">
         <span>{% if review %}بازبینی دوباره{% else %}ادامه و بازبینی{% endif %}</span>{% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
       </button>
     </div>

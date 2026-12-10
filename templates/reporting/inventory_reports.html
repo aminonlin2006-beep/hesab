@@ -29,7 +29,7 @@
         </tr>
       </thead>
       <tbody>
-        {% for row in status_rep.rows %}
+        {% for row in stock_rows %}
         {% url 'inventory:item_kardex' row.item.id as kx %}{% with_back kx as href %}
         <tr data-href="{{ href }}" class="{% if row.is_negative %}bg-rose-50{% endif %}">
           <td class="px-3 py-2">{{ row.item.code|fa_digits }}</td>
@@ -46,6 +46,7 @@
       </tbody>
     </table>
   </div>
+  {% include "components/pagination.html" %}
 </div>
 {% endif %}
 

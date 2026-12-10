@@ -440,6 +440,8 @@ def _render_invoice_review(
     direct_cost,
     fin_account=None,
     warehouse=None,
+    template="commerce/invoice_review.html",
+    extra=None,
 ) -> HttpResponse:
     """«بازبینی پیش از ثبت»: server preflight + per-line amounts; the form values travel as hidden fields."""
     from apps.inventory.models import StockBalance
@@ -518,10 +520,11 @@ def _render_invoice_review(
             "before": before,
             "after": before + (net_total or 0),
         }
-    return render(
-        request,
-        "commerce/invoice_review.html",
-        {
+    # UI redesign phase 2: the same builder also renders the print
+    # preview (template=invoice_preview_print.html) — the filled form
+    # as a pre-invoice document, without saving anything. `extra`
+    # carries only print metadata (page_size, doc_title, doc_date).
+    ctx = {
             "business": business,
             "form_values": form_values,
             "rows": rows,
@@ -543,7 +546,13 @@ def _render_invoice_review(
             "review_title": {SALE_CASH: "بازبینی فروش نقدی", SALE_POS: "بازبینی فروش با کارت‌خوان"}.get(
                 form_values["sale_mode"], "بازبینی فاکتور فروش"
             ),
-        },
+        }
+    if extra:
+        ctx.update(extra)
+    return render(
+        request,
+        template,
+        ctx,
     )
 
 
@@ -788,6 +797,36 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                 messages.success(request, f"فاکتور شماره {inv.number} ثبت قطعی شد.")
                 _save_form_reminder(request, business, inv)
                 return _after_post(inv, then_print)
+            elif action == "preview_print":
+                # UI redesign phase 2 (§4.2): «چاپ پیش‌نمایش» on the form —
+                # the filled form as a pre-invoice document (A4), before
+                # anything is saved. Same validation and preflight as the
+                # review step; an invalid/empty form re-renders with an
+                # error instead of printing anything (never a blank form).
+                if not line_inputs:
+                    raise FormInputError("دست‌کم یک ردیف کالا یا خدمت وارد کنید.")
+                type_label = Invoice(invoice_type=inv_type).get_invoice_type_display()
+                return _render_invoice_review(
+                    request,
+                    business=business,
+                    form_values=form_values,
+                    rows=rows,
+                    unit=unit,
+                    inv_type=inv_type,
+                    eff_date=eff_date,
+                    party_id=party_id,
+                    line_inputs=line_inputs,
+                    inv_disc=inv_disc,
+                    direct_cost=direct_cost,
+                    fin_account=fin_account,
+                    warehouse=chosen_wh,
+                    template="commerce/invoice_preview_print.html",
+                    extra={
+                        "page_size": "A4",
+                        "doc_title": f"پیش‌فاکتور {type_label}",
+                        "doc_date": eff_date,
+                    },
+                )
             else:  # "review": read-only preflight, nothing is saved
                 if not line_inputs:
                     raise FormInputError("دست‌کم یک ردیف کالا یا خدمت وارد کنید.")

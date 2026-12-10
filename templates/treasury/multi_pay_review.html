@@ -5,7 +5,18 @@
 {% block mobile_header %}{% endblock %}
 
 {% block content %}
-<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4" x-data="{ need: {{ warnings|length }}, checked: 0 }">
+{% comment %}
+UI redesign phase 2 (§4.2): the combined receipt/payment form has no
+dedicated preview document — apps/treasury/multi_pay.py is protected,
+so no preview_print branch can be added there. Instead the form's
+«چاپ پیش‌نمایش» button posts action=review with ?print=1, and this
+page then (a) opens the print dialog on load (data-hesabb-auto-print,
+handled in hesabb_forms.js), (b) prints A5 through the @page below,
+and (c) hides the warnings/confirm/action bar on paper — the review
+page itself, with the filled rows and total, is the pre-document.
+{% endcomment %}
+{% if request.GET.print %}<style>@page { size: A5; margin: 12mm; }</style>{% endif %}
+<form method="post" class="max-w-2xl mx-auto flex flex-col gap-3 pb-4" x-data="{ need: {{ warnings|length }}, checked: 0 }"{% if request.GET.print %} data-hesabb-auto-print{% endif %}>
   {% csrf_token %}
   {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
   {% for r in rows %}
@@ -41,13 +52,13 @@
   </section>
 
   {% if blocking %}
-    <section role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#991B1B]">
+    <section role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#991B1B]{% if request.GET.print %} print:hidden{% endif %}">
       <div class="font-bold mb-1">پیش از ثبت باید این موارد رفع شوند:</div>
       <ul class="list-disc pr-5 flex flex-col gap-1">{% for err in blocking %}<li>{{ err }}</li>{% endfor %}</ul>
     </section>
   {% endif %}
   {% if warnings %}
-    <section class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-[13.5px] text-[#92400E] flex flex-col gap-2">
+    <section class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-[13.5px] text-[#92400E] flex flex-col gap-2{% if request.GET.print %} print:hidden{% endif %}">
       <div class="font-bold">هشدارها — هر کدام را خوانده و تأیید کنید:</div>
       {% for w in warnings %}
         <label class="flex items-start gap-2 min-h-[44px]"><input type="checkbox" class="mt-1 w-5 h-5 shrink-0" @change="checked += $event.target.checked ? 1 : -1"><span>{{ w }}</span></label>
@@ -56,11 +67,11 @@
     </section>
   {% endif %}
 
-  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5">
+  <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 grid grid-cols-2 gap-2.5 print:hidden">
     <button type="submit" name="action" value="edit" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4">بازگشت و ویرایش</button>
     <button type="submit" name="action" value="post" {% if blocking %}disabled{% endif %}
             :disabled="{% if blocking %}true{% else %}checked < need{% endif %}"
-            class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت قطعی</button>
+            class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 disabled:opacity-40">ثبت قطعی</button>
   </div>
 </form>
 {% endblock %}

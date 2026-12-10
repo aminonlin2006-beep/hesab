@@ -9,19 +9,19 @@
   {% include "components/page_header.html" with title="چک‌ها" subtitle="چک‌های دریافتی و پرداختی و سررسیدشان" dark_bg=section.dark %}
 
   <div class="grid grid-cols-2 gap-2.5">
-    <div class="bg-surface rounded-card p-3.5 flex flex-col gap-1">
-      <span class="text-[12.5px] text-ink-soft">چک‌های دریافتی در جریان</span>
-      <span class="text-[17px] font-extrabold text-ink">{{ totals_text.in_hand }}</span>
+    <div class="bg-surface rounded-card p-3.5 flex flex-col gap-1 border-t-4" style="border-top-color: #16A34A">
+      <span class="text-[12px] lg:text-[13px] text-ink-soft">چک‌های دریافتی در جریان</span>
+      <span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{{ totals_text.in_hand }}</span>
     </div>
-    <div class="bg-surface rounded-card p-3.5 flex flex-col gap-1">
-      <span class="text-[12.5px] text-ink-soft">چک‌های پرداختی پاس‌نشده</span>
-      <span class="text-[17px] font-extrabold text-ink">{{ totals_text.issued }}</span>
+    <div class="bg-surface rounded-card p-3.5 flex flex-col gap-1 border-t-4" style="border-top-color: #BE123C">
+      <span class="text-[12px] lg:text-[13px] text-ink-soft">چک‌های پرداختی پاس‌نشده</span>
+      <span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{{ totals_text.issued }}</span>
     </div>
   </div>
 
   {% if "post_document" in user_permissions %}
     <div class="grid grid-cols-2 sm:flex gap-2">
-      <a href="{% url 'treasury:cheque_create' %}?kind=received" class="min-h-[44px] px-4 rounded-field text-white text-[14px] font-bold flex items-center justify-center" style="background-color: {{ section.dark }}">+ دریافت چک</a>
+      <a href="{% url 'treasury:cheque_create' %}?kind=received" class="bg-emerald-700 hover:bg-emerald-800 min-h-[44px] px-4 rounded-field text-white text-[14px] font-bold flex items-center justify-center">+ دریافت چک</a>
       <a href="{% url 'treasury:cheque_create' %}?kind=issued" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center">+ صدور چک</a>
     </div>
   {% endif %}

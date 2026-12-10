@@ -10,7 +10,7 @@
 </head>
 <body class="bg-bg print:bg-white text-ink font-sans">
   <div class="print:hidden max-w-[760px] mx-auto px-4 pt-4 flex gap-2">
-    <button type="button" data-hesabb-print class="min-h-[44px] px-5 rounded-field bg-brand-600 text-white text-[14px] font-bold">چاپ</button>
+    <button type="button" data-hesabb-print class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-ink text-[14px] font-bold">چاپ</button>
     <a href="{{ back_url }}" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center">بازگشت</a>
   </div>
   <main class="max-w-[760px] mx-auto my-4 print:my-0 bg-white rounded-card print:rounded-none border border-line print:border-0 p-6 print:p-0">
@@ -34,6 +34,7 @@
     </section>
     {% if error %}<p class="text-[13px] text-[#991B1B]">{{ error }}</p>{% endif %}
     {% if statement %}
+    <div class="overflow-x-auto">
     <table class="w-full border-collapse text-[12.5px]">
       <thead>
         <tr class="bg-[#F1F5F9]">
@@ -86,6 +87,7 @@
         </tr>
       </tfoot>
     </table>
+    </div>
     <section class="mt-3 flex flex-col items-end gap-1 text-[13.5px]">
       <div class="flex gap-6 border-t-2 border-ink pt-1.5 text-[16px]"><span class="font-extrabold">ماندهٔ پایان</span><b class="font-extrabold">{{ statement.ending_balance|fa_money:business.display_currency }} {% if statement.ending_sign > 0 %}بدهکار{% elif statement.ending_sign < 0 %}بستانکار{% else %}(تسویه){% endif %}</b></div>
       {% if statement.ending_words %}<div class="text-[12px]">به حروف: {{ statement.ending_words }}</div>{% endif %}
@@ -96,6 +98,7 @@
       <div class="border-t border-[#94A3B8] pt-2">امضای {{ party.name }}</div>
     </footer>
     <p class="mt-6 text-[11px] text-ink-muted text-center">بد = {{ party.name }} به ما بدهکار است · بس = ما به {{ party.name }} بدهکاریم. این صورت‌حساب داخلی است.</p>
+    {% if printed_at %}<p class="mt-2 text-[11px] text-ink-muted text-center">تهیه‌شده در {{ printed_at|fa_jalali_datetime }}</p>{% endif %}
   </main>
   <script src="{% static 'js/hesabb_forms.js' %}"></script>
 </body>

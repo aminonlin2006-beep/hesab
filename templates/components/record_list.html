@@ -34,7 +34,7 @@ columns: desktop header labels for cells. show_badge / show_links add the traili
         <tr class="bg-[#F8FAFC] text-right text-ink-muted">
           {% for c in columns %}<th class="p-2.5 font-medium whitespace-nowrap">{{ c }}</th>{% endfor %}
           {% if show_badge and records|has_any_badge %}<th class="p-2.5 font-medium">وضعیت</th>{% endif %}
-          {% if show_links %}<th class="p-2.5 font-medium"><span class="sr-only">عملیات</span></th>{% endif %}
+          {% if show_links %}<th class="p-2.5 font-medium">عملیات</th>{% endif %}
         </tr>
       </thead>
       <tbody>

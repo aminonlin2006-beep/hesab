@@ -29,7 +29,7 @@
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>نقطهٔ سفارش ({{ editing.base_unit }}) — وقتی موجودی به این رسید روی پیشخوان هشدار بده</span><input type="text" inputmode="decimal" name="reorder_point" value="{% if editing.reorder_point_milli %}{{ editing.reorder_point_milli|fa_qty }}{% endif %}" placeholder="خالی = بدون هشدار" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
         {% endif %}
         <label class="flex items-center gap-2 min-h-[44px] text-[14px] text-ink"><input type="hidden" name="is_active" value="off"><input type="checkbox" name="is_active" class="w-5 h-5" {% if editing.is_active %}checked{% endif %}> فعال</label>
-        <button type="submit" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">ذخیرهٔ مشخصات</button>
+        <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold">ذخیرهٔ مشخصات</button>
       </form>
       {% if editing.item_type == "goods" %}
       <form method="post" class="flex flex-col gap-2.5 border-t border-line pt-3">
@@ -59,14 +59,14 @@
             <option value="block" {% if editing.negative_stock_policy == 'block' %}selected{% endif %}>اجازه نده</option>
           </select>
           <input type="text" name="reason" required placeholder="دلیل تغییر" aria-label="دلیل تغییر" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
-          <button type="submit" class="min-h-[44px] px-4 rounded-field bg-[#B45309] text-white text-[13.5px] font-bold">تغییر</button>
+          <button type="submit" class="min-h-[44px] px-4 rounded-field bg-emerald-700 hover:bg-emerald-800 text-white text-[13.5px] font-bold">تغییر</button>
         </div>
       </form>
       {% endif %}
       <a href="{% url 'inventory:item_list' %}" class="min-h-[44px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155] flex items-center justify-center">بستن</a>
     </section>
   {% elif not pick_kardex and "add_account" in user_permissions %}
-    <button type="button" @click="adding = true" x-show="!adding" class="min-h-[44px] lg:self-start lg:px-8 rounded-field text-white text-[14px] font-bold" style="background-color: {{ section.dark }}">+ کالا یا خدمت جدید</button>
+    <button type="button" @click="adding = true" x-show="!adding" class="bg-emerald-700 hover:bg-emerald-800 min-h-[44px] lg:self-start lg:px-8 rounded-field text-white text-[14px] font-bold">+ کالا یا خدمت جدید</button>
     <form method="post" x-show="adding" x-cloak class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5">
       {% csrf_token %}
       <input type="hidden" name="action" value="create">
@@ -95,7 +95,7 @@
       </details>
       <div class="grid grid-cols-2 gap-2.5">
         <button type="button" @click="adding = false" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155]">انصراف</button>
-        <button type="submit" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">افزودن</button>
+        <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold">افزودن</button>
       </div>
     </form>
   {% endif %}

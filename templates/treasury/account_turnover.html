@@ -7,12 +7,26 @@
 <div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
   {% url "treasury:account_list" as back_url %}
   {% include "components/page_header.html" with title=account.name subtitle=account.get_account_type_display dark_bg=active_nav_section.dark back_url=back_url %}
+  <form method="get" class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 print:hidden">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {% include "components/field_jdate.html" with value=raw_from name="date_from" label="از تاریخ" input_id="turnover-from" optional=True placeholder="خالی = از ابتدا" %}
+      {% include "components/field_jdate.html" with value=raw_to name="date_to" label="تا تاریخ" input_id="turnover-to" optional=True placeholder="خالی = تا امروز" %}
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button type="submit" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-ink text-[14px] font-bold">نمایش</button>
+      <a href="?{% if request.GET %}{{ request.GET.urlencode }}&amp;{% endif %}export=xlsx" data-download class="min-h-[44px] px-4 rounded-field border border-[#CBD5E1] bg-surface text-[14px] font-bold text-ink flex items-center">خروجی اکسل</a>
+    </div>
+    {% if date_filtered %}
+    <p class="text-[12.5px] text-ink-soft pt-1.5 border-t border-line">بازهٔ گردش: از {{ raw_from|default:"ابتدا" }} تا {{ raw_to|default:"امروز" }} · ماندهٔ ابتدای بازه {{ opening_settled|fa_money:business.display_currency }}</p>
+    {% endif %}
+  </form>
+  {% if error %}<div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] text-[#991B1B]">{{ error }}</div>{% endif %}
   <div class="print:hidden flex gap-2">
-    <a href="{% url 'treasury:account_turnover_print' account.id %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
+    <a href="{% url 'treasury:account_turnover_print' account.id %}?{% if request.GET %}{{ request.GET.urlencode }}{% endif %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></a>
   </div>
   <section class="grid grid-cols-2 gap-2.5">
-    <div class="report-box flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">مانده</span><span class="text-[17px] font-extrabold {% if settled_balance < 0 %}text-[#B91C1C]{% else %}text-ink{% endif %}">{{ settled_balance|fa_money:business.display_currency }}</span></div>
-    <div class="report-box flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">در راه (کارت‌خوان)</span><span class="text-[17px] font-extrabold text-ink">{{ in_transit_balance|fa_money:business.display_currency }}</span></div>
+    <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #0E7490"><span class="text-[12px] lg:text-[13px] text-ink-soft">مانده</span><span class="text-[17px] lg:text-[22px] font-extrabold mt-1.5 {% if settled_balance < 0 %}text-[#B91C1C]{% else %}text-ink{% endif %}">{% include "components/money.html" with amount=settled_balance unit=business.display_currency %}</span></div>
+    <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #475569"><span class="text-[12px] lg:text-[13px] text-ink-soft">در راه (کارت‌خوان)</span><span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=in_transit_balance unit=business.display_currency %}</span></div>
   </section>
 <div class="report-box">
   <div class="overflow-x-auto -mx-1 px-1">

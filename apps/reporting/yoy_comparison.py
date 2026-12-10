@@ -179,6 +179,52 @@ def yoy_comparison_view(request: HttpRequest) -> HttpResponse:
     )
     report = yoy_comparison_report(fiscal_year=fy) if fy and not error else None
 
+    # Phase 3 (UI redesign §3): Excel export of the month-by-month table.
+    export_fmt = request.GET.get("export")
+    if export_fmt in ("csv", "xlsx") and report is not None and report["has_previous"]:
+        from apps.reporting.exporters import export_report_bytes
+
+        curr_name = report["fiscal_year"].name
+        prev_name = report["prev_fiscal_year"].name
+        headers = [
+            "ماه",
+            f"فروش ({curr_name})",
+            f"فروش ({prev_name})",
+            f"خرید ({curr_name})",
+            f"خرید ({prev_name})",
+            f"سود ({curr_name})",
+            f"سود ({prev_name})",
+        ]
+        export_rows = [
+            [
+                r["month_name"],
+                r["curr_sales"],
+                r["prev_sales"],
+                r["curr_purchase"],
+                r["prev_purchase"],
+                r["curr_profit"],
+                r["prev_profit"],
+            ]
+            for r in report["rows"]
+        ]
+        t = report["totals"]
+        export_rows.append(
+            ["جمع سال", t["curr_sales"], t["prev_sales"], t["curr_purchase"], t["prev_purchase"], t["curr_profit"], t["prev_profit"]]
+        )
+        payload, content_type, ext = export_report_bytes(
+            business=business,
+            actor=request.user,
+            report_key="yoy_comparison",
+            file_format=export_fmt,
+            headers=headers,
+            rows=export_rows,
+            requires_profit_perm=True,
+            ip_address=extract_client_ip(request),
+        )
+        resp = HttpResponse(payload, content_type=content_type)
+        resp["Content-Disposition"] = f'attachment; filename="yoy_comparison.{ext}"'
+        return resp
+
     unit = business.display_currency
     display_rows = []
     display_totals = None

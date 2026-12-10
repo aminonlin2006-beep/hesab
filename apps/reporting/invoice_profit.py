@@ -216,6 +216,16 @@ def invoice_profit_view(request: HttpRequest) -> HttpResponse:
                 }
             )
 
+    # Phase 4 (UI redesign §5.2): paginate the per-invoice table (50/page);
+    # the Excel export above still covers every row, and the footer totals
+    # below still come from the full report, not from the page.
+    pagination = None
+    if report is not None:
+        from apps.core.listing import paginate_list
+
+        display_page, pagination = paginate_list(request, display_rows)
+        display_rows = list(display_page.object_list)
+
     return render(
         request,
         "reporting/invoice_profit.html",
@@ -228,6 +238,7 @@ def invoice_profit_view(request: HttpRequest) -> HttpResponse:
             "error": error,
             "report": report,
             "display_rows": display_rows,
+            "pagination": pagination,
             "unofficial_banner": report["unofficial_banner"] if report else "",
             "section": section("reports"),
         },

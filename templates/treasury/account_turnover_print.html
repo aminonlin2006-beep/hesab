@@ -4,11 +4,16 @@
 {% block print_main_class %}max-w-none{% endblock %}
 {% block print_sign_second %}امضای مسئول حساب{% endblock %}
 {% block print_body %}
+    {% if error %}<div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] text-[#991B1B]">{{ error }}</div>{% endif %}
+    {% if date_filtered %}
+    <p class="text-[13.5px] text-ink-soft py-2">بازهٔ گردش: از {{ raw_from|default:"ابتدا" }} تا {{ raw_to|default:"امروز" }} · ماندهٔ ابتدای بازه {{ opening_settled|fa_money:business.display_currency }}</p>
+    {% endif %}
     <section class="py-3 flex flex-wrap gap-x-8 gap-y-1 text-[13.5px]">
       <span>مانده: <b>{{ settled_balance|fa_money:business.display_currency }}</b></span>
       <span>در راه (کارت‌خوان): <b>{{ in_transit_balance|fa_money:business.display_currency }}</b></span>
       <span>نوع: <b>{{ account.get_account_type_display }}</b></span>
     </section>
+    <div class="overflow-x-auto">
     <table class="report-table w-full border-collapse text-[13px]">
       <thead>
         <tr class="bg-[#F1F5F9]">
@@ -37,4 +42,5 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
 {% endblock %}

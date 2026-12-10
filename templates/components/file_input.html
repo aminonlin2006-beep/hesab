@@ -1,0 +1,17 @@
+{% comment %}
+Shared Persian file input (phase 1 UI redesign, audit §2.1 item 3): the
+native browser control renders «Choose File / No file chosen» in English.
+A Persian «انتخاب فایل» button + the chosen file's name (or «فایلی انتخاب
+نشده است»). Alpine only — no inline handlers (strict CSP). The file input
+itself stays inside the <label>, so choosing a file keeps working with no
+JS at all (only the filename line stays at its default text).
+Params: name, accept, required, aria_label.
+{% endcomment %}
+<div x-data="{ fileName: '' }" class="flex flex-wrap items-center gap-2">
+  <label class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5 cursor-pointer">
+    <span>انتخاب فایل</span>
+    <input type="file" name="{{ name }}"{% if accept %} accept="{{ accept }}"{% endif %}{% if required %} required{% endif %}{% if aria_label %} aria-label="{{ aria_label }}"{% endif %} class="sr-only" @change="fileName = $event.target.files.length ? $event.target.files[0].name : ''">
+  </label>
+  <span class="text-[13px] text-ink-soft min-w-0 break-words" x-show="fileName" x-cloak x-text="fileName"></span>
+  <span class="text-[13px] text-ink-muted" x-show="!fileName">فایلی انتخاب نشده است</span>
+</div>

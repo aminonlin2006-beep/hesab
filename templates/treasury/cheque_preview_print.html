@@ -1,0 +1,38 @@
+{% extends "print/base_print.html" %}
+{% load hesabb_tags %}
+{% comment %}
+Print preview of a filled-but-unsaved cheque (UI redesign phase 2, §4.2):
+A5 landscape, like the cheque print view, rendered from the same
+lookups as the review step, saving nothing. «بازگشت» posts the filled
+values back to the entry form (action=edit); a plain link would lose them.
+{% endcomment %}
+{% block print_button_row_class %}max-w-[760px]{% endblock %}
+{% block print_main_class %}max-w-[760px]{% endblock %}
+{% block print_back %}
+<form method="post" action="{% url 'treasury:cheque_create' %}" class="flex">
+  {% csrf_token %}
+  {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  <button type="submit" name="action" value="edit" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center">بازگشت به فرم</button>
+</form>
+{% endblock %}
+{% block print_body %}
+    <p class="py-2 text-[12.5px] font-bold text-[#92400E]">این سند پیش‌نمایش است و هنوز ثبت نشده است.</p>
+    <section class="py-4 flex flex-col gap-3">
+      <div class="flex items-baseline justify-between gap-3">
+        <span class="text-[13px] text-ink-muted">مبلغ</span>
+        <span class="text-[22px] font-extrabold" style="color: {{ section.dark|default:'#4F46E5' }}">{{ amount_text }}</span>
+      </div>
+      <div class="text-[12px] text-ink-muted -mt-2">به حروف: {{ amount_words }}</div>
+      <div class="grid grid-cols-2 gap-3 text-[13.5px] border-t border-line pt-3">
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">{% if form_values.kind == "received" %}صاحب چک{% else %}در وجه{% endif %}</span><span class="font-bold text-ink">{{ party.name }}</span></div>
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شمارهٔ چک</span><span class="font-bold text-ink">{{ params.serial|fa_digits }}</span></div>
+        {% if params.sayad_id %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">شناسهٔ صیاد</span><span class="font-bold text-ink">{{ params.sayad_id|fa_digits }}</span></div>{% endif %}
+        {% if params.bank_name %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">بانک صادرکننده</span><span class="font-bold text-ink">{{ params.bank_name }}</span></div>{% endif %}
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">سررسید</span><span class="font-bold text-ink">{{ due_text }}</span></div>
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">تاریخ ثبت</span><span class="font-bold text-ink">{{ date_text }}</span></div>
+        {% if fa %}<div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">از حساب</span><span class="font-bold text-ink">{{ fa.name }}</span></div>{% endif %}
+        <div class="flex flex-col gap-0.5"><span class="text-[12px] text-ink-muted">ماندهٔ {{ party.name }} پیش از این چک</span><span class="font-bold text-ink">{{ party_balance }}</span></div>
+      </div>
+      {% if form_values.description %}<p class="text-[13.5px] text-ink-soft border-t border-line pt-3">{{ form_values.description }}</p>{% endif %}
+    </section>
+{% endblock %}

@@ -48,8 +48,13 @@ def test_simple_mode_and_module_registry(manager_user):
     assert "واریز کارت‌خوان" not in full["bank"]  # card machine goes straight to the bank by default
 
     biz.simple_mode = True
-    simple = sections(build_navigation_context(perms, business=biz))
-    assert "accounting" not in simple and "سایر دریافت و پرداخت" not in simple["treasury"]
+    simple_ctx = build_navigation_context(perms, business=biz)
+    simple = sections(simple_ctx)
+    # Phase 3 (§1.3): in simple mode «حسابداری» stays visible, locked,
+    # instead of vanishing — the section and its locked flag are the spec.
+    assert "accounting" in simple
+    assert {s["id"]: s for s in simple_ctx["nav_sections"]}["accounting"]["locked"] is True
+    assert "سایر دریافت و پرداخت" not in simple["treasury"]
     assert "فاکتور فروش" in simple["sales"]
 
     register_module(ModuleSpec(
@@ -73,7 +78,7 @@ def test_simple_mode_and_module_registry(manager_user):
 
 
 @pytest.mark.django_db
-def test_settings_mode_view_hides_accounting_menu(client, manager_user):
+def test_settings_mode_view_locks_accounting_menu(client, manager_user):
     biz, *_rest = _cash_env(manager_user)
     client.force_login(manager_user)
     assert "تراز آزمایشی" in client.get(reverse("core:dashboard")).content.decode()
@@ -83,7 +88,11 @@ def test_settings_mode_view_hides_accounting_menu(client, manager_user):
     assert resp.status_code == 302
     biz.refresh_from_db()
     assert biz.simple_mode and biz.auto_settle
-    assert "تراز آزمایشی" not in client.get(reverse("core:dashboard")).content.decode()
+    # Phase 3 (§1.3): in simple mode «حسابداری» stays on the dashboard as
+    # a locked tile with the reason, instead of disappearing.
+    html = client.get(reverse("core:dashboard")).content.decode()
+    assert "تراز آزمایشی" in html
+    assert "با خاموش‌کردن حالت ساده در تنظیمات فعال می‌شود" in html
 
 
 @pytest.mark.django_db

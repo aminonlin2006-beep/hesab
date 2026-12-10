@@ -158,8 +158,18 @@ def multiply_qty_price_rial(qty_milli: QtyMilli, unit_price_rial: Rial) -> Rial:
 
 
 def format_qty_milli(qty_milli: QtyMilli, *, persian_digits: bool = True) -> str:
-    """Format qty_milli without trailing decimal zeros."""
-    sign = "-" if qty_milli < 0 else ""
+    """Format qty_milli without trailing decimal zeros.
+
+    Phase 1 UI redesign (audit §2.1 item 5): the sign is U+2212 MINUS SIGN,
+    not ASCII hyphen-minus. In RTL rendering the hyphen-minus is placed
+    after the number («۶۷۰- عدد») in some browsers/fonts, while the
+    typographic minus stays before it («−۶۷۰ عدد»). Input parsing already
+    accepts U+2212 (normalize_digits maps it back to "-"), and the same
+    character is used for negative diffs in treasury/cash_count.py.
+    format_money keeps its ASCII hyphen: test_phase5a_ui pins fa_amount's
+    "-…" output, so money negatives are out of scope here.
+    """
+    sign = "−" if qty_milli < 0 else ""
     abs_m = abs(int(qty_milli))
     whole, frac = divmod(abs_m, QTY_SCALE)
     if frac == 0:

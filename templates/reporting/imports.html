@@ -33,7 +33,7 @@
       <label class="mb-1.5 block text-[13px] font-bold text-[#334155]">نوع داده</label>
       <select name="import_type" class="w-full h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
         <option value="parties">اشخاص</option>
-        <option value="items">کالا و خدمات (Items)</option>
+        <option value="items">کالا و خدمات</option>
         {% if can_opening %}
         <option value="opening_balance">اطلاعات اول دوره</option>
         {% endif %}
@@ -41,10 +41,10 @@
     </div>
     <div>
       <label class="mb-1.5 block text-[13px] font-bold text-[#334155]">فایل CSV یا اکسل (.xlsx)</label>
-      <input type="file" name="import_file" accept=".csv,.xlsx" required class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+      {% include "components/file_input.html" with name="import_file" accept=".csv,.xlsx" required=True aria_label="فایل CSV یا اکسل" %}
     </div>
     <div class="flex items-end">
-      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold w-full">بارگذاری و پیش‌نمایش</button>
+      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-emerald-700 hover:bg-emerald-800 text-white text-[14px] font-bold w-full">بارگذاری و پیش‌نمایش</button>
     </div>
   </form>
 </div>
@@ -98,7 +98,7 @@
           <th class="px-3 py-2 text-right">نوع</th>
           <th class="px-3 py-2 text-right">وضعیت</th>
           <th class="px-3 py-2 text-right">هش SHA-256</th>
-          <th class="px-3 py-2 text-right">مشاهده</th>
+          <th class="px-3 py-2 text-right">عملیات</th>
         </tr>
       </thead>
       <tbody>
@@ -108,7 +108,7 @@
           <td class="px-3 py-2">{{ b.get_import_type_display }}</td>
           <td class="px-3 py-2 font-semibold">{{ b.get_status_display }}</td>
           <td class="px-3 py-2 font-mono text-xs">{{ b.file_sha256|slice:":12" }}…</td>
-          <td class="px-3 py-2"><a href="?batch_id={{ b.id }}" class="text-brand-700 hover:underline">پیش‌نمایش</a></td>
+          <td class="px-3 py-2"><a href="?batch_id={{ b.id }}" class="min-h-[40px] px-2.5 rounded-field inline-flex items-center font-bold text-brand-700 hover:bg-bg">پیش‌نمایش</a></td>
         </tr>
         {% empty %}
         <tr><td colspan="5" class="px-3 py-3 text-center text-ink-muted">هنوز فایلی ثبت نشده است.</td></tr>

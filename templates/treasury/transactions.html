@@ -10,7 +10,7 @@
 
   {% if "post_document" in user_permissions %}
     <div class="grid grid-cols-3 sm:flex gap-2">
-      <a href="{% url 'treasury:tx_create' %}?tx_type=receipt" class="min-h-[44px] px-4 rounded-field text-white text-[14px] font-bold flex items-center justify-center" style="background-color: {{ section.dark }}">+ دریافت</a>
+      <a href="{% url 'treasury:tx_create' %}?tx_type=receipt" class="bg-emerald-700 hover:bg-emerald-800 min-h-[44px] px-4 rounded-field text-white text-[14px] font-bold flex items-center justify-center">+ دریافت</a>
       <a href="{% url 'treasury:tx_create' %}?tx_type=payment" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center">+ پرداخت</a>
       <a href="{% url 'treasury:tx_create' %}?tx_type=expense_cash" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center">+ هزینه</a>
     </div>

@@ -9,8 +9,10 @@
       <span>موجودی: <b>{{ balance.qty_milli|fa_qty }} {{ item.base_unit }}</b></span>
       {% if "view_profit_cost" in user_permissions %}<span>ارزش موجودی: <b>{{ balance.value_rial|fa_money:business.display_currency }}</b></span>{% endif %}
       <span>انبار: <b>{{ warehouse.name }}</b></span>
+      {% if date_from or date_to %}<span>بازهٔ تاریخ: <b>{% if date_from %}از {{ date_from|fa_digits }}{% endif %}{% if date_to %} تا {{ date_to|fa_digits }}{% endif %}</b></span>{% endif %}
     </section>
     {% endif %}
+    <div class="overflow-x-auto">
     <table class="report-table w-full border-collapse text-[13px]">
       <thead>
         <tr class="bg-[#F1F5F9]">
@@ -41,4 +43,5 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
 {% endblock %}

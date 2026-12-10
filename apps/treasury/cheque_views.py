@@ -232,6 +232,30 @@ def cheque_create_view(request: HttpRequest) -> HttpResponse:
                     "due_text": fa_date(params["due_date"]),
                     "date_text": fa_date(params["effective_date"]),
                 })
+            if action == "preview_print":
+                # UI redesign phase 2 (§4.2): «چاپ پیش‌نمایش» on the form —
+                # the filled form as a pre-document (A5 landscape, like
+                # the cheque print), before anything is saved. Same
+                # lookups as the review step; an invalid/empty form
+                # re-renders with an error instead of printing anything
+                # (never a blank form).
+                party = Party.objects.filter(business=business, pk=params["party"]).first()
+                if party is None:
+                    raise FormInputError("شخص را انتخاب کنید.")
+                fa = FinancialAccount.objects.filter(business=business, pk=params["financial_account"]).first() \
+                    if params["financial_account"] else None
+                return render(request, "treasury/cheque_preview_print.html", {
+                    "business": business, "form_values": fv, "section": sec, "title": title, "party": party,
+                    "fa": fa, "params": params,
+                    "amount_text": money_text(params["amount_rial"], unit),
+                    "amount_words": amount_in_words(params["amount_rial"], unit),
+                    "party_balance": party_balance_text(business, party.id, unit),
+                    "due_text": fa_date(params["due_date"]),
+                    "date_text": fa_date(params["effective_date"]),
+                    "page_size": "A5 landscape",
+                    "doc_title": f"پیش‌نمایش چک {'دریافتی' if kind == C.KIND_RECEIVED else 'صدوری'}",
+                    "doc_date": params["effective_date"],
+                })
         except (ValueError, TypeError, ValidationError) as exc:
             error_message = form_error_message(exc)
     selected_party = None
@@ -349,7 +373,8 @@ def cheque_detail_view(request: HttpRequest, cheque_id: int) -> HttpResponse:
 @login_required
 @require_GET
 def cheque_print_view(request: HttpRequest, cheque_id: int) -> HttpResponse:
-    """Phase 2: standalone A4 print of one cheque with its history."""
+    """Phase 2: standalone A5-landscape print of one cheque with its
+    history (UI redesign phase 2, audit §4.2: cheques print A5 landscape)."""
     business = _business_or_redirect(request)
     if business is None:
         return redirect("core:business_select")
@@ -369,6 +394,7 @@ def cheque_print_view(request: HttpRequest, cheque_id: int) -> HttpResponse:
             "overdue": ch.status in (C.ST_IN_HAND, C.ST_ISSUED) and ch.due_date < today_tehran(),
             "doc_title": cheque_title(ch),
             "doc_date": ch.issue_date,
+            "page_size": "A5 landscape",
             "section_dark": section("bank").get("dark", "#4F46E5"),
             "back_url": reverse("treasury:cheque_detail", args=[ch.id]),
         },

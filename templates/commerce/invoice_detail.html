@@ -6,7 +6,7 @@
 
 {% block content %}
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
-<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
   {% url "commerce:invoice_list" as list_url %}
   {% with number=invoice.number|fa_digits %}
     {% include "components/page_header.html" with title=invoice.get_invoice_type_display|add:" "|add:number subtitle=invoice.party.name dark_bg=section.dark back_url=list_url|add:"?type="|add:invoice.invoice_type status=invoice.status status_label=status_label %}
@@ -96,7 +96,7 @@
       </div>
       <input type="text" name="note" value="{{ reminder.note|default:'' }}" maxlength="200" placeholder="یادداشت (اختیاری)" aria-label="یادداشت" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface">
       <label class="flex items-center gap-2 min-h-[44px] text-[14px] text-ink"><input type="checkbox" name="is_active" class="w-5 h-5" {% if not reminder or reminder.is_active %}checked{% endif %}> یادآوری روشن باشد</label>
-      <button type="submit" class="self-start min-h-[44px] px-5 rounded-field bg-brand-600 text-white text-[14px] font-bold">ذخیره</button>
+      <button type="submit" class="self-start min-h-[44px] px-5 rounded-field bg-emerald-700 hover:bg-emerald-800 text-white text-[14px] font-bold">ذخیره</button>
     </form>
   </section>
   {% endif %}
@@ -115,7 +115,7 @@
       {% if preflight.requires_confirm %}
         <label class="flex items-start gap-2 min-h-[44px] text-[13.5px] text-[#92400E]"><input type="checkbox" name="confirm_warnings" value="true" required class="mt-1 w-5 h-5 shrink-0"> هشدار موجودی منفی را می‌پذیرم و فاکتور با بهای موقت ثبت شود.</label>
       {% endif %}
-      <button type="submit" {% if not preflight.can_post %}disabled{% endif %} class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت قطعی فاکتور</button>
+      <button type="submit" {% if not preflight.can_post %}disabled{% endif %} class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold disabled:opacity-40">ثبت قطعی فاکتور</button>
     </form>
   </section>
   {% endif %}
@@ -129,7 +129,7 @@
     {% include "components/allocation_list.html" with rows=return_rows %}
     {% if return_target_options and return_credit_remaining > 0 and "post_document" in user_permissions %}
       {% url "treasury:return_allocate" invoice.id as alloc_url %}
-      {% include "components/allocate_form.html" with action_url=alloc_url targets=return_target_options amount=return_remaining_text unit_label=unit_label color=section.dark %}
+      {% include "components/allocate_form.html" with action_url=alloc_url targets=return_target_options amount=return_remaining_text unit_label=unit_label %}
     {% endif %}
   </section>
   {% endif %}

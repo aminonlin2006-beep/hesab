@@ -39,10 +39,10 @@
         </div>
         <div class="grid grid-cols-2 gap-2.5">
           <button type="submit" name="action" value="preview" class="min-h-[48px] rounded-cta border border-[#CBD5E1] text-[14px] font-bold text-[#334155]">محاسبهٔ دوباره</button>
-          <button type="submit" name="action" value="post" {% if preview.needs_manager %}disabled{% endif %} class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold disabled:opacity-40" style="background-color: {{ section.dark }}">ثبت شمارش</button>
+          <button type="submit" name="action" value="post" {% if preview.needs_manager %}disabled{% endif %} class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold disabled:opacity-40">ثبت شمارش</button>
         </div>
       {% else %}
-        <button type="submit" name="action" value="preview" class="min-h-[48px] rounded-cta text-white text-[15px] font-extrabold" style="background-color: {{ section.dark }}">مقایسه با دفتر</button>
+        <button type="submit" name="action" value="preview" class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold">مقایسه با دفتر</button>
       {% endif %}
     </form>
     {% else %}
@@ -64,7 +64,7 @@
           <form x-show="ask" x-cloak method="post" action="{{ r.reverse_url }}" class="flex gap-2">
             {% csrf_token %}
             <button type="button" @click="ask = false" class="min-h-[44px] px-3 rounded-field border border-[#CBD5E1] text-[13px] font-bold text-[#334155]">انصراف</button>
-            <button type="submit" class="min-h-[44px] px-3 rounded-field bg-[#B45309] text-white text-[13px] font-bold">بله، این شمارش حذف شود</button>
+            <button type="submit" class="min-h-[44px] px-3 rounded-field bg-[#B91C1C] text-white text-[13px] font-bold">بله، این شمارش حذف شود</button>
           </form>
         {% endif %}
       </div>

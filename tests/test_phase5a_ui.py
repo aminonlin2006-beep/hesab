@@ -53,7 +53,7 @@ def test_navigation_urls(client, manager_user):
     session["active_business_id"] = biz.id
     session.save()
 
-    assert len(NAV_SECTIONS) == 9
+    assert len(NAV_SECTIONS) == 10  # phase 3 (§1): «ابزارها» added
     for section in NAV_SECTIONS:
         for item in section["items"]:
             url = reverse(item["url_name"])
@@ -306,7 +306,7 @@ def test_active_nav_item_uses_query_params():
 
     assert active("commerce:invoice_list", "type=purchase") == ("purchase", "فهرست فاکتورهای خرید")
     assert active("commerce:invoice_list", "type=sales&q=x") == ("sales", "فهرست فاکتورهای فروش")
-    assert active("commerce:invoice_list", "type=sales&pick=return") == ("sales", "برگشت از فروش")
+    assert active("commerce:invoice_list", "type=sales&pick=return") == ("sales", "برگشت از فروش (انتخاب فاکتور)")
     assert active("commerce:party_list", "balance=creditor") == ("purchase", "بستانکاران")
     assert active("reporting:management", "section=balance") == ("reports", "ترازنامه")
     assert active("treasury:tx_create", "tx_type=receipt") == ("treasury", "دریافت")

@@ -6,7 +6,7 @@
 
 {% block content %}
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
-<div class="max-w-2xl mx-auto flex flex-col gap-3 pb-4">
+<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
   {% include "components/page_header.html" with title="انبارگردانی" subtitle="موجودی شمارش‌شده را وارد کنید؛ کسری و اضافی ثبت می‌شود" dark_bg=section.dark %}
   {% include "components/print_button.html" %}
 
@@ -45,7 +45,7 @@
         <div class="border border-line rounded-cta p-3 flex flex-col gap-2" x-show="matches('{{ row.item.name|escapejs }} {{ row.item.code|escapejs }}')">
           <input type="hidden" name="item_id" value="{{ row.item.id }}">
           <div class="flex justify-between gap-2">
-            <span class="text-[14.5px] font-bold text-ink">{{ row.item.name }} <span class="text-[12px] font-normal text-ink-muted">{{ row.item.code|fa_digits }}</span></span>
+            <span class="text-[14.5px] font-bold text-ink">{{ row.item.name }} <span class="text-[12px] font-normal text-ink-muted">کد {{ row.item.code|fa_digits }}</span></span>
             <span class="text-[12px] whitespace-nowrap {% if row.system_qty_milli < 0 %}text-[#991B1B] font-bold{% else %}text-ink-muted{% endif %}">در سیستم: {{ row.system_qty_milli|fa_qty }} {{ row.item.base_unit }}</span>
           </div>
           {% if row.system_qty_milli < 0 %}
@@ -66,7 +66,7 @@
     </section>
 
     <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
-      <button type="submit" name="action" value="review" class="w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2" style="background-color: {{ section.dark }}">
+      <button type="submit" name="action" value="review" class="bg-emerald-700 hover:bg-emerald-800 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2">
         <span>ادامه و بازبینی</span>{% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
       </button>
     </div>

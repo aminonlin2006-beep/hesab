@@ -11,9 +11,15 @@ headers/sidebar in print, so without it a printed page carries no business
 name at all (treasury review pages, dashboard, count detail, transfers,
 warehouses, chart of accounts, contra balances, ...). active_business
 comes from the context processor, so it is present on every page.
+UI redesign phase 2 (§4.3): the print-only line below stamps when the
+page was generated («تهیه‌شده در»); printed_at comes from the context
+processor. The @page footer in print.css adds «صفحهٔ X از Y» on every
+printed page.
 {% endcomment %}
+{% load hesabb_tags %}
 {% if active_business %}<p class="print-only print-header"><b>{{ active_business.name }}</b>{% if fy.name %}<span>سال مالی {{ fy.name }}</span>{% endif %}</p>{% endif %}
 <div class="print:hidden flex gap-2">
   <button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></button>
 </div>
 <p class="print-only text-[12px] text-ink-muted">صورتحساب داخلی — غیرمالیاتی</p>
+{% if printed_at %}<p class="print-only text-[11px] text-ink-muted">تهیه‌شده در {{ printed_at|fa_jalali_datetime }}</p>{% endif %}

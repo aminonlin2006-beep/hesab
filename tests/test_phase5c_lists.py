@@ -191,7 +191,7 @@ def test_report_pages_share_filters_print_and_excel(client, manager_user):
     pages = [
         (reverse("reporting:sales_purchase") + "?kind=sales", "گزارش فروش", True),
         (reverse("reporting:management") + "?section=income", "سود و زیان", True),
-        (reverse("reporting:management") + "?section=balance", "ترازنامه", False),
+        (reverse("reporting:management") + "?section=balance", "ترازنامه", True),
         (reverse("reporting:inventory"), "موجودی کالا", True),
         (reverse("reporting:cash_bank"), "گزارش بانک و صندوق", True),
         (reverse("reporting:parties") + "?section=statement", "صورت‌حساب اشخاص", True),
@@ -205,7 +205,7 @@ def test_report_pages_share_filters_print_and_excel(client, manager_user):
         assert resp.status_code == 200, url
         html = resp.content.decode()
         assert f">{title}</h1>" in html.replace("\n", ""), url
-        assert "data-hesabb-print" in html and ">نمایش</button>" in html, url
+        assert ("data-hesabb-print" in html or "print=1" in html) and ">نمایش</button>" in html, url
         assert ("export=xlsx" in html) is excel, url
     html = client.get(reverse("reporting:sales_purchase"), {"kind": "sales", "date_from": "1405/09/01"}).content.decode()
     assert "kind=sales&amp;date_from=1405%2F09%2F01&amp;export=xlsx" in html

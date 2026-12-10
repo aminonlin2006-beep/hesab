@@ -331,8 +331,8 @@ def test_dashboard_print_button_after_kpi_grid(client, manager_user):
     biz, *_ = _cash_env(manager_user)
     _login(client, manager_user, biz)
     html = client.get(reverse("core:dashboard")).content.decode()
-    assert "-mt-[62px]" in html  # KPI grid present
-    assert html.index("data-hesabb-print") > html.index("-mt-[62px]")
+    assert "grid grid-cols-2 lg:grid-cols-4" in html  # KPI grid present
+    assert html.index("data-hesabb-print") > html.index("grid grid-cols-2 lg:grid-cols-4")
 
 
 @pytest.mark.django_db

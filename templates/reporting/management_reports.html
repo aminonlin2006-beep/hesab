@@ -8,7 +8,7 @@
   {% if management_section == 'balance' %}{% include "components/page_header.html" with title="ترازنامه" subtitle="دارایی‌ها، بدهی‌ها و سرمایه تا تاریخ گزارش" dark_bg=active_nav_section.dark %}
   {% elif management_section == 'income' %}{% include "components/page_header.html" with title="سود و زیان" subtitle="فروش، بهای تمام‌شده و هزینه‌های دوره" dark_bg=active_nav_section.dark %}
   {% else %}{% include "components/page_header.html" with title="گزارش‌های مدیریتی" dark_bg=active_nav_section.dark %}{% endif %}
-  {% if management_section == 'balance' %}{% include "reporting/_filters.html" with hidden=section_hidden show_dates=True %}{% else %}{% include "reporting/_filters.html" with hidden=section_hidden show_dates=True export=True %}{% endif %}
+  {% include "reporting/_filters.html" with hidden=section_hidden show_dates=True export=True %}
   {% if error %}<div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] text-[#991B1B]">{{ error }}</div>{% endif %}
 
 {% with report=gp_rep unofficial_banner=gp_rep.unofficial_banner %}{% include "reporting/_report_header.html" %}{% endwith %}
@@ -21,19 +21,17 @@
 
 {% if gp_rep and management_section != 'balance' %}
 <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-  <div class="report-box">
-    <div class="text-xs text-ink-muted">فروش خالص (مدیریتی)</div>
-    <div class="mt-1 text-lg font-bold text-ink">{{ gp_rep.total_net_sales|fa_money:gp_rep.display_currency }}</div>
+  <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #16A34A">
+    <span class="text-[12px] lg:text-[13px] text-ink-soft">فروش خالص (مدیریتی)</span>
+    <span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=gp_rep.total_net_sales unit=gp_rep.display_currency %}</span>
   </div>
-  <div class="report-box">
-    <div class="text-xs text-ink-muted">بهای تمام‌شدهٔ کالای فروخته‌شده</div>
-    <div class="mt-1 text-lg font-bold text-ink">{{ gp_rep.total_cogs|fa_money:gp_rep.display_currency }}</div>
+  <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #475569">
+    <span class="text-[12px] lg:text-[13px] text-ink-soft">بهای تمام‌شدهٔ کالای فروخته‌شده</span>
+    <span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=gp_rep.total_cogs unit=gp_rep.display_currency %}</span>
   </div>
-  <div class="report-box">
-    <div class="text-xs text-ink-muted">سود ناخالص</div>
-    <div class="mt-1 text-lg font-bold {% if gp_rep.total_gross_profit < 0 %}text-rose-700{% else %}text-emerald-700{% endif %}">
-      {{ gp_rep.total_gross_profit|fa_money:gp_rep.display_currency }}
-    </div>
+  <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: {% if gp_rep.total_gross_profit < 0 %}#BE123C{% else %}#047857{% endif %}">
+    <span class="text-[12px] lg:text-[13px] text-ink-soft">سود ناخالص</span>
+    <span class="text-[17px] lg:text-[22px] font-extrabold mt-1.5 {% if gp_rep.total_gross_profit < 0 %}text-rose-700{% else %}text-emerald-700{% endif %}">{% include "components/money.html" with amount=gp_rep.total_gross_profit unit=gp_rep.display_currency %}</span>
   </div>
 </div>
 
@@ -52,7 +50,7 @@
         </tr>
       </thead>
       <tbody>
-        {% for row in gp_rep.item_rows %}
+        {% for row in gp_rows %}
         {% if row.item_id %}{% url 'inventory:item_kardex' row.item_id as kx %}{% else %}{% firstof "" as kx %}{% endif %}{% with_back kx as href %}
         <tr{% if href %} data-href="{{ href }}"{% endif %}>
           <td class="px-3 py-2">{{ row.code|fa_digits }}</td>
@@ -66,6 +64,7 @@
       </tbody>
     </table>
   </div>
+  {% include "components/pagination.html" %}
 </div>
 {% endif %}
 

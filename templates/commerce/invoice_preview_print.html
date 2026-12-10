@@ -1,0 +1,67 @@
+{% extends "print/base_print.html" %}
+{% load hesabb_tags %}
+{% comment %}
+Print preview of a filled-but-unsaved invoice (UI redesign phase 2, §4.2).
+Rendered by _render_invoice_review with template=invoice_preview_print.html,
+so it shares the review step's parsing/preflight and saves nothing.
+«بازگشت» posts the filled values back to the entry form (action=edit);
+a plain link would lose them.
+{% endcomment %}
+{% block print_button_row_class %}max-w-[760px]{% endblock %}
+{% block print_main_class %}max-w-[760px]{% endblock %}
+{% block print_back %}
+<form method="post" action="{% url 'commerce:invoice_create' %}" class="flex">
+  {% csrf_token %}
+  {% for key, value in form_values.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  {% for row in rows %}
+    <input type="hidden" name="line_item" value="{{ row.item }}">
+    <input type="hidden" name="line_expense_account" value="{{ row.expense }}">
+    <input type="hidden" name="line_unit" value="{{ row.unit }}">
+    <input type="hidden" name="line_qty" value="{{ row.qty }}">
+    <input type="hidden" name="line_price" value="{{ row.price }}">
+    <input type="hidden" name="line_discount" value="{{ row.discount }}">
+    <input type="hidden" name="line_description" value="{{ row.description }}">
+  {% endfor %}
+  <button type="submit" name="action" value="edit" class="min-h-[44px] px-5 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center">بازگشت به فرم</button>
+</form>
+{% endblock %}
+{% block print_body %}
+    <p class="py-2 text-[12.5px] font-bold text-[#92400E]">این سند پیش‌فاکتور است و هنوز ثبت نشده است.</p>
+    <section class="py-3 text-[13.5px] flex flex-wrap gap-x-6 gap-y-1">
+      <span>{% if is_sales %}خریدار{% else %}تأمین‌کننده{% endif %}: <b>{{ party.name }}</b></span>
+      {% if party.phone %}<span>تلفن: <b>{{ party.phone|fa_digits }}</b></span>{% endif %}
+      <span>تاریخ: <b>{{ effective_date|fa_jalali }}</b></span>
+      {% if review_warehouse %}<span>انبار: <b>{{ review_warehouse.name }}</b></span>{% endif %}
+    </section>
+    <table class="w-full border-collapse text-[13px]">
+      <thead>
+        <tr class="bg-[#F1F5F9]">
+          <th class="border border-[#94A3B8] p-2 w-10">ردیف</th>
+          <th class="border border-[#94A3B8] p-2 text-right">شرح</th>
+          <th class="border border-[#94A3B8] p-2">تعداد</th>
+          <th class="border border-[#94A3B8] p-2">قیمت واحد</th>
+          <th class="border border-[#94A3B8] p-2">تخفیف</th>
+          <th class="border border-[#94A3B8] p-2">مبلغ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ln in review_lines %}
+        <tr>
+          <td class="border border-[#94A3B8] p-2 text-center">{{ forloop.counter|fa_digits }}</td>
+          <td class="border border-[#94A3B8] p-2">{{ ln.name }}</td>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ ln.qty_milli|fa_qty }} {{ ln.unit }}</td>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ ln.unit_price_rial|fa_money:unit }}</td>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{% if ln.line_discount_rial %}{{ ln.line_discount_rial|fa_money:unit }}{% else %}—{% endif %}</td>
+          <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap font-bold">{{ ln.net_rial|fa_money:unit }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <section class="mt-3 flex flex-col items-end gap-1 text-[13.5px]">
+      <div class="flex gap-6"><span>جمع اقلام</span><b>{{ subtotal_rial|fa_money:unit }}</b></div>
+      <div class="flex gap-6 border-t-2 border-ink pt-1.5 mt-1 text-[16px]"><span class="font-extrabold">مبلغ قابل پرداخت</span><b class="font-extrabold">{{ net_total_rial|fa_money:unit }}</b></div>
+      <div class="text-[12px]">به حروف: {{ net_total_words }}</div>
+      {% if cash_effect %}<div class="flex gap-6 mt-1.5 text-[12.5px]"><span>موجودی {{ cash_effect.account.name }} پس از ثبت</span><b>{{ cash_effect.after|fa_money:unit }}</b></div>{% endif %}
+    </section>
+    {% if form_values.description %}<section class="mt-3 text-[12.5px] whitespace-pre-line"><b>توضیحات:</b> {{ form_values.description }}</section>{% endif %}
+{% endblock %}

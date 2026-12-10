@@ -16,6 +16,7 @@ from django.views.decorators.http import require_GET
 from apps.commerce.models import Invoice, InvoiceLine
 from apps.core.context_processors import get_request_business
 from apps.core.listing import fa_date, fa_money, fa_number, section
+from apps.core.types import format_jalali
 from apps.core.permissions import PERM_VIEW_PROFIT_COST, PERM_VIEW_REPORTS
 from apps.core.services import (
     extract_client_ip,
@@ -189,6 +190,45 @@ def item_performance_view(request: HttpRequest) -> HttpResponse:
         except ValidationError as exc:
             error = exc.messages[0] if hasattr(exc, "messages") and exc.messages else str(exc)
 
+    # Phase 3 (UI redesign §3): Excel export of the top-selling table,
+    # with the stagnant table stacked below it in the same sheet.
+    export_fmt = request.GET.get("export")
+    if export_fmt in ("csv", "xlsx") and report is not None:
+        from apps.reporting.exporters import export_report_bytes
+
+        headers = ["کد کالا", "نام کالا", "تعداد فروش (هزارم)", "تعداد فاکتور", "مبلغ فروش خالص (ریال)"]
+        export_rows = [
+            [r["code"], r["name"], r["net_qty_milli"], r["invoice_count"], r["net_sales_rial"]]
+            for r in report["top_selling"]
+        ]
+        export_rows.append([])
+        export_rows.append(["کالاهای راکد"])
+        export_rows.append(["کد کالا", "نام کالا", "موجودی (هزارم)", "ارزش موجودی (ریال)", "آخرین فروش"])
+        for s in report["stagnant_items"]:
+            export_rows.append(
+                [
+                    s["code"],
+                    s["name"],
+                    s["stock_qty_milli"],
+                    s["stock_value_rial"] if can_view_cost else "",
+                    format_jalali(s["last_sale_date"], persian_digits=False)
+                    if s["last_sale_date"]
+                    else "هرگز فروخته نشده",
+                ]
+            )
+        payload, content_type, ext = export_report_bytes(
+            business=business,
+            actor=request.user,
+            report_key="item_performance",
+            file_format=export_fmt,
+            headers=headers,
+            rows=export_rows,
+            ip_address=ip_addr,
+        )
+        resp = HttpResponse(payload, content_type=content_type)
+        resp["Content-Disposition"] = f'attachment; filename="item_performance.{ext}"'
+        return resp
+
     unit = business.display_currency
     top_rows = []
     stagnant_rows = []
@@ -219,6 +259,21 @@ def item_performance_view(request: HttpRequest) -> HttpResponse:
     sort_amount_url = "?" + urlencode({**params_base, "sort": "amount"})
     sort_qty_url = "?" + urlencode({**params_base, "sort": "qty"})
 
+    # Phase 4 (UI redesign §5.2): paginate both long tables (50/page);
+    # the Excel export above still covers every row.
+    top_pagination = stagnant_pagination = None
+    if report is not None:
+        from apps.core.listing import paginate_list
+
+        top_page, top_pagination = paginate_list(
+            request, top_rows, page_param="page_top"
+        )
+        top_rows = list(top_page.object_list)
+        stagnant_page, stagnant_pagination = paginate_list(
+            request, stagnant_rows, page_param="page_stagnant"
+        )
+        stagnant_rows = list(stagnant_page.object_list)
+
     return render(
         request,
         "reporting/item_performance.html",
@@ -231,7 +286,9 @@ def item_performance_view(request: HttpRequest) -> HttpResponse:
             "error": error,
             "report": report,
             "top_rows": top_rows,
+            "top_pagination": top_pagination,
             "stagnant_rows": stagnant_rows,
+            "stagnant_pagination": stagnant_pagination,
             "can_view_cost": can_view_cost,
             "sort_by": sort_by,
             "sort_amount_url": sort_amount_url,

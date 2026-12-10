@@ -6,6 +6,8 @@
   <meta name="htmx-config" content='{"timeout": 30000, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
   <title>{% block title %}حساب — سامانه حسابداری{% endblock %}</title>
   <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
+  <link rel="preload" href="{% static 'fonts/vazirmatn/Vazirmatn-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'fonts/vazirmatn/Vazirmatn-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="stylesheet" href="{% static 'css/print.css' %}">
   <script src="{% static 'js/hesabb_forms.js' %}" defer></script>
@@ -89,7 +91,7 @@
 
         <main id="main" class="flex-1 px-4 lg:px-6 pt-3 lg:pt-3 max-w-7xl w-full mx-auto">
           {% if messages %}
-            <div class="space-y-2 mb-4">
+            <div class="space-y-2 mb-4 print:hidden">
               {% for message in messages %}
                 <div {% if message.level_tag == 'success' or message.level_tag == 'info' %}x-data="hesabbFlash"{% else %}x-data="{ show: true }"{% endif %} x-show="show" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}" class="rounded-card px-4 py-2 text-[13.5px] font-medium border flex items-center justify-between gap-2 {% if message.level_tag == 'error' %}bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]{% elif message.level_tag == 'warning' %}bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]{% else %}bg-[#DCFCE7] border-[#BBF7D0] text-[#166534]{% endif %}">
                   <span class="py-1 flex-1 min-w-0">{{ message }}</span>
