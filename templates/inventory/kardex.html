@@ -28,8 +28,8 @@
   </form>
   {% if balance %}
   <section class="grid grid-cols-2 gap-2.5">
-    <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #6D28D9"><span class="text-[12px] lg:text-[13px] text-ink-soft">موجودی</span><span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{{ balance.qty_milli|fa_qty }} {{ item.base_unit }}</span></div>
-    {% if "view_profit_cost" in user_permissions %}<div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #16A34A"><span class="text-[12px] lg:text-[13px] text-ink-soft">ارزش موجودی</span><span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=balance.value_rial unit=business.display_currency %}</span></div>{% endif %}
+    <div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #4F46E5"><span class="text-[12px] lg:text-[13px] text-ink-soft">موجودی</span><span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{{ balance.qty_milli|fa_qty }} {{ item.base_unit }}</span></div>
+    {% if "view_profit_cost" in user_permissions %}<div class="report-box flex flex-col gap-1 border-t-4" style="border-top-color: #4F46E5"><span class="text-[12px] lg:text-[13px] text-ink-soft">ارزش موجودی</span><span class="text-[17px] lg:text-[22px] font-extrabold text-ink mt-1.5">{% include "components/money.html" with amount=balance.value_rial unit=business.display_currency %}</span></div>{% endif %}
   </section>
   {% if rebuild_info.qty_diff != 0 or rebuild_info.value_diff != 0 %}
   <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13.5px] text-[#991B1B]">موجودی ذخیره‌شده با جمع حرکت‌ها یکی نیست ({{ rebuild_info.qty_diff|fa_qty }} / {{ rebuild_info.value_diff|fa_money:business.display_currency }}). «کنترل و تطبیق حساب‌ها» را ببینید.</div>
