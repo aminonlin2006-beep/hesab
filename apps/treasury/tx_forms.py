@@ -221,13 +221,21 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
         copy_source = T.objects.filter(business=business, pk=int(request.GET["copy"])).first()
         if copy_source is not None and copy_source.tx_type not in TYPE_TO_GROUP:
             copy_source = None
-    tx_type = (
-        data.get("tx_type")
-        or request.GET.get("tx_type")
-        or (original.tx_type if original else "")
-        or (copy_source.tx_type if copy_source else "")
-        or T.TX_RECEIPT
-    )
+    # The prefill below overwrites form_values.tx_type with the edited/copied
+    # document's type, so the form will carry — and submit — the source
+    # document's type, not the requested one. Resolve that type first:
+    # otherwise ?copy=<free-entry>&tx_type=receipt would render the locked
+    # free-entry form in simple mode. (CodeRabbit PR #8 finding 1.)
+    if request.method == "GET" and (original is not None or copy_source is not None):
+        tx_type = original.tx_type if original is not None else copy_source.tx_type
+    else:
+        tx_type = (
+            data.get("tx_type")
+            or request.GET.get("tx_type")
+            or (original.tx_type if original else "")
+            or (copy_source.tx_type if copy_source else "")
+            or T.TX_RECEIPT
+        )
     if tx_type not in TYPE_TO_GROUP:
         tx_type = T.TX_RECEIPT
     group_key = TYPE_TO_GROUP[tx_type]
