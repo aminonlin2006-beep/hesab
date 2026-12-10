@@ -19,7 +19,7 @@
       {% for m in module_rows %}
       <label class="flex items-start gap-2 min-h-[44px] text-[14px] text-ink"><input type="checkbox" name="module_{{ m.id }}" class="w-5 h-5 mt-0.5" {% if m.enabled %}checked{% endif %}><span><b>{{ m.label }}</b></span></label>
       {% endfor %}
-      <button type="submit" class="self-start min-h-[44px] px-6 rounded-field bg-emerald-700 hover:bg-emerald-800 text-white text-[14px] font-bold">ذخیرهٔ نمای برنامه</button>
+      <button type="submit" class="self-start min-h-[44px] px-6 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">ذخیرهٔ نمای برنامه</button>
     </form>
   </section>
   <section class="report-box">
@@ -45,7 +45,7 @@
     <form method="post" action="{% url 'core:settings_logo' %}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2.5">
       {% csrf_token %}
       {% include "components/file_input.html" with name="logo" accept="image/png,image/jpeg,image/webp" aria_label="انتخاب فایل لوگو" %}
-      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-emerald-700 hover:bg-emerald-800 text-white text-[14px] font-bold">بارگذاری لوگو</button>
+      <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">بارگذاری لوگو</button>
     </form>
   </section>
   <section class="report-box">
@@ -89,7 +89,7 @@
       {% endfor %}
 
       <div class="md:col-span-2 sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5 print:hidden">
-        <button type="submit" class="w-full min-h-[44px] px-5 rounded-field bg-emerald-700 hover:bg-emerald-800 text-white text-[14px] font-bold">
+        <button type="submit" class="w-full min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">
           ذخیره تنظیمات
         </button>
       </div>
