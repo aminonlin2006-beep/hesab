@@ -517,7 +517,12 @@ class DashboardAlertDismissal(models.Model):
     business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="dashboard_dismissals")
     alert_type = models.CharField("نوع هشدار", max_length=32, db_index=True)
     entity_key = models.CharField("شناسهٔ موجودیت", max_length=64, null=True, blank=True)
-    signature = models.CharField("امضای وضعیت", max_length=512, blank=True, default="")
+    # CodeRabbit review 3 on PR #5 (Stability): the signature is the sorted,
+    # comma-joined culprit ids — with 200 provisional lines it is ~693 chars,
+    # over the old 512-char CharField, so PostgreSQL rejected the insert and
+    # dismiss failed with 500. A TextField stores the whole signature; it is
+    # compared whole, never truncated.
+    signature = models.TextField("امضای وضعیت", blank=True, default="")
     dismissed_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
