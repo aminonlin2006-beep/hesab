@@ -36,6 +36,22 @@ def _enable_simple(biz):
     return biz
 
 
+def _free_cash_entry(biz, manager_user, bank):
+    """A posted free cash entry (P-24), the copy source for the bypass test."""
+    from apps.treasury.services import post_cash_transaction
+
+    return post_cash_transaction(
+        business=biz,
+        tx_type=CashTransaction.TX_FREE_CASH_ENTRY,
+        effective_date=jalali_to_gregorian("1405/09/12"),
+        amount_rial=1_000_000,
+        free_direction=CashTransaction.FREE_IN,
+        financial_account=bank,
+        contra_account="2105",
+        actor=manager_user,
+    )
+
+
 # Every advanced nav entry resolved to its URL (see apps/core/navigation.py).
 ADVANCED_GET_URLS = [
     ("ledger:entry_list", {}),
@@ -111,6 +127,31 @@ def test_free_cash_entry_form_opens_when_simple_mode_is_off(client, manager_user
     _login(client, manager_user, biz)
     resp = client.get(reverse("treasury:tx_create"), {"tx_type": "free_cash_entry"})
     assert resp.status_code == 200
+
+
+@pytest.mark.django_db
+def test_copy_of_free_cash_entry_is_locked_in_simple_mode(client, manager_user):
+    # CodeRabbit PR #8 finding 1: ?copy=<free-entry>&tx_type=receipt rendered
+    # the locked free-entry form in simple mode, because the lock was evaluated
+    # on the requested type while the prefill overwrote the form's type.
+    biz, _customer, _service, _cash, bank = _cash_env(manager_user)
+    free_tx = _free_cash_entry(biz, manager_user, bank)
+    _login(client, manager_user, biz)
+    url = reverse("treasury:tx_create")
+    query = {"copy": str(free_tx.pk), "tx_type": "receipt"}
+    # Simple mode: the copy resolves to the free-entry type, so the lock applies.
+    _enable_simple(biz)
+    resp = client.get(url, query)
+    assert resp.status_code == 302
+    assert resp.url == reverse("core:settings")
+    # Normal mode: the same request renders the copied free-entry form.
+    biz.simple_mode = False
+    biz.save(update_fields=["simple_mode"])
+    resp = client.get(url, query)
+    assert resp.status_code == 200
+    html = resp.content.decode()
+    assert "سایر دریافت و پرداخت" in html  # the free-entry group, not receipt
+    assert "free_cash_entry" in html  # the hidden tx_type field carries the copy
 
 
 @pytest.mark.django_db
