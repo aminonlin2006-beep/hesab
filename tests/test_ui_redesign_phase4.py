@@ -1,6 +1,6 @@
 """UI redesign phase 4 — final unification (audit §5, §5.3 step 4).
 
-Non-protected items only: the semantic button palette (green create/submit,
+Non-protected items only: the semantic button palette (blue create/submit,
 purple global navigation, white-with-border view/search, red only for
 danger), the unified «عملیات» column + link style, one summary-card style,
 one entry-form width (~720px) + sticky submit on long forms, the Persian
@@ -98,15 +98,15 @@ def _post_many_service_invoices(biz, actor, party, item, count):
 
 
 @pytest.mark.django_db
-def test_create_buttons_are_green_and_view_buttons_secondary(client, manager_user):
+def test_create_buttons_are_blue_and_view_buttons_secondary(client, manager_user):
     _env(client, manager_user)
     sales = _get(client, "commerce:invoice_list", query="?type=sales").content.decode()
-    _assert_element(sales, "a", "+ فاکتور فروش", "bg-emerald-700", "hover:bg-emerald-800", "text-white")
+    _assert_element(sales, "a", "+ فاکتور فروش", "bg-brand-600", "hover:bg-brand-700", "text-white")
     _assert_element(sales, "a", "+ فروش نقدی", "border", "border-line", "bg-surface", "text-ink")
     purchase = _get(client, "commerce:invoice_list", query="?type=purchase").content.decode()
     _assert_element(purchase, "a", "+ فاکتور خرید", "border", "border-line", "bg-surface", "text-ink")
     txs = _get(client, "treasury:tx_list").content.decode()
-    _assert_element(txs, "a", "+ دریافت", "bg-emerald-700", "hover:bg-emerald-800", "text-white")
+    _assert_element(txs, "a", "+ دریافت", "bg-brand-600", "hover:bg-brand-700", "text-white")
     _assert_element(txs, "a", "+ پرداخت", "border", "border-line", "bg-surface", "text-ink")
     report = _get(client, "reporting:sales_purchase").content.decode()
     _assert_element(report, "button", "نمایش", "border", "border-line", "bg-surface", "text-ink")
@@ -114,7 +114,7 @@ def test_create_buttons_are_green_and_view_buttons_secondary(client, manager_use
     assert "background-color: {{ active_nav_section.dark" not in report
     client.logout()  # the login page redirects an authenticated user to "/"
     login = _get(client, "core:login").content.decode()
-    _assert_element(login, "button", "ورود", "bg-emerald-700", "hover:bg-emerald-800", "text-white")
+    _assert_element(login, "button", "ورود", "bg-brand-600", "hover:bg-brand-700", "text-white")
 
 
 @pytest.mark.django_db
@@ -211,7 +211,7 @@ def test_entry_forms_share_one_width_and_settings_has_sticky_submit(client, mana
     settings = _get(client, "core:settings").content.decode()
     assert "max-w-3xl mx-auto" in settings
     assert "sticky" in settings and "bottom-[76px]" in settings  # sticky submit bar
-    _assert_element(settings, "button", "ذخیره تنظیمات", "bg-emerald-700", "hover:bg-emerald-800", "text-white")
+    _assert_element(settings, "button", "ذخیره تنظیمات", "bg-brand-600", "hover:bg-brand-700", "text-white")
 
 
 # --- Draft label (§5.2) --------------------------------------------------------
