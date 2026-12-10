@@ -44,10 +44,10 @@
 <div class="space-y-5">
   {% if kpis %}
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3.5">
-      {% include "components/summary_card.html" with label="موجودی بانک و صندوق" amount=cash_bank_total unit=kpis.display_currency accent="#0891B2" unit_color="#0E7490" %}
-      {% include "components/summary_card.html" with label="فروش امروز" amount=kpis.today_sales unit=kpis.display_currency accent="#16A34A" unit_color="#15803D" %}
-      {% include "components/summary_card.html" with label="طلب از مشتریان" amount=kpis.total_receivables unit=kpis.display_currency accent="#DB2777" unit_color="#BE185D" %}
-      {% include "components/summary_card.html" with label="بدهی به تأمین‌کنندگان" amount=kpis.total_payables unit=kpis.display_currency accent="#EA580C" unit_color="#C2410C" %}
+      {% include "components/summary_card.html" with label="موجودی بانک و صندوق" amount=cash_bank_total unit=kpis.display_currency %}
+      {% include "components/summary_card.html" with label="فروش امروز" amount=kpis.today_sales unit=kpis.display_currency %}
+      {% include "components/summary_card.html" with label="طلب از مشتریان" amount=kpis.total_receivables unit=kpis.display_currency %}
+      {% include "components/summary_card.html" with label="بدهی به تأمین‌کنندگان" amount=kpis.total_payables unit=kpis.display_currency %}
     </div>
 
     <div class="space-y-2 print:hidden" data-hesabb-alerts-section>
