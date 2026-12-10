@@ -18,7 +18,7 @@ columns: desktop header labels for cells. show_badge / show_links add the traili
               <span class="whitespace-nowrap">{{ r.date }}</span>
             </div>
           {% endif %}
-          {% if r.amount %}<div class="mt-1.5 text-[15px] font-extrabold {% if r.badge.0 == 'reversed' %}line-through text-ink-muted{% else %}text-ink{% endif %}">{{ r.amount }}</div>{% endif %}
+          {% if r.amount %}<div class="mt-1.5 text-[15px] font-extrabold tabular-nums {% if r.badge.0 == 'reversed' %}line-through text-ink-muted{% else %}text-ink{% endif %}">{{ r.amount }}</div>{% endif %}
         {% if r.url %}</a>{% else %}</div>{% endif %}
         {% if r.links %}
           <div class="flex flex-wrap gap-2 border-t border-line px-3.5 py-2">
@@ -29,7 +29,7 @@ columns: desktop header labels for cells. show_badge / show_links add the traili
     {% endfor %}
   </div>
   <div class="hidden lg:block bg-surface rounded-card border border-line overflow-x-auto">
-    <table class="w-full min-w-[720px] border-collapse text-[13.5px]">
+    <table class="w-full min-w-[720px] border-collapse text-[13.5px] tabular-nums">
       <thead>
         <tr class="bg-[#F8FAFC] text-right text-ink-muted">
           {% for c in columns %}<th class="p-2.5 font-medium whitespace-nowrap">{{ c }}</th>{% endfor %}

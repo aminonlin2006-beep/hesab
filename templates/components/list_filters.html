@@ -12,7 +12,7 @@ links (which the server rebuilds with the current q) even though hx-select
 swaps only #hesabb-list-results. links_id must be unique per include on the
 page (cheques has two).{% endcomment %}
 <form method="get" class="bg-surface rounded-card p-3 flex flex-col gap-2.5 print:hidden"
-      {% if search_placeholder %}hx-get="{{ request.path }}" hx-trigger="input changed delay:300ms from:input[name='q']"
+      {% if search_placeholder %}hx-get="{{ request.path }}" hx-trigger="input changed delay:300ms from:input[name='q']{% if sort_options %}, change from:select[name='sort']{% endif %}"
       hx-target="#hesabb-list-results" hx-select="#hesabb-list-results" hx-push-url="true"{% endif %}>
   {% for name, value in hidden %}{% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}{% endfor %}
   {% if search_placeholder %}
@@ -21,6 +21,18 @@ page (cheques has two).{% endcomment %}
       <button type="submit" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-ink text-[13.5px] font-bold">جست‌وجو</button>
       {% if not hide_print %}<button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></button>{% endif %}
     </div>
+    {# Sort control (list-print fix): a visible <select name="sort">. It lives
+       inside the search form, so the live-search hx-get submits it together
+       with q and the hidden filters, and hx-push-url keeps it in the URL.
+       Lists without sort_options get no select. #}
+    {% if sort_options %}
+    <div class="flex items-center gap-2">
+      <label for="hesabb-sort-select" class="text-[13px] font-bold text-ink-soft whitespace-nowrap">مرتب‌سازی:</label>
+      <select id="hesabb-sort-select" name="sort" aria-label="مرتب‌سازی" class="min-h-[40px] rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[13.5px] text-ink bg-surface">
+        {% for value, label in sort_options %}<option value="{{ value }}"{% if value == sort_current %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    {% endif %}
     {# Review 2: lists printed through this control (invoices, parties, items, journals) carry the same internal/non-tax disclaimer as the shared print button. #}
     {% if not hide_print %}<p class="print-only text-[12px] text-ink-muted">صورتحساب داخلی — غیرمالیاتی</p>{% endif %}
   {% endif %}
