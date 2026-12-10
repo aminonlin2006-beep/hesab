@@ -317,3 +317,38 @@ def test_signature_rule_unit_level():
         "negative_stock": None,
         "provisional_cost": None,
     }
+
+
+@pytest.mark.django_db
+def test_dismiss_provisional_cost_with_long_signature(client, manager_user, dismiss_env):
+    """CodeRabbit review 3 on PR #5 (Stability): with 200 provisional sale
+    lines the sorted-id signature is ~693 chars — over the old 512-char
+    CharField, so PostgreSQL rejected the insert and dismiss failed with
+    500. The signature is a TextField now: the full signature is stored,
+    compared whole (never truncated), and the dismissal persists."""
+    biz = dismiss_env["business"]
+    _login(client, manager_user, biz)
+    post_invoice(
+        business=biz,
+        invoice_type=Invoice.TYPE_SALES,
+        effective_date=today_tehran(),
+        party=dismiss_env["customer"],
+        lines=[
+            InvoiceLineInput(item=dismiss_env["item"], qty_milli=1_000, unit_price_rial=150_000)
+            for _ in range(200)
+        ],
+        actor=manager_user,
+        confirm_warnings=True,
+    )
+    kpis = dashboard_kpis(fiscal_year=dismiss_env["fy"])
+    assert kpis["provisional_lines_count"] >= 200
+    sig = ",".join(str(i) for i in kpis["provisional_line_ids"])
+    assert len(sig) > 512, f"signature is only {len(sig)} chars — the test proves nothing"
+    resp = _post_dismiss(client, alert_type="provisional_cost", signature=sig)
+    assert resp.status_code == 200, resp.content.decode()
+    assert resp.json() == {"ok": True}
+    row = DashboardAlertDismissal.objects.get(
+        business=biz, user=manager_user, alert_type="provisional_cost"
+    )
+    assert row.signature == sig
+    assert "هشدار بهای موقت" not in _dashboard(client).content.decode()

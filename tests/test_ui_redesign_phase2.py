@@ -460,3 +460,19 @@ def test_wide_print_tables_scroll_on_narrow_screens(client, manager_user):
     ):
         html = client.get(url).content.decode("utf-8")
         assert '<div class="overflow-x-auto">' in html, url
+
+
+@pytest.mark.django_db
+def test_petty_cash_print_shows_selected_range(client, manager_user):
+    """CodeRabbit review 3 on PR #5, Major: the petty-cash filter form is
+    print:hidden, so the printed report carried no date range at all — the
+    figures could not be tied to a period. The range now renders in a
+    print-only line outside the form."""
+    biz, _customer, _service, _cash, _bank = _cash_env(manager_user)
+    _login(client, manager_user, biz)
+    html = client.get(
+        reverse("treasury:petty_cash") + "?date_from=1405/09/01&date_to=1405/09/12"
+    ).content.decode("utf-8")
+    assert "بازهٔ گزارش: از ۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۱۲" in html
+    # The line is print-only (hidden on screen) and outside the hidden form.
+    assert '<p class="print-only text-[13px] text-ink-soft">بازهٔ گزارش:' in html

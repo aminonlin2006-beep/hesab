@@ -125,12 +125,15 @@ def test_detail_pages_wide(client, manager_user, _env):
     biz, customer, service, _, _ = _env
     from apps.commerce.models import Invoice
     from apps.commerce.services import InvoiceLineInput, post_invoice
-    from apps.core.types import today_tehran
+    from apps.core.types import jalali_to_gregorian
 
+    # Fixed date inside the fixture's 1405 fiscal year: today_tehran() breaks
+    # this test from 1406/01/01, when no open fiscal year matches the invoice
+    # date (CodeRabbit review 3 on PR #5, Major).
     inv = post_invoice(
         business=biz,
         invoice_type=Invoice.TYPE_SALES,
-        effective_date=today_tehran(),
+        effective_date=jalali_to_gregorian("1405/09/12"),
         party=customer,
         lines=[InvoiceLineInput(item=service, qty_milli=1_000, unit_price_rial=50_000)],
         actor=manager_user,
