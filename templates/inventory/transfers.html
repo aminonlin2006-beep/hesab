@@ -17,7 +17,7 @@
   {% if warehouses|length < 2 %}
     <div class="bg-surface rounded-card p-5 flex flex-col gap-3 items-center text-center">
       <span class="text-[14px] text-ink-muted">برای انتقال، دست‌کم دو انبار فعال لازم است.</span>
-      <a href="{% url 'inventory:warehouse_list' %}" class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] px-5 rounded-cta text-white text-[14px] font-extrabold flex items-center">ساختن انبار تازه</a>
+      <a href="{% url 'inventory:warehouse_list' %}" class="bg-brand-600 hover:bg-brand-700 min-h-[48px] px-5 rounded-cta text-white text-[14px] font-extrabold flex items-center">ساختن انبار تازه</a>
     </div>
   {% elif can_post and rows %}
   <form method="post" class="flex flex-col gap-3" x-data="hesabbClientFilter()">
@@ -37,7 +37,7 @@
         {% if review.blocked %}
           <div class="text-[13px] text-[#991B1B] bg-[#FEF2F2] rounded-field px-3 py-2">موجودی انبار مبدأ برای ردیف‌های قرمز کافی نیست؛ تعداد را کم کنید.</div>
         {% else %}
-          <button type="submit" name="action" value="post" class="bg-emerald-700 hover:bg-emerald-800 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold">ثبت انتقال</button>
+          <button type="submit" name="action" value="post" class="bg-brand-600 hover:bg-brand-700 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold">ثبت انتقال</button>
         {% endif %}
       </section>
     {% endif %}
@@ -84,7 +84,7 @@
     </section>
 
     <div class="sticky lg:static bottom-[76px] lg:bottom-auto z-20 bg-surface border-t lg:border border-line lg:rounded-card p-3.5">
-      <button type="submit" name="action" value="review" class="bg-emerald-700 hover:bg-emerald-800 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2">
+      <button type="submit" name="action" value="review" class="bg-brand-600 hover:bg-brand-700 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 flex items-center justify-center gap-2">
         <span>{% if review %}بازبینی دوباره{% else %}ادامه و بازبینی{% endif %}</span>{% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
       </button>
     </div>
