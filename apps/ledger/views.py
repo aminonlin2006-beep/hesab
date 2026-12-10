@@ -14,11 +14,13 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.core.context_processors import get_request_business
 from apps.core.permissions import (
     PERM_MANUAL_JOURNAL,
+    PERM_POST_DOCUMENT,
     PERM_REVERSE_DOCUMENT,
     PERM_VIEW_PROFIT_COST,
     PERM_VIEW_REPORTS,
 )
 from apps.core.services import extract_client_ip, require_business_permission
+from apps.core.simple_mode import simple_mode_lock_redirect
 from apps.core.types import format_jalali, jalali_to_gregorian, today_tehran
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 from apps.ledger.forms import (
@@ -62,6 +64,9 @@ def coa_list_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_REPORTS, resource_type="Account", ip_address=ip_addr
     )
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
 
     if request.method == "POST":
         action = request.POST.get("action", "add")
@@ -197,6 +202,9 @@ def journal_entry_list_view(request: HttpRequest) -> HttpResponse:
         resource_type="JournalEntry",
         ip_address=extract_client_ip(request),
     )
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
 
     from django.db.models import Q, Sum
     from django.urls import reverse
@@ -271,6 +279,9 @@ def journal_entry_create_view(request: HttpRequest) -> HttpResponse:
         ip_address=ip_addr,
         action_label="manual_journal_entry_form",
     )
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
 
     manual_accounts = list(
         Account.objects.filter(
@@ -426,6 +437,9 @@ def journal_entry_detail_view(request: HttpRequest, entry_id: int) -> HttpRespon
         resource_id=str(entry_id),
         ip_address=extract_client_ip(request),
     )
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
 
     entry = get_object_or_404(
         JournalEntry.objects.select_related("fiscal_year", "created_by", "posted_by", "reversed_entry"),
@@ -486,6 +500,21 @@ def journal_entry_post_draft_view(request: HttpRequest, entry_id: int) -> HttpRe
 
     ip_addr = extract_client_ip(request)
     entry = get_object_or_404(JournalEntry, pk=entry_id, business=business)
+    # Same permission post_journal_entry() enforces (PERM_MANUAL_JOURNAL for
+    # manual/P-21 drafts, PERM_POST_DOCUMENT otherwise), checked here so the
+    # simple-mode lock below never turns a 403 into a redirect.
+    require_business_permission(
+        request.user,
+        business,
+        PERM_MANUAL_JOURNAL if entry.rule_code in ("", "P-21") else PERM_POST_DOCUMENT,
+        resource_type="JournalEntry",
+        resource_id=str(entry.pk),
+        ip_address=ip_addr,
+        action_label="post_journal_entry",
+    )
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
     draft_lines = [
         JournalLineInput(
             account=line.account,
@@ -527,16 +556,22 @@ def journal_entry_reverse_view(request: HttpRequest, entry_id: int) -> HttpRespo
 
     ip_addr = extract_client_ip(request)
     entry = get_object_or_404(JournalEntry, pk=entry_id, business=business)
+    # Hoisted from the invalid-form branch below (same call): the permission
+    # must be checked before the simple-mode lock, whatever the form holds,
+    # so a user without it still gets 403 instead of a redirect.
+    require_business_permission(
+        request.user,
+        business,
+        PERM_REVERSE_DOCUMENT,
+        resource_type="JournalEntry",
+        resource_id=str(entry.pk),
+        ip_address=ip_addr,
+    )
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
     form = ReverseEntryForm(request.POST)
     if not form.is_valid():
-        require_business_permission(
-            request.user,
-            business,
-            PERM_REVERSE_DOCUMENT,
-            resource_type="JournalEntry",
-            resource_id=str(entry.pk),
-            ip_address=ip_addr,
-        )
         messages.error(request, "لطفاً تاریخ معتبر و دلیل معکوس‌کردن را وارد کنید.")
         return redirect("ledger:entry_detail", entry_id=entry.pk)
 
@@ -592,6 +627,9 @@ def general_journal_report_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_PROFIT_COST, resource_type="Report", ip_address=extract_client_ip(request)
     )
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
     fiscal_years, fy, date_from, date_to, error = _resolve_report_fy_and_dates(request, business)
     report = None
     if fy and not error:
@@ -617,6 +655,9 @@ def account_turnover_report_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_PROFIT_COST, resource_type="Report", ip_address=extract_client_ip(request)
     )
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
     accounts = list(
         Account.objects.filter(business=business, level=Account.LEVEL_SUBSIDIARY).order_by("code")
     )
@@ -663,6 +704,9 @@ def trial_balance_report_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_PROFIT_COST, resource_type="Report", ip_address=extract_client_ip(request)
     )
+    locked = simple_mode_lock_redirect(request, business)
+    if locked is not None:
+        return locked
     fiscal_years, fy, date_from, date_to, error = _resolve_report_fy_and_dates(request, business)
 
     raw_level = request.GET.get("level", "3")
