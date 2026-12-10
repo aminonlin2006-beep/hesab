@@ -137,7 +137,7 @@
     <button type="submit" name="action" value="post"
             {% if not preflight.can_post %}disabled{% endif %}
             :disabled="{% if preflight.can_post %}checked < need{% else %}true{% endif %}"
-            class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 disabled:opacity-40">ثبت قطعی</button>
+            class="bg-brand-600 hover:bg-brand-700 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold px-4 disabled:opacity-40">ثبت قطعی</button>
     <button type="submit" name="action" value="post_print"
             {% if not preflight.can_post %}disabled{% endif %}
             :disabled="{% if preflight.can_post %}checked < need{% else %}true{% endif %}"
