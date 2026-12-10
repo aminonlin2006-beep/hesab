@@ -10,7 +10,7 @@
 
   <div class="grid grid-cols-2 sm:flex gap-2">
     {% if "manual_journal" in user_permissions %}
-      <a href="{% url 'ledger:entry_create' %}" class="bg-emerald-700 hover:bg-emerald-800 min-h-[44px] px-4 rounded-field text-white text-[14px] font-bold flex items-center justify-center">+ سند دستی</a>
+      <a href="{% url 'ledger:entry_create' %}" class="bg-brand-600 hover:bg-brand-700 min-h-[44px] px-4 rounded-field text-white text-[14px] font-bold flex items-center justify-center">+ سند دستی</a>
     {% endif %}
     <a href="{% url 'ledger:report_journal' %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center">دفتر روزنامه</a>
   </div>

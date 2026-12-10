@@ -25,7 +25,7 @@
     <span class="text-[15px] font-extrabold text-ink">۲. بارگذاری و آزمایش</span>
     <p class="text-[13px] text-ink-soft">برنامه همه‌چیز را آزمایشی ثبت می‌کند و بعد پاک می‌کند؛ تا «ثبت قطعی» را نزنید چیزی ذخیره نمی‌شود.</p>
     {% include "components/file_input.html" with name="history_file" accept=".xlsx" required=True aria_label="فایل اکسل" %}
-    <button type="submit" name="action" value="stage" class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold">بارگذاری و آزمایش</button>
+    <button type="submit" name="action" value="stage" class="bg-brand-600 hover:bg-brand-700 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold">بارگذاری و آزمایش</button>
   </form>
 
   {% if batch %}
@@ -54,7 +54,7 @@
         {% csrf_token %}
         <input type="hidden" name="batch_id" value="{{ batch.id }}">
         <label class="flex items-start gap-2 min-h-[44px] text-[13px] text-ink-soft"><input type="checkbox" x-model="sure" class="mt-1 w-5 h-5 shrink-0"><span>شمارش‌ها را دیدم؛ همهٔ این سندها با تاریخ خودشان ثبت شوند. (اگر بعداً اشتباهی دیدید، هر سند را جداگانه می‌شود حذف کرد.)</span></label>
-        <button type="submit" name="action" value="commit" :disabled="!sure" class="bg-emerald-700 hover:bg-emerald-800 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold disabled:opacity-40">ثبت قطعی همه</button>
+        <button type="submit" name="action" value="commit" :disabled="!sure" class="bg-brand-600 hover:bg-brand-700 min-h-[48px] rounded-cta text-white text-[15px] font-extrabold disabled:opacity-40">ثبت قطعی همه</button>
       </form>
     {% endif %}
   </section>
