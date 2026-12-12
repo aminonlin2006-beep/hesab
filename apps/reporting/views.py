@@ -174,7 +174,7 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
                 "items": [
                     {
                         "label": p["name"],
-                        "sub": p["phone"] or "",
+                        "sub": to_persian_digits(p["phone"]) if p["phone"] else "",
                         "url": reverse("reporting:parties") + f"?section=statement&party_id={p['id']}",
                     }
                     for p in found["results"][:GLOBAL_SEARCH_LIMIT]
@@ -253,7 +253,7 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
                 "has_more": ch_total > GLOBAL_SEARCH_LIMIT,
                 "items": [
                     {
-                        "label": f"چک {ch.serial} — {ch.party.name}",
+                        "label": f"چک {to_persian_digits(ch.serial)} — {ch.party.name}",
                         "sub": f"{ch.bank_name or ''} · سررسید {format_jalali(ch.due_date, persian_digits=True)}",
                         "url": reverse("treasury:cheque_detail", args=[ch.id]),
                     }

@@ -44,8 +44,9 @@
       </button>
       <div x-show="openSec === '{{ sec.id }}'" x-cloak class="pr-9 pl-2 py-1 flex flex-col gap-0.5">
         {% for item in sec.items %}
-          <a href="{{ item.url }}" class="px-2.5 py-2 min-h-[44px] flex items-center rounded-[10px] text-[13px] text-[#C7D2FE] hover:text-white hover:bg-white/10 {% if request.get_full_path == item.url %}bg-white/15 text-white font-bold{% endif %}">{{ item.label }}</a>
+          <a href="{{ item.url }}" class="px-2.5 py-2 min-h-[44px] flex items-center gap-1.5 rounded-[10px] text-[13px] {% if item.locked %}text-[#64748B]{% else %}text-[#C7D2FE]{% endif %} hover:text-white hover:bg-white/10 {% if request.get_full_path == item.url and not item.locked %}bg-white/15 text-white font-bold{% endif %}">{{ item.label }}{% if item.locked %}{% include "components/icon.html" with name="lock" size="13" %}{% endif %}</a>
         {% endfor %}
+        {% if sec.lock_note %}<p class="px-2.5 py-1 text-[12px] text-[#94A3B8]">{{ sec.lock_note }}</p>{% endif %}
       </div>
     </div>
     {% endif %}

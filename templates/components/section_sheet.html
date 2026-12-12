@@ -13,7 +13,7 @@
         {% include "components/icon.html" with name="close" size="20" stroke_width="2.2" %}
       </button>
     </div>
-    <div x-show="currentSheet && currentSheet.locked" x-cloak class="mb-4 rounded-field bg-[#F1F5F9] px-3.5 py-2.5 text-[13px] font-medium text-ink-soft">
+    <div x-show="currentSheet && (currentSheet.locked || currentSheet.lock_note)" x-cloak class="mb-4 rounded-field bg-[#F1F5F9] px-3.5 py-2.5 text-[13px] font-medium text-ink-soft">
       <span x-text="currentSheet ? currentSheet.lock_note : ''"></span>
     </div>
     <div class="grid grid-cols-3 gap-2.5">

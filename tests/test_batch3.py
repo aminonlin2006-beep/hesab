@@ -50,11 +50,14 @@ def test_simple_mode_and_module_registry(manager_user):
     biz.simple_mode = True
     simple_ctx = build_navigation_context(perms, business=biz)
     simple = sections(simple_ctx)
-    # Phase 3 (§1.3): in simple mode «حسابداری» stays visible, locked,
-    # instead of vanishing — the section and its locked flag are the spec.
+    # Phase 5: in simple mode «حسابداری» is readable; only write actions
+    # («سند دستی», «سایر دریافت و پرداخت») stay visible-but-locked.
     assert "accounting" in simple
-    assert {s["id"]: s for s in simple_ctx["nav_sections"]}["accounting"]["locked"] is True
-    assert "سایر دریافت و پرداخت" not in simple["treasury"]
+    acc = {s["id"]: s for s in simple_ctx["nav_sections"]}["accounting"]
+    assert "locked" not in acc
+    assert {i["label"]: i.get("locked", False) for i in acc["items"]}["سند دستی"] is True
+    treasury = {s["id"]: s for s in simple_ctx["nav_sections"]}["treasury"]
+    assert {i["label"]: i.get("locked", False) for i in treasury["items"]}["سایر دریافت و پرداخت"] is True
     assert "فاکتور فروش" in simple["sales"]
 
     register_module(ModuleSpec(
