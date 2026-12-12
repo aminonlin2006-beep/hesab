@@ -27,7 +27,7 @@ from apps.core.form_inputs import (
 from apps.core.navigation import NAV_SECTIONS
 from apps.core.permissions import PERM_MANUAL_JOURNAL
 from apps.core.services import extract_client_ip, require_business_permission
-from apps.core.types import format_jalali, today_tehran
+from apps.core.types import to_persian_digits, format_jalali, today_tehran
 from apps.inventory.models import Item
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 from apps.ledger.models import Account, FiscalYear
@@ -178,7 +178,7 @@ def opening_balance_view(request: HttpRequest) -> HttpResponse:
                     description=form_values["description"] or "سند افتتاحیه شروع کار",
                     ip_address=ip_addr,
                 )
-                messages.success(request, f"اطلاعات اول دوره با شماره سند {batch.journal_entry.number} ثبت قطعی شد.")
+                messages.success(request, f"اطلاعات اول دوره با شماره سند {to_persian_digits(batch.journal_entry.number)} ثبت قطعی شد.")
                 return redirect("treasury:opening_balance")
             if action == "review":
                 preview = preview_opening_balance(business=business, lines=line_inputs)

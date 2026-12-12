@@ -25,7 +25,7 @@ from apps.core.permissions import (
     PERM_REVERSE_DOCUMENT,
 )
 from apps.core.services import record_audit_event, require_business_permission
-from apps.core.types import format_qty_milli, normalize_digits, round_half_up_abs
+from apps.core.types import format_qty_milli, normalize_digits, round_half_up_abs, to_persian_digits
 from apps.inventory.models import (
     Item,
     StockBalance,
@@ -843,11 +843,11 @@ def record_inbound_stock(
             )
             if p17_diff > 0:
                 p17_journal_lines = [
-                    JournalLineInput(account="5101", debit=reval_abs, description="تعدیل بهای موجودی منفی (P-17)", rule_code="P-17"),
+                    JournalLineInput(account="5101", debit=reval_abs, description="تعدیل بهای موجودی منفی", rule_code="P-17"),
                     JournalLineInput(
                         account="1106",
                         credit=reval_abs,
-                        description="تعدیل بهای موجودی منفی (P-17)",
+                        description="تعدیل بهای موجودی منفی",
                         dimension_type="item",
                         dimension_id=item.id,
                         rule_code="P-17",
@@ -858,12 +858,12 @@ def record_inbound_stock(
                     JournalLineInput(
                         account="1106",
                         debit=reval_abs,
-                        description="تعدیل بهای موجودی منفی (P-17)",
+                        description="تعدیل بهای موجودی منفی",
                         dimension_type="item",
                         dimension_id=item.id,
                         rule_code="P-17",
                     ),
-                    JournalLineInput(account="5101", credit=reval_abs, description="تعدیل بهای موجودی منفی (P-17)", rule_code="P-17"),
+                    JournalLineInput(account="5101", credit=reval_abs, description="تعدیل بهای موجودی منفی", rule_code="P-17"),
                 ]
 
         return InboundStockResult(
@@ -1034,7 +1034,7 @@ def post_stock_count(
         ):
             raise TypeError("counted_qty_milli must be integer")
         if line.counted_qty_milli < 0:
-            raise ValidationError(f"ردیف {idx}: موجودی شمارش‌شده نمی‌تواند منفی باشد.")
+            raise ValidationError(f"ردیف {to_persian_digits(idx)}: موجودی شمارش‌شده نمی‌تواند منفی باشد.")
         if item_obj.is_integer_only and line.counted_qty_milli % 1000 != 0:
             raise ValidationError(f"ردیف {idx}: کالای «{item_obj.name}» فقط تعداد صحیح می‌پذیرد.")
         if line.unit_valuation_rial is not None:

@@ -66,7 +66,7 @@
         {% include "components/global_search.html" with wrapper_class="lg:hidden px-4 pt-2 print:hidden" %}
 
         <header class="hidden lg:flex items-center gap-3 px-6 pt-5 pb-2 print:hidden">
-          <h1 class="text-[24px] font-extrabold text-ink flex-1 truncate">{% block desktop_page_title %}{% block page_title %}{{ active_nav_item_label|default:"حساب" }}{% endblock %}{% endblock %}</h1>
+          <p aria-hidden="true" class="text-[24px] font-extrabold text-ink flex-1 truncate">{% block desktop_page_title %}{% block page_title %}{{ active_nav_item_label|default:"حساب" }}{% endblock %}{% endblock %}</p>
           {% include "components/global_search.html" with wrapper_class="w-80 shrink-0" %}
           {% if quick_sheet_actions %}
             <button type="button" @click="openSheet('quick')" class="h-11 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold px-4 flex items-center gap-1.5 shrink-0">

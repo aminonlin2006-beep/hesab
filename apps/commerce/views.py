@@ -772,7 +772,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
 
                 inv = replace_invoice(original=original, post_new=post_new, actor=request.user, ip_address=ip_addr)
                 messages.success(
-                    request, f"فاکتور شماره {inv.number} ثبت شد و جای فاکتور شماره {original.number} را گرفت."
+                    request, f"فاکتور شماره {to_persian_digits(inv.number)} ثبت شد و جای فاکتور شماره {to_persian_digits(original.number)} را گرفت."
                 )
                 _save_form_reminder(request, business, inv)
                 return _after_post(inv, then_print)
@@ -816,7 +816,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     shipping=shipping,
                     warehouse=chosen_wh,
                 )
-                messages.success(request, f"فاکتور شماره {inv.number} و دریافت شماره {receipt.number} ثبت قطعی شد.")
+                messages.success(request, f"فاکتور شماره {to_persian_digits(inv.number)} و دریافت شماره {to_persian_digits(receipt.number)} ثبت قطعی شد.")
                 return _after_post(inv, then_print)
             elif action == "post":
                 inv = post_invoice(
@@ -835,7 +835,7 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
                     shipping=shipping,
                     warehouse=chosen_wh,
                 )
-                messages.success(request, f"فاکتور شماره {inv.number} ثبت قطعی شد.")
+                messages.success(request, f"فاکتور شماره {to_persian_digits(inv.number)} ثبت قطعی شد.")
                 _save_form_reminder(request, business, inv)
                 return _after_post(inv, then_print)
             elif action == "preview_print":
@@ -1189,7 +1189,7 @@ def invoice_post_draft_view(request: HttpRequest, invoice_id: int) -> HttpRespon
             confirm_warnings=request.POST.get("confirm_warnings") in ("true", "on", "1"),
             ip_address=extract_client_ip(request),
         )
-        messages.success(request, f"فاکتور شماره {posted.number} قطعی شد.")
+        messages.success(request, f"فاکتور شماره {to_persian_digits(posted.number)} قطعی شد.")
     except ValidationError as exc:
         messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
     return redirect("commerce:invoice_detail", invoice_id=inv.pk)
@@ -1215,7 +1215,7 @@ def invoice_reverse_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
     try:
         # Batch 3 «حذف»: settlements are freed and the invoice is reversed with its own date.
         delete_invoice(invoice=inv, actor=request.user, reason=request.POST.get("reason", ""), ip_address=ip_addr)
-        messages.success(request, f"فاکتور شماره {inv.number} حذف شد. در «حذف‌شده‌ها» می‌ماند و بازگردانی می‌شود.")
+        messages.success(request, f"فاکتور شماره {to_persian_digits(inv.number)} حذف شد. در «حذف‌شده‌ها» می‌ماند و بازگردانی می‌شود.")
     except (ValueError, ValidationError) as exc:
         messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
     return redirect("commerce:invoice_detail", invoice_id=inv.pk)
@@ -1329,7 +1329,7 @@ def invoice_return_create_view(request: HttpRequest, invoice_id: int) -> HttpRes
                     actor=request.user,
                     ip_address=ip_addr,
                 )
-                messages.success(request, f"فاکتور برگشت شماره {ret_inv.number} ثبت قطعی شد.")
+                messages.success(request, f"فاکتور برگشت شماره {to_persian_digits(ret_inv.number)} ثبت قطعی شد.")
                 return redirect("commerce:invoice_detail", invoice_id=ret_inv.pk)
             if action == "review":
                 preflight = preflight_invoice(

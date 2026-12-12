@@ -37,6 +37,36 @@ EDITABLE_BUSINESS_SETTINGS: tuple[str, ...] = (
     "modules",
 )
 
+SETTING_LABELS: dict[str, str] = {
+    "display_currency": "واحد نمایش پول",
+    "fiscal_year_start_month": "ماه شروع سال مالی",
+    "fiscal_year_start_day": "روز شروع سال مالی",
+    "lock_date": "تاریخ قفل اسناد",
+    "negative_inventory_policy": "سیاست موجودی منفی",
+    "default_opening_account_code": "حساب افتتاحیهٔ پیش‌فرض",
+    "default_closing_equity_account_code": "حساب بستن سال مالی",
+    "pos_settlement_account_code": "حساب تسویهٔ کارتخوان",
+    "doc_number_prefixes": "پیشوند شمارهٔ اسناد",
+    "operator_discount_cap_pct": "سقف تخفیف اپراتور (درصد)",
+    "simple_mode": "حالت ساده",
+    "auto_settle": "تسویهٔ خودکار",
+    "modules": "ماژول‌ها",
+    "logo": "لوگوی کسب‌وکار",
+}
+
+_SETTING_VALUE_LABELS = {"block": "مسدود", "allow": "مجاز", "True": "روشن", "False": "خاموش", "toman": "تومان", "rial": "ریال"}
+
+
+def setting_display(key: str, value: object) -> tuple[str, str]:
+    """Persian label + display value for a setting-change history row (B-08)."""
+    from apps.core.types import to_persian_digits
+
+    label = SETTING_LABELS.get(key, "تنظیمات")
+    if value is None or value == "" or value == "None":
+        return label, "—"
+    text = _SETTING_VALUE_LABELS.get(str(value), str(value))
+    return label, to_persian_digits(text)
+
 
 def extract_client_ip(request: Any) -> str | None:
     """Best-effort client IP extraction without logging sensitive headers."""

@@ -137,7 +137,7 @@
 
 {% if open_invs and party_section != 'statement' %}
 <div class="report-box">
-  <h2 class="mb-2 text-[15px] font-extrabold text-ink">فاکتورها و ماندهای باز (Open Invoices)</h2>
+  <h2 class="mb-2 text-[15px] font-extrabold text-ink">فاکتورها و مانده‌های باز</h2>
   <p class="mb-3 text-xs text-ink-muted">جمع دریافتنی باز: {{ open_invs.total_open_ar|fa_money:open_invs.display_currency }} | جمع پرداختنی باز: {{ open_invs.total_open_ap|fa_money:open_invs.display_currency }}</p>
   <div class="overflow-x-auto -mx-1 px-1">
     <table class="report-table">
