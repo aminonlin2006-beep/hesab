@@ -14,7 +14,8 @@ from apps.core.context_processors import get_request_business
 from apps.core.form_inputs import parse_form_date
 from apps.core.services import extract_client_ip, require_business_permission
 from apps.core.types import today_tehran
-from apps.payroll.models import Employee, PayrollRun
+from apps.payroll.exports import build_dsk_export, build_tax_report_csv, dsk_problems, insured_slips
+from apps.payroll.models import Employee, PayrollRun, WorkshopProfile
 from apps.payroll.services import PERM_PAYROLL, build_run, post_run, reverse_run, run_totals
 
 
@@ -22,11 +23,14 @@ class EmployeeForm(forms.ModelForm):
     class Meta:
         model = Employee
         fields = [
-            "first_name", "last_name", "national_code", "insurance_number",
-            "job_title", "job_code", "is_insured", "is_temporary", "wage_type",
+            "first_name", "last_name", "father_name", "national_code",
+            "insurance_number", "id_number", "id_place", "id_issue_date",
+            "birth_date", "sex", "nationality", "job_title", "job_code",
+            "is_insured", "is_temporary", "wage_type",
             "agreed_monthly_rial", "extra_allowances_monthly_rial",
             "other_deductions_monthly_rial", "is_married", "eligible_children",
-            "seniority_eligible", "tax_applies", "is_active",
+            "seniority_eligible", "tax_applies", "start_date", "end_date",
+            "is_active",
         ]
 
 
@@ -115,7 +119,66 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
         except ValidationError as exc:
             messages.error(request, "; ".join(exc.messages))
         return redirect("payroll:run_detail", run_id=run.pk)
+    profile = WorkshopProfile.objects.filter(business=business).first()
     return render(
         request, "payroll/run_detail.html",
-        {"run": run, "payslips": run.payslips.select_related("employee"), "totals": run_totals(run)},
+        {
+            "run": run,
+            "payslips": run.payslips.select_related("employee"),
+            "totals": run_totals(run),
+            "dsk_problems": dsk_problems(run, profile, insured_slips(run)),
+        },
     )
+
+
+class WorkshopProfileForm(forms.ModelForm):
+    class Meta:
+        model = WorkshopProfile
+        fields = [
+            "workshop_code", "workshop_name", "employer_name", "address",
+            "list_number", "list_description", "dsk_kind", "dsk_rate",
+            "dsk_prate", "dsk_bimh", "mon_pym",
+        ]
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def workshop_profile_view(request: HttpRequest) -> HttpResponse:
+    business = _business(request)
+    if business is None:
+        return redirect("core:business_select")
+    profile = WorkshopProfile.objects.filter(business=business).first()
+    form = WorkshopProfileForm(request.POST or None, instance=profile)
+    if request.method == "POST" and form.is_valid():
+        profile = form.save(commit=False)
+        profile.business = business
+        profile.save()
+        messages.success(request, "پروفایل کارگاه ذخیره شد.")
+        return redirect("payroll:run_list")
+    return render(request, "payroll/workshop_profile.html", {"form": form})
+
+
+@login_required
+def run_export_view(request: HttpRequest, run_id: int, kind: str) -> HttpResponse:
+    business = _business(request)
+    if business is None:
+        return redirect("core:business_select")
+    run = get_object_or_404(PayrollRun, pk=run_id, business=business)
+    try:
+        if kind in ("dsk-kar", "dsk-wor"):
+            export = build_dsk_export(run)
+            content = export.kar_bytes if kind == "dsk-kar" else export.wor_bytes
+            filename = "DSKKAR00.DBF" if kind == "dsk-kar" else "DSKWOR00.DBF"
+            response = HttpResponse(content, content_type="application/octet-stream")
+        elif kind == "tax-report":
+            response = HttpResponse(
+                build_tax_report_csv(run), content_type="text/csv; charset=utf-8"
+            )
+            filename = f"salary-tax-report-{run.year}-{run.month:02d}.csv"
+        else:
+            return HttpResponse(status=404)
+    except ValidationError as exc:
+        messages.error(request, "؛ ".join(exc.messages))
+        return redirect("payroll:run_detail", run_id=run.pk)
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
