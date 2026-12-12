@@ -161,7 +161,7 @@ def wor_record(run: PayrollRun, profile: WorkshopProfile, slip: Payslip) -> dict
         "DSW_ID": profile.workshop_code,
         "DSW_YY": run.year % 100,
         "DSW_MM": run.month,
-        "DSW_LISTNO": profile.list_number,
+        "DSW_LISTNO": profile.list_number or "01",
         "DSW_ID1": emp.insurance_number,
         "DSW_FNAME": emp.first_name,
         "DSW_LNAME": emp.last_name,
@@ -207,7 +207,7 @@ def kar_record(run: PayrollRun, profile: WorkshopProfile,
         "DSK_KIND": profile.dsk_kind,
         "DSK_YY": run.year % 100,
         "DSK_MM": run.month,
-        "DSK_LISTNO": profile.list_number,
+        "DSK_LISTNO": profile.list_number or "01",
         "DSK_DISC": profile.list_description,
         "DSK_NUM": len(wor_records),
         "DSK_TDD": sum(r["DSW_DD"] for r in wor_records),
@@ -254,6 +254,18 @@ def dsk_problems(run: PayrollRun, profile: WorkshopProfile | None,
         ]
         if missing:
             problems.append(f"{emp.full_name}: {'، '.join(missing)} ثبت نشده است.")
+        # Official ListDisk guide: insurance number is entered as its first
+        # 8 digits (the software adds the two leading zeros itself).
+        if emp.insurance_number and not (
+            emp.insurance_number.isdigit() and len(emp.insurance_number) == 8
+        ):
+            problems.append(
+                f"{emp.full_name}: شمارهٔ بیمه باید ۸ رقم باشد (بدون دو صفر اول)."
+            )
+        if emp.national_code and not (
+            emp.national_code.isdigit() and len(emp.national_code) == 10
+        ):
+            problems.append(f"{emp.full_name}: کد ملی باید ۱۰ رقم باشد.")
     return problems
 
 
