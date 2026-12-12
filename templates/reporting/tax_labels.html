@@ -92,9 +92,11 @@
       <h2 class="text-[15px] font-extrabold text-ink mb-3">خالص دوره</h2>
       <div class="flex flex-col gap-1.5 text-[14px] text-ink">
         <div class="flex justify-between"><span>مالیات فروش</span><b>{{ report.output_tax_fa }}</b></div>
-        <div class="flex justify-between"><span>اعتبار مالیات خرید</span><b>{{ report.input_credit_fa }}</b></div>
+        <div class="flex justify-between"><span>اعتبار مالیات خرید (کل)</span><b>{{ report.input_credit_fa }}</b></div>
+        <div class="flex justify-between"><span>سهم قابل کسر اعتبار خرید ({{ report.taxable_sales_share_fa }}٪ فروش مشمول)</span><b>{{ report.deductible_input_credit_fa }}</b></div>
+        <div class="flex justify-between"><span>اعتبار غیرقابل کسر</span><b>{{ report.nondeductible_input_credit_fa }}</b></div>
         <div class="flex justify-between border-t border-line pt-1.5"><span class="font-extrabold">خالص قابل پرداخت دوره</span><b class="font-extrabold">{{ report.net_payable_fa }}</b></div>
-        <span class="text-[12.5px] text-ink-soft">عدد منفی یعنی اعتبار خرید از مالیات فروش بیشتر است و به دورهٔ بعد منتقل می‌شود.</span>
+        <span class="text-[12.5px] text-ink-soft">طبق تبصره‌های ۲ و ۳ مادهٔ ۸ قانون مالیات بر ارزش افزوده، اگر همهٔ فروش معاف باشد اعتبار خرید قابل تهاتر یا استرداد نیست و در عرضهٔ توأم فقط اعتبار نهادهٔ تولید مشمول قابل کسر است. سهم قابل کسر با روش محاسباتی نسبت فروش مشمول به کل فروش دوره محاسبه شده است؛ نهادهٔ مستقیم پیش از اظهار بازبینی حسابدار می‌خواهد. عدد منفی یعنی سهم قابل کسر اعتبار از مالیات فروش بیشتر است و به دورهٔ بعد منتقل می‌شود.</span>
       </div>
     </section>
 
