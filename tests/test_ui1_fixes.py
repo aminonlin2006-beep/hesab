@@ -102,7 +102,9 @@ def test_items_list_sorts_numeric_codes_naturally(client, manager_user):
         )
 
     _login(client, manager_user, biz)
-    resp = client.get(reverse("inventory:item_list"))
+    # The list default sort is now name (alphabetical); the natural
+    # code order lives behind the explicit "code" sort option.
+    resp = client.get(reverse("inventory:item_list"), {"sort": "code"})
     assert resp.status_code == 200
     codes = [it.code for it in resp.context["items"] if it.code in {"2", "13", "102"}]
     assert codes == ["2", "13", "102"]

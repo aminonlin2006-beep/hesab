@@ -109,3 +109,50 @@
     text-decoration: none;
   }
 }
+
+/* Invoice print tables (invoice_print.html, invoice_preview_print.html;
+   list-print fix). The old table used table-layout: auto with four
+   whitespace-nowrap money columns inside a 760px frame, so a long item
+   name + large amounts pushed the table past the printable width
+   (A4 at 12mm margins is ~702px) and off the paper. Fixed layout with
+   fixed money columns keeps the table inside its frame on screen and
+   on paper; only the description column is flexible and wraps. */
+.invoice-print-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.invoice-print-table th:nth-child(1),
+.invoice-print-table td:nth-child(1) {
+  width: 5%;
+}
+.invoice-print-table th:nth-child(3),
+.invoice-print-table td:nth-child(3) {
+  width: 11%;
+}
+.invoice-print-table th:nth-child(4),
+.invoice-print-table td:nth-child(4) {
+  width: 20%;
+}
+.invoice-print-table th:nth-child(5),
+.invoice-print-table td:nth-child(5) {
+  width: 13%;
+}
+.invoice-print-table th:nth-child(6),
+.invoice-print-table td:nth-child(6) {
+  width: 22%;
+}
+.invoice-print-table td:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+
+@media print {
+  /* The 760px screen frame is wider than the ~702px printable width. */
+  main.invoice-print-frame {
+    max-width: 702px !important;
+  }
+  /* Print body text is 12px minimum (the description note is 11.5px
+     on screen). */
+  .invoice-print-table .invoice-line-note {
+    font-size: 12px;
+  }
+}

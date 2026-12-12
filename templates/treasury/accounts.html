@@ -83,7 +83,7 @@
 
   {# Review 2: the search form must also render in turnover-picker mode, when type_chips is empty — the picker needs the search box too. #}
   {# Phase 1 UI redesign: this page also carries the shared print_button.html include above the table, so the filter card's own print button is hidden (hide_print) — one page-level «چاپ» per page (audit §2.1 item 2). #}
-  {% if type_chips or pick_turnover %}{% include "components/list_filters.html" with search_placeholder="جست‌وجو با نام یا شمارهٔ حساب" query=query chips=type_chips hidden=filter_hidden hide_print=True %}{% endif %}
+  {% if type_chips or pick_turnover %}{% include "components/list_filters.html" with search_placeholder="جست‌وجو با نام یا شمارهٔ حساب" query=query chips=type_chips hidden=filter_hidden hide_print=True sort_options=sort_options sort_current=sort_current %}{% endif %}
   {% include "components/print_button.html" %}
 
   <div id="hesabb-list-results">

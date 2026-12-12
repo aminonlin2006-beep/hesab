@@ -8,7 +8,7 @@ so it shares the review step's parsing/preflight and saves nothing.
 a plain link would lose them.
 {% endcomment %}
 {% block print_button_row_class %}max-w-[760px]{% endblock %}
-{% block print_main_class %}max-w-[760px]{% endblock %}
+{% block print_main_class %}max-w-[760px] invoice-print-frame{% endblock %}
 {% block print_back %}
 <form method="post" action="{% url 'commerce:invoice_create' %}" class="flex">
   {% csrf_token %}
@@ -33,7 +33,7 @@ a plain link would lose them.
       <span>تاریخ: <b>{{ effective_date|fa_jalali }}</b></span>
       {% if review_warehouse %}<span>انبار: <b>{{ review_warehouse.name }}</b></span>{% endif %}
     </section>
-    <table class="w-full border-collapse text-[13px]">
+    <table class="invoice-print-table tabular-nums w-full border-collapse text-[13px]">
       <thead>
         <tr class="bg-[#F1F5F9]">
           <th class="border border-[#94A3B8] p-2 w-10">ردیف</th>

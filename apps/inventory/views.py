@@ -126,20 +126,29 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
         except (ValueError, ValidationError) as exc:
             messages.error(request, form_error_message(exc))
 
-    from django.db.models import Q
+    from django.db.models import F, Q
     from django.db.models.functions import Length
     from django.urls import reverse
 
     from apps.commerce.previews import amount_input_text
-    from apps.core.listing import chips, fa_money, fa_number, section
+    from apps.core.listing import chips, fa_money, fa_number, parse_sort, persian_letters_expr, section
     from apps.core.services import has_business_permission
     from apps.core.types import format_qty_milli, normalize_digits, to_persian_digits
 
+    # List-print fix: explicit sort. Default: name (Persian alphabetical);
+    # the old code-length-then-code order stays as the "code" option.
+    item_sorts = {
+        "name": ("نام (الفبا)", (persian_letters_expr("name"), Length("code"), "code", "id")),
+        "name_desc": ("نام (عکس الفبا)", (persian_letters_expr("name").desc(), Length("code"), "code", "-id")),
+        "code": ("کد (صعودی)", (Length("code"), "code", "id")),
+        "code_desc": ("کد (نزولی)", (Length("code").desc(), F("code").desc(), "-id")),
+    }
+    sort_key, (_sort_label, sort_order) = parse_sort(request, item_sorts, "name")
     items = (
         Item.objects.filter(business=business)
         .select_related("revenue_account")
         .prefetch_related("unit_conversions", "stock_balances")
-        .order_by(Length("code"), "code")
+        .order_by(*sort_order)
     )
     pick_kardex = request.GET.get("pick") == "kardex"
     kind = request.GET.get("kind", "")
@@ -195,7 +204,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                 "meta": f"کد {fa_number(it.code)} · " + ("موجودی: " + stock_text if goods else "خدمت"),
                 "amount": ("قیمت فروش: " + price) if it.default_sale_price else "",
                 "badge": None if it.is_active else ("reversed", "غیرفعال"),
-                "cells": [fa_number(it.code), it.name, f"{it.get_item_type_display()} ({it.base_unit})", stock_text, price],
+                "cells": [it.name, fa_number(it.code), f"{it.get_item_type_display()} ({it.base_unit})", stock_text, price],
                 "links": links,
             }
         )
@@ -219,9 +228,11 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
             "can_policy": can_policy,
             "pagination": pagination,
             "form_open": request.method == "POST",
-            "kind_chips": [] if pick_kardex else chips(base, "kind", [("", "همه"), (Item.TYPE_GOODS, "کالا"), (Item.TYPE_SERVICE, "خدمت")], kind, keep={"q": query}),
+            "kind_chips": [] if pick_kardex else chips(base, "kind", [("", "همه"), (Item.TYPE_GOODS, "کالا"), (Item.TYPE_SERVICE, "خدمت")], kind, keep={"q": query, "sort": sort_key}),
             "filter_hidden": [("kind", kind), ("pick", "kardex" if pick_kardex else "")],
-            "list_columns": ["کد", "نام", "نوع و واحد", "موجودی", "قیمت فروش"],
+            "list_columns": ["نام", "کد", "نوع و واحد", "موجودی", "قیمت فروش"],
+            "sort_options": [(key, label) for key, (label, _order) in item_sorts.items()],
+            "sort_current": sort_key,
             "unit_label": "تومان" if unit == "toman" else "ریال",
             "section": section("stock"),
         },

@@ -206,10 +206,10 @@ def journal_entry_list_view(request: HttpRequest) -> HttpResponse:
     if locked is not None:
         return locked
 
-    from django.db.models import Q, Sum
+    from django.db.models import F, Q, Sum
     from django.urls import reverse
 
-    from apps.core.listing import chips, fa_date, fa_money, fa_number, section, status_badge
+    from apps.core.listing import chips, fa_date, fa_money, fa_number, parse_sort, section, status_badge
     from apps.core.types import normalize_digits
 
     entries = JournalEntry.objects.filter(business=business).select_related("fiscal_year", "created_by")
@@ -225,20 +225,34 @@ def journal_entry_list_view(request: HttpRequest) -> HttpResponse:
         if normalized.isascii() and normalized.isdecimal() and len(normalized) <= 18:
             matches |= Q(number=int(normalized))
         entries = entries.filter(matches)
-    entries = list(entries.annotate(total_debit=Sum("lines__debit")).order_by("-effective_date", "-id")[:100])
+    # List-print fix: description-first rows + explicit sort. Default: newest
+    # first. No name option — journal entries have no party.
+    entry_sorts = {
+        "date_desc": ("جدیدترین اول", ("-effective_date", F("number").desc(nulls_last=True), "-id")),
+        "date_asc": ("قدیمی‌ترین اول", ("effective_date", F("number").asc(nulls_last=True), "id")),
+        "number": ("شمارهٔ سند (صعودی)", (F("number").asc(nulls_last=True), "id")),
+        "number_desc": ("شمارهٔ سند (نزولی)", (F("number").desc(nulls_last=True), "-id")),
+        "amount_desc": ("مبلغ (بیشترین اول)", (F("total_debit").desc(nulls_last=True), F("number").desc(nulls_last=True), "-id")),
+        "amount_asc": ("مبلغ (کمترین اول)", (F("total_debit").asc(nulls_last=True), F("number").asc(nulls_last=True), "id")),
+    }
+    sort_key, (_sort_label, sort_order) = parse_sort(request, entry_sorts, "date_desc")
+    entries = list(entries.annotate(total_debit=Sum("lines__debit")).order_by(*sort_order)[:100])
     unit = business.display_currency
     records = []
     for e in entries:
-        number = fa_number(e.number) if e.number else "پیش‌نویس"
+        number_text = fa_number(e.number) if e.number else "پیش‌نویس"
+        description = e.description[:80] or e.get_entry_role_display()
         records.append(
             {
-                "title": f"سند {number}" if e.number else "سند پیش‌نویس",
+                # List-print fix: the description is the row identity; the
+                # document number is the muted second line.
+                "title": description,
                 "url": reverse("ledger:entry_detail", args=[e.id]),
-                "meta": e.description[:80] or e.get_entry_role_display(),
+                "meta": f"سند {number_text}",
                 "date": fa_date(e.effective_date),
                 "amount": fa_money(e.total_debit or 0, unit),
                 "badge": status_badge(e.status, e.get_status_display()),
-                "cells": [number, fa_date(e.effective_date), e.description[:80] or "—", e.get_entry_role_display(), fa_money(e.total_debit or 0, unit)],
+                "cells": [description, number_text, fa_date(e.effective_date), e.get_entry_role_display(), fa_money(e.total_debit or 0, unit)],
             }
         )
     base = reverse("ledger:entry_list")
@@ -250,9 +264,11 @@ def journal_entry_list_view(request: HttpRequest) -> HttpResponse:
             "entries": entries,
             "records": records,
             "query": query,
-            "status_chips": chips(base, "status", [("", "همه"), ("posted", "قطعی"), ("draft", "پیش‌نویس"), ("reversed", "معکوس‌شده")], status, keep={"q": query}),
+            "status_chips": chips(base, "status", [("", "همه"), ("posted", "قطعی"), ("draft", "پیش‌نویس"), ("reversed", "معکوس‌شده")], status, keep={"q": query, "sort": sort_key}),
             "filter_hidden": [("status", status)],
-            "list_columns": ["شماره", "تاریخ", "شرح", "نوع سند", "مبلغ"],
+            "list_columns": ["شرح", "شماره", "تاریخ", "نوع سند", "مبلغ"],
+            "sort_options": [(key, label) for key, (label, _order) in entry_sorts.items()],
+            "sort_current": sort_key,
             "section": section("accounting"),
         },
     )

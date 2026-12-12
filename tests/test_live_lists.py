@@ -16,7 +16,7 @@ from tests.test_phase5b_forms import _cash_env, _invoice_env, _post_invoice
 from tests.test_ui1_ci_fixes import _login
 
 LIVE_ATTRS = [
-    'hx-trigger="input changed delay:300ms from:input[name=\'q\']"',
+    'hx-trigger="input changed delay:300ms from:input[name=\'q\'], change from:select[name=\'sort\']"',
     'hx-target="#hesabb-list-results"',
     'hx-select="#hesabb-list-results"',
     'hx-push-url="true"',

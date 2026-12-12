@@ -141,9 +141,15 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
             messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
 
     from apps.commerce.previews import balance_text, party_balances
-    from apps.core.listing import chips, fa_number, paginate_list, section
+    from apps.core.listing import chips, fa_number, paginate_list, parse_sort, persian_letters_expr, section
 
-    parties = Party.objects.filter(business=business).order_by("-is_system", "name")
+    # List-print fix: explicit sort. Default: name (Persian alphabetical).
+    party_sorts = {
+        "name": ("نام (الفبا)", ("-is_system", persian_letters_expr("name"), "id")),
+        "name_desc": ("نام (عکس الفبا)", ("-is_system", persian_letters_expr("name").desc(), "-id")),
+    }
+    sort_key, (_sort_label, sort_order) = parse_sort(request, party_sorts, "name")
+    parties = Party.objects.filter(business=business).order_by(*sort_order)
     # Section 12-3: one balance per person; filter by balance instead of a role.
     bal_filter = request.GET.get("balance", "")
     if bal_filter not in ("debtor", "creditor", "settled"):
@@ -201,9 +207,11 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
                 "balance",
                 [("", "همه"), ("debtor", "بدهکاران"), ("creditor", "بستانکاران"), ("settled", "تسویه‌شده")],
                 bal_filter,
-                keep={"q": query},
+                keep={"q": query, "sort": sort_key},
             ),
             "list_columns": ["نام", "تلفن", "شرایط پرداخت", "مانده"],
+            "sort_options": [(key, label) for key, (label, _order) in party_sorts.items()],
+            "sort_current": sort_key,
             "balance_hidden": [("balance", bal_filter)],
             "pagination": pagination,
             "section": section("people"),
@@ -258,15 +266,39 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
             matches |= Q(number=int(normalized))
         invoices = invoices.filter(matches)
 
-    from apps.core.listing import chips, fa_date, fa_money, fa_number, paginate_list, section, status_badge
+    from django.db.models import F
 
-    page_obj, pagination = paginate_list(request, invoices.order_by("-effective_date", "-id"))
+    from apps.core.listing import (
+        chips,
+        fa_date,
+        fa_money,
+        fa_number,
+        paginate_list,
+        parse_sort,
+        persian_letters_expr,
+        section,
+        status_badge,
+    )
+
+    # List-print fix: person-first rows + explicit sort. Default: newest first.
+    invoice_sorts = {
+        "date_desc": ("جدیدترین اول", ("-effective_date", F("number").desc(nulls_last=True), "-id")),
+        "date_asc": ("قدیمی‌ترین اول", ("effective_date", F("number").asc(nulls_last=True), "id")),
+        "name": ("نام شخص (الفبا)", (persian_letters_expr("party__name"), F("number").asc(nulls_last=True), "id")),
+        "name_desc": ("نام شخص (عکس الفبا)", (persian_letters_expr("party__name").desc(), F("number").desc(nulls_last=True), "-id")),
+        "number": ("شمارهٔ سند (صعودی)", (F("number").asc(nulls_last=True), "id")),
+        "number_desc": ("شمارهٔ سند (نزولی)", (F("number").desc(nulls_last=True), "-id")),
+        "amount_desc": ("مبلغ (بیشترین اول)", ("-net_total_rial", F("number").desc(nulls_last=True), "-id")),
+        "amount_asc": ("مبلغ (کمترین اول)", ("net_total_rial", F("number").asc(nulls_last=True), "id")),
+    }
+    sort_key, (_sort_label, sort_order) = parse_sort(request, invoice_sorts, "date_desc")
+    page_obj, pagination = paginate_list(request, invoices.order_by(*sort_order))
     invoices = list(page_obj.object_list)
 
     unit = business.display_currency
     records = []
     for inv in invoices:
-        number = fa_number(inv.number) if inv.number else "پیش‌فاکتور"
+        number_text = fa_number(inv.number) if inv.number else "پیش‌فاکتور"
         url = (
             reverse("commerce:invoice_return", args=[inv.id])
             if pick_return
@@ -274,13 +306,15 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
         )
         records.append(
             {
-                "title": f"{inv.get_invoice_type_display()} {number if inv.number else ''}".strip(),
+                # List-print fix: the person is the row identity; the
+                # document type + number is the muted second line.
+                "title": inv.party.name,
                 "url": url,
-                "meta": inv.party.name,
+                "meta": f"{inv.get_invoice_type_display()} {number_text}",
                 "date": fa_date(inv.effective_date),
                 "amount": fa_money(inv.net_total_rial, unit),
                 "badge": status_badge(inv.status, "پیش‌فاکتور" if inv.status == Invoice.STATUS_DRAFT else inv.get_status_display()),
-                "cells": [number, inv.get_invoice_type_display(), inv.party.name, fa_date(inv.effective_date), fa_money(inv.net_total_rial, unit)],
+                "cells": [inv.party.name, number_text, inv.get_invoice_type_display(), fa_date(inv.effective_date), fa_money(inv.net_total_rial, unit)],
                 "links": [("چاپ", reverse("commerce:invoice_print", args=[inv.id]))],
             }
         )
@@ -291,15 +325,15 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
         [("", "همه"), (Invoice.TYPE_SALES, "فروش"), (Invoice.TYPE_PURCHASE, "خرید"),
          (Invoice.TYPE_SALES_RETURN, "برگشت از فروش"), (Invoice.TYPE_PURCHASE_RETURN, "برگشت از خرید")],
         inv_type,
-        keep={"q": query},
+        keep={"q": query, "sort": sort_key},
     )
     if type_chips:
         if show_deleted or show_drafts:
             for chip in type_chips:
                 chip["active"] = False
-        draft_query = {k: v for k, v in (("type", inv_type), ("q", query), ("status", Invoice.STATUS_DRAFT)) if v}
+        draft_query = {k: v for k, v in (("type", inv_type), ("q", query), ("sort", sort_key), ("status", Invoice.STATUS_DRAFT)) if v}
         type_chips.append({"label": "پیش‌فاکتورها", "url": base + "?" + urlencode(draft_query), "active": show_drafts})
-        deleted_query = {k: v for k, v in (("type", inv_type), ("q", query), ("show", "deleted")) if v}
+        deleted_query = {k: v for k, v in (("type", inv_type), ("q", query), ("sort", sort_key), ("show", "deleted")) if v}
         type_chips.append({"label": "حذف‌شده‌ها", "url": base + "?" + urlencode(deleted_query), "active": show_deleted})
     is_purchase = inv_type in (Invoice.TYPE_PURCHASE, Invoice.TYPE_PURCHASE_RETURN)
     return render(
@@ -321,7 +355,9 @@ def invoice_list_view(request: HttpRequest) -> HttpResponse:
                 ("pick", "return" if pick_return else ""),
             ],
             "pagination": pagination,
-            "list_columns": ["شماره", "نوع", "شخص", "تاریخ", "مبلغ"],
+            "list_columns": ["شخص", "شماره", "نوع", "تاریخ", "مبلغ"],
+            "sort_options": [(key, label) for key, (label, _order) in invoice_sorts.items()],
+            "sort_current": sort_key,
             "empty_subtitle": "فاکتور حذف‌شده‌ای نیست." if show_deleted else ("پیش‌فاکتوری ثبت نشده است." if show_drafts else ("عبارت جست‌وجو را تغییر دهید." if query else ("فقط فاکتورهای قطعی قابل برگشت‌اند." if pick_return else "هنوز فاکتوری ثبت نشده است."))),
         },
     )

@@ -15,7 +15,7 @@
     <a href="{% url 'ledger:report_journal' %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center">دفتر روزنامه</a>
   </div>
 
-  {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="جست‌وجو با شماره یا شرح" query=query chips=status_chips %}
+  {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="جست‌وجو با شماره یا شرح" query=query chips=status_chips sort_options=sort_options sort_current=sort_current %}
 
   <div id="hesabb-list-results">
     {% include "components/record_list.html" with records=records columns=list_columns show_badge=True empty_title="سندی پیدا نشد" %}

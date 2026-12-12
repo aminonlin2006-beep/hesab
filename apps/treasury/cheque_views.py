@@ -103,9 +103,24 @@ def cheque_list_view(request: HttpRequest) -> HttpResponse:
         digits = normalize_digits(query)
         qs = qs.filter(Q(party__name__icontains=query) | Q(serial__icontains=digits) | Q(sayad_id__icontains=digits)
                        | Q(bank_name__icontains=query))
-    from apps.core.listing import paginate_list
+    from django.db.models import F
 
-    page_obj, pagination = paginate_list(request, qs.order_by("due_date", "id"))
+    from apps.core.listing import paginate_list, parse_sort, persian_letters_expr
+
+    # List-print fix: person-first rows + explicit sort. Default: due date
+    # (nearest first), unchanged from before.
+    cheque_sorts = {
+        "due_asc": ("سررسید (نزدیک‌ترین اول)", ("due_date", "id")),
+        "due_desc": ("سررسید (دورترین اول)", ("-due_date", "-id")),
+        "name": ("نام شخص (الفبا)", (persian_letters_expr("party__name"), "serial", "id")),
+        "name_desc": ("نام شخص (عکس الفبا)", (persian_letters_expr("party__name").desc(), F("serial").desc(), "-id")),
+        "number": ("شمارهٔ چک (صعودی)", ("serial", "id")),
+        "number_desc": ("شمارهٔ چک (نزولی)", ("-serial", "-id")),
+        "amount_desc": ("مبلغ (بیشترین اول)", ("-amount_rial", "serial", "id")),
+        "amount_asc": ("مبلغ (کمترین اول)", ("amount_rial", "serial", "id")),
+    }
+    sort_key, (_sort_label, sort_order) = parse_sort(request, cheque_sorts, "due_asc")
+    page_obj, pagination = paginate_list(request, qs.order_by(*sort_order))
     cheques = list(page_obj.object_list)
     unit = business.display_currency
     today = today_tehran()
@@ -113,14 +128,18 @@ def cheque_list_view(request: HttpRequest) -> HttpResponse:
     for ch in cheques:
         overdue = ch.status in (C.ST_IN_HAND, C.ST_ISSUED) and ch.due_date < today
         who = ch.party.name + (f" ← {ch.endorsee.name}" if ch.endorsee_id and ch.status == C.ST_ENDORSED else "")
+        due_text = "سررسید " + fa_date(ch.due_date) + (" (گذشته)" if overdue else "")
         records.append({
-            "title": f"{cheque_title(ch)} — {ch.party.name}",
+            # List-print fix: the person is the row identity; kind + serial
+            # + bank + due date is the muted second line. cheque_title()
+            # itself is untouched (protected cheques.py).
+            "title": who,
             "url": reverse("treasury:cheque_detail", args=[ch.id]),
-            "meta": " · ".join(x for x in (ch.bank_name, "سررسید " + fa_date(ch.due_date) + (" (گذشته)" if overdue else "")) if x),
+            "meta": " · ".join(x for x in (f"{ch.get_kind_display()} {fa_number(ch.serial)}", ch.bank_name, due_text) if x),
             "date": "",
             "amount": fa_money(ch.amount_rial, unit),
             "badge": _badge(ch),
-            "cells": [fa_number(ch.serial), ch.get_kind_display(), who, ch.bank_name or "—",
+            "cells": [who, fa_number(ch.serial), ch.get_kind_display(), ch.bank_name or "—",
                       fa_date(ch.due_date) + (" (گذشته)" if overdue else ""), fa_money(ch.amount_rial, unit)],
             "links": [("چاپ", reverse("treasury:cheque_print", args=[ch.id]))],
         })
@@ -135,12 +154,14 @@ def cheque_list_view(request: HttpRequest) -> HttpResponse:
         "records": records,
         "query": query,
         "kind_chips": chips(base, "kind", [("", "همهٔ چک‌ها"), (C.KIND_RECEIVED, "دریافتی"), (C.KIND_ISSUED, "پرداختی")],
-                            kind, keep={"state": state, "q": query}),
-        "state_chips": chips(base, "state", STATUS_FILTERS, state, keep={"kind": kind, "q": query}),
+                            kind, keep={"state": state, "q": query, "sort": sort_key}),
+        "state_chips": chips(base, "state", STATUS_FILTERS, state, keep={"kind": kind, "q": query, "sort": sort_key}),
         "filter_hidden": [("kind", kind), ("state", state)],
         "pagination": pagination,
         "totals_text": {k: fa_money(v, unit) for k, v in totals.items()},
-        "list_columns": ["شمارهٔ چک", "نوع", "شخص", "بانک", "سررسید", "مبلغ"],
+        "list_columns": ["شخص", "شمارهٔ چک", "نوع", "بانک", "سررسید", "مبلغ"],
+        "sort_options": [(key, label) for key, (label, _order) in cheque_sorts.items()],
+        "sort_current": sort_key,
         "section": section("bank"),
     })
 

@@ -16,7 +16,7 @@
     </div>
   {% endif %}
 
-  {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="جست‌وجو با شماره، نام شخص یا شرح" query=query chips=group_chips %}
+  {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="جست‌وجو با شماره، نام شخص یا شرح" query=query chips=group_chips sort_options=sort_options sort_current=sort_current %}
 
   <div id="hesabb-list-results">
     {% include "components/record_list.html" with records=records columns=list_columns show_badge=True show_links=True empty_title="سندی پیدا نشد" empty_subtitle="هنوز سند دریافت و پرداختی با این فیلتر نیست." %}

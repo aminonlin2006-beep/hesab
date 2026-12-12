@@ -31,6 +31,31 @@ def fa_number(value: Any) -> str:
     return to_persian_digits(str(value)) if value not in (None, "") else "—"
 
 
+def persian_letters_expr(field: str):
+    """ORDER BY expression for a name field with Arabic Yeh/Kaf normalised
+    to Persian Yeh/Kaf (PostgreSQL translate).
+
+    The databases here use C.UTF-8 collation (byte order), so a plain
+    ORDER BY name is NOT Persian alphabetical order: Arabic ي/ك sort far
+    from Persian ی/ک. This fixes that split only; full Persian collation
+    needs a fa_IR database collation (verify on staging before relying on
+    it — see the list-print fix notes)."""
+    from django.db.models import F, Func, Value
+
+    return Func(F(field), Value("\u064a\u0643"), Value("\u06cc\u06a9"), function="translate")
+
+
+def parse_sort(request, allowed: dict[str, tuple], default: str) -> tuple[str, tuple]:
+    """Pick the ?sort= value for a list page.
+
+    ``allowed`` maps a sort key to ``(label, order_by_tuple)``; an unknown
+    or empty value falls back to ``default`` silently and never raises on
+    bad input (method rule 7: shared helpers degrade gracefully)."""
+    raw = (request.GET.get("sort") or "").strip()
+    key = raw if raw in allowed else default
+    return key, allowed[key]
+
+
 def account_number_norm_expr(field: str = "account_number"):
     """A database expression for an account number normalised to ASCII
     digits (PostgreSQL translate). Review 2: numbers saved before digit
