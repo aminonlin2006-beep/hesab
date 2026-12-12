@@ -215,7 +215,9 @@ def test_list_number_defaults_to_01_per_official_guide(export_run):
 
 def test_insurance_number_must_be_eight_digits(export_run):
     emp = Employee.objects.filter(business=export_run.business, is_insured=True).first()
-    emp.insurance_number = "0012345678"  # 10 digits incl. leading zeros
+    # Field is max_length=8, so a 10-digit value cannot even be stored;
+    # a short value exercises the same export validation.
+    emp.insurance_number = "1234567"
     emp.save(update_fields=["insurance_number"])
     with pytest.raises(ValidationError, match="۸ رقم"):
         build_dsk_export(export_run)
