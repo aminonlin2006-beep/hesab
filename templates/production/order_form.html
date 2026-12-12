@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}کارت تولید جدید{% endblock %}
+{% block content %}
+<h1 class="sr-only">کارت تولید جدید</h1>
+<form method="post" class="bg-surface rounded-card border border-line p-4 grid grid-cols-1 lg:grid-cols-3 gap-3">
+  {% csrf_token %}
+  <label class="text-[13px]">فرمول ساخت
+    <select name="bom" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3">
+      {% for bom in boms %}<option value="{{ bom.pk }}">{{ bom }} — خروجی مبنا {{ bom.output_qty_milli|fa_qty }} {{ bom.product.base_unit }}</option>{% endfor %}
+    </select></label>
+  <label class="text-[13px]">انبار
+    <select name="warehouse" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3">
+      {% for wh in warehouses %}<option value="{{ wh.pk }}">{{ wh.name }}</option>{% endfor %}
+    </select></label>
+  <label class="text-[13px]">تاریخ سند (شمسی)<input name="effective_date" placeholder="1405/09/21" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">مقدار برنامه‌ای<input name="planned_qty" inputmode="decimal" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">مقدار تولید سالم<input name="produced_qty" inputmode="decimal" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">ضایعات غیرعادی<input name="waste_qty" inputmode="decimal" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">دستمزد مستقیم دستی (ریال)<input name="labor_rial" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">سربار دستی (ریال)<input name="overhead_rial" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <button class="min-h-[44px] self-end rounded-cta bg-brand-600 text-white font-bold">ساخت کارت تولید</button>
+  <p class="text-ink-soft text-[13px] lg:col-span-3">مصرف مواد از فرمول ساخت و میانگین متحرک انبار محاسبه می‌شود. دستمزد و سربار دستی در هزینه‌های پرداختنی می‌نشینند تا پرداختشان ثبت شود.</p>
+</form>
+{% endblock %}

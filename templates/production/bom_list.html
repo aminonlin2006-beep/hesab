@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}فرمول‌های ساخت{% endblock %}
+{% block content %}
+<h1 class="sr-only">فرمول‌های ساخت</h1>
+<div class="space-y-5">
+  <a href="{% url 'production:bom_create' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">فرمول ساخت جدید</a>
+  <div class="bg-surface rounded-card border border-line divide-y divide-line">
+    {% for bom in boms %}
+      <div class="flex items-center justify-between gap-3 p-4 min-h-[44px]">
+        <span class="font-bold">{{ bom }}</span>
+        <span class="text-ink-soft text-[13px]">خروجی مبنا {{ bom.output_qty_milli|fa_qty }} {{ bom.product.base_unit }} · {{ bom.lines.count|fa_digits }} ماده</span>
+      </div>
+    {% empty %}
+      <p class="p-4 text-ink-soft">هنوز فرمول ساختی ثبت نشده است.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

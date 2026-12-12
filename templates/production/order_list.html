@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}کارت‌های تولید{% endblock %}
+{% block content %}
+<h1 class="sr-only">کارت‌های تولید</h1>
+<div class="space-y-5">
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'production:order_create' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">کارت تولید جدید</a>
+    <a href="{% url 'production:bom_list' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">فرمول‌های ساخت</a>
+  </div>
+  <div class="bg-surface rounded-card border border-line divide-y divide-line">
+    {% for order in orders %}
+      <a href="{% url 'production:order_detail' order.pk %}" class="flex items-center justify-between gap-3 p-4 min-h-[44px]">
+        <span class="font-bold">کارت تولید {{ order.pk|fa_digits }} — {{ order.bom.product.name }}</span>
+        <span class="text-ink-soft text-[13px]">{{ order.effective_date|fa_jalali }} · {{ order.get_status_display }}{% if order.status == "posted" %} · بهای واحد {{ order.unit_cost_rial|fa_money }}{% endif %}</span>
+      </a>
+    {% empty %}
+      <p class="p-4 text-ink-soft">هنوز کارت تولیدی ساخته نشده است. اول فرمول ساخت محصول را ثبت کنید.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
