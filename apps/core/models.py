@@ -174,6 +174,11 @@ class Business(models.Model):
     work_management_enabled = models.BooleanField(
         "مدیریت کار و کارگر روشن است", default=False
     )
+    # Phase 19: AI assistant master switch, default OFF. Drafts only;
+    # posting is always the user's own step (docs/ai-assistant-decision.md).
+    ai_assistant_enabled = models.BooleanField(
+        "دستیار هوشمند روشن است", default=False
+    )
     auto_settle = models.BooleanField(
         "تسویهٔ خودکار دریافت و پرداخت با قدیمی‌ترین فاکتور", default=False
     )

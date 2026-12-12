@@ -40,6 +40,7 @@ EDITABLE_BUSINESS_SETTINGS: tuple[str, ...] = (
     "payroll_enabled",
     "production_enabled",
     "work_management_enabled",
+    "ai_assistant_enabled",
     "modules",
 )
 
@@ -62,6 +63,7 @@ SETTING_LABELS: dict[str, str] = {
     "payroll_enabled": "حقوق و دستمزد",
     "production_enabled": "تولید و بهای تمام‌شده",
     "work_management_enabled": "مدیریت کار و کارگر",
+    "ai_assistant_enabled": "دستیار هوشمند",
     "modules": "ماژول‌ها",
     "logo": "لوگوی کسب‌وکار",
 }

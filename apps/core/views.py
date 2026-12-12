@@ -511,6 +511,7 @@ def business_mode_view(request: HttpRequest) -> HttpResponse:
         "payroll_enabled": request.POST.get("module_payroll") == "on",
         "production_enabled": request.POST.get("module_production") == "on",
         "work_management_enabled": request.POST.get("module_work_management") == "on",
+        "ai_assistant_enabled": request.POST.get("module_ai_assistant") == "on",
         "modules": modules,
     }
     try:
