@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}پارامترهای حقوق {{ year|fa_digits }}{% endblock %}
+{% block content %}
+<h1 class="sr-only">پارامترهای حقوق سال</h1>
+<form method="post" class="bg-surface rounded-card border border-line p-4 space-y-4">
+  {% csrf_token %}
+  <input type="hidden" name="year" value="{{ year }}">
+  {{ form.non_field_errors }}
+  <p class="text-ink-soft text-[13px]">مبالغ به ریال است. «حق مسکن مشمول بیمه» نامشخص است و پیش‌فرضش برابر مسکن پرداختی است؛ مبنای بیمه از همین پارامتر استفاده می‌کند. «کمک‌هزینهٔ اقلام مصرفی» قلم جدا از بن است، ابلاغش نامشخص است و پیش‌فرض صفر دارد؛ بن ۲۲ میلیون می‌ماند و با این قلم خودکار ۵۲ میلیون نمی‌شود.</p>
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+    {% for field in form %}
+      <label class="text-[13px]">{{ field.label }}
+        {{ field }}
+        {% if field.help_text %}<span class="block text-ink-soft">{{ field.help_text }}</span>{% endif %}
+        {{ field.errors }}
+      </label>
+    {% endfor %}
+  </div>
+  <button class="min-h-[44px] px-5 rounded-cta bg-brand-600 text-white font-bold">ذخیرهٔ پارامترهای {{ year|fa_digits }}</button>
+</form>
+{% endblock %}

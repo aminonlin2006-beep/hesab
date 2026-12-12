@@ -8,8 +8,10 @@ alignment, DSW_SPOUSE string format, DSK_RATE/PRATE/BIMH/KIND values, MAZ
 composition) is NOT verified; see docs/payroll-legal-exports.md. Nothing here
 is "ready to submit" until a real test upload with the employer login passes.
 
-The salary-tax file format is not established by the research, so only an
-internal CSV report is produced; it is not a legal submission file.
+The salary-tax WP/WH format seen in research is only a tampered secondary
+copy of the 1404 budget booklet, not an official current source, so no legal
+salary-tax file is built; only an internal CSV report is produced. Building
+one is gated on an official current sample/guide plus a test upload.
 """
 
 from __future__ import annotations
@@ -154,9 +156,18 @@ def wor_record(run: PayrollRun, profile: WorkshopProfile, slip: Payslip) -> dict
     mah = (rooz + inc) * slip.days_worked
     # MAZ composition is unverified; spouse is reported separately and the
     # official note puts it inside MASH/TOTL, so MAZ excludes it here.
-    maz = slip.housing_rial + slip.bon_rial + slip.extra_allowances_rial
+    # Housing enters MAZ/MASH only through its insurable part and the
+    # consumables allowance is not insurable, so both non-insurable parts
+    # sit in TOTL only (like the child allowance). With default parameters
+    # (insurable = paid housing, consumables = 0) this is unchanged.
+    maz = slip.housing_insurable_rial + slip.bon_rial + slip.extra_allowances_rial
     mash = mah + maz + slip.married_rial
-    totl = mash + slip.child_rial
+    totl = (
+        mash
+        + slip.child_rial
+        + slip.consumable_allowance_rial
+        + (slip.housing_rial - slip.housing_insurable_rial)
+    )
     return {
         "DSW_ID": profile.workshop_code,
         "DSW_YY": run.year % 100,
@@ -240,6 +251,13 @@ def dsk_problems(run: PayrollRun, profile: WorkshopProfile | None,
         return problems
     if not profile.workshop_code:
         problems.append("کد کارگاه در پروفایل کارگاه خالی است.")
+    elif not (
+        profile.workshop_code.isascii()
+        and profile.workshop_code.isdigit()
+        and len(profile.workshop_code) == 10
+    ):
+        # Official guide: the workshop code is 10 digits (DSK_ID/DSW_ID C10).
+        problems.append("کد کارگاه باید ۱۰ رقم باشد.")
     if not slips:
         problems.append("در این لیست کارمند بیمه‌شده‌ای نیست.")
     for slip in slips:
