@@ -723,7 +723,7 @@
   // (the last one won, so the count silently overwrote the toggle, and
   // lookup() then toggled the discount section open/closed). The count
   // is `remainingResults` now; `more` is only the discount toggle.
-  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, remainingResults: 0, lastPrice: null }; }
+  function blankRow() { return { item: '', expense: '', unit: '', qty: '1', price: '', discount: '', description: '', more: false, q: '', results: [], open: false, up: false, active: -1, searching: false, total: 0, hasMore: false, remainingResults: 0, lastPrice: null }; }
 
   window.hesabbInvoiceForm = function (cfg) {
     var initRows = readJson('invoice-rows') || [];
@@ -737,7 +737,7 @@
         row.q = (initMeta[r.item] && initMeta[r.item].name) || '';
         return row;
       }),
-      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, active: -1, searching: false, total: 0, hasMore: false, remainingResults: 0 },
+      party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, up: false, active: -1, searching: false, total: 0, hasMore: false, remainingResults: 0 },
       saleMode: cfg.saleMode || 'credit',
       finAccount: cfg.finAccount ? String(cfg.finAccount) : '',
       modeChanged() {
@@ -812,11 +812,27 @@
           if (mine === state._seq) { this.loading = false; state.searching = false; }
         }
       },
+      // Phase 4 (mobile audit): the item combobox opened downward and was
+      // clipped behind the fixed bottom nav / sticky action bar. Flip the
+      // dropdown above the input when the space below (minus the mobile
+      // chrome) cannot show a useful list and there is more room above.
+      place(state, el) {
+        if (!el || !el.getBoundingClientRect) { state.up = false; return; }
+        var rect = el.getBoundingClientRect();
+        var chrome = window.innerWidth < 1024 ? 168 : 16;
+        var below = window.innerHeight - rect.bottom - chrome;
+        var above = rect.top - 12;
+        state.up = below < 240 && above > below;
+      },
       move(state, delta) {
         if (!state.results.length) return;
         state.open = true;
         state.active = (state.active + delta + state.results.length) % state.results.length;
       },
+      // CSP Alpine allows one expression per handler, so focus does
+      // place()+search() through these single-call wrappers.
+      focusParty(el) { this.place(this.party, el); this.searchParty(); },
+      focusItem(row, el) { this.place(row, el); this.searchItem(row); },
       // ---- party
       searchParty() {
         if (this.party.id && this.party.q !== this.party.name) { this.party.id = ''; }

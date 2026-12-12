@@ -57,7 +57,7 @@ a plain link would lose them.
         {% endfor %}
       </tbody>
     </table>
-    <section class="mt-3 flex flex-col items-end gap-1 text-[13.5px]">
+    <section class="invoice-totals mt-3 flex flex-col items-end gap-1 text-[13.5px]">
       <div class="flex gap-6"><span>جمع اقلام</span><b>{{ subtotal_rial|fa_money:unit }}</b></div>
       <div class="flex gap-6 border-t-2 border-ink pt-1.5 mt-1 text-[16px]"><span class="font-extrabold">مبلغ قابل پرداخت</span><b class="font-extrabold">{{ net_total_rial|fa_money:unit }}</b></div>
       <div class="text-[12px]">به حروف: {{ net_total_words }}</div>
