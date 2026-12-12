@@ -144,6 +144,7 @@ def create_item(
     default_purchase_price: int = 0,
     revenue_account: Account | str | int | None = None,
     negative_stock_policy: str = Item.NEG_INHERIT,
+    tax_label: str = Item.TAX_UNKNOWN,
     barcode: str = "",
     unit_conversions: list[tuple[str, int]] | None = None,
     ip_address: str | None = None,
@@ -170,6 +171,8 @@ def create_item(
 
     if item_type not in (Item.TYPE_GOODS, Item.TYPE_SERVICE):
         raise ValidationError("نوع کالا/خدمت نامعتبر است.")
+    if tax_label not in (Item.TAX_UNKNOWN, Item.TAX_EXEMPT, Item.TAX_TAXABLE):
+        raise ValidationError("برچسب مالیاتی نامعتبر است.")
 
     if revenue_account is None:
         default_code = "4101" if item_type == Item.TYPE_GOODS else "4102"
@@ -204,6 +207,7 @@ def create_item(
             default_purchase_price=default_purchase_price,
             revenue_account=rev_acc,
             negative_stock_policy=negative_stock_policy,
+            tax_label=tax_label,
             is_active=True,
         )
 

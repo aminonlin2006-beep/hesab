@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}معاف و مشمول — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="فروش و خرید به تفکیک معاف و مشمول" subtitle="مالیات فروش، اعتبار خرید و خالص دوره؛ ارسال به سامانهٔ مؤدیان انجام نمی‌شود" dark_bg=section.dark %}
+  {% include "reporting/_filters.html" with show_dates=True hidden=hidden_params %}
+
+  {% if error %}
+    <div role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[14px] font-medium text-[#991B1B]">{{ error }}</div>
+  {% endif %}
+
+  {% if not business.vat_enabled %}
+  <div role="alert" class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-[13.5px] font-bold text-[#92400E]">
+    مالیات بر ارزش افزوده در تنظیمات خاموش است؛ روی فاکتورهای تازه محاسبه نمی‌شود. این گزارش فقط سابقهٔ فاکتورهای قبلی را نشان می‌دهد.
+  </div>
+  {% endif %}
+
+  {% include "reporting/_report_header.html" %}
+
+  {% if report %}
+    {% if report.unknown_items or report.unknown_active_items %}
+    <div role="alert" class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-[13.5px] font-bold text-[#92400E]">
+      هشدار: برچسب مالیاتی بعضی کالاها نامشخص است؛ در فرم کالا آن را معاف یا مشمول کنید تا گزارش کامل شود.
+    </div>
+    {% endif %}
+
+    <section class="report-box">
+      <h2 class="text-[15px] font-extrabold text-ink mb-3">فروش</h2>
+      <div class="overflow-x-auto -mx-1 px-1">
+        <table class="report-table">
+          <thead><tr>
+            <th class="px-3 py-2 text-right">برچسب مالیاتی</th>
+            <th class="px-3 py-2 text-right">تعداد ردیف</th>
+            <th class="px-3 py-2 text-right">مبلغ خالص</th>
+            <th class="px-3 py-2 text-right">مالیات</th>
+          </tr></thead>
+          <tbody>
+            {% for r in report.sales_rows %}
+            <tr>
+              <td class="px-3 py-2 font-bold text-ink">{{ r.label_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ r.line_count_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap font-bold">{{ r.net_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ r.tax_fa }}</td>
+            </tr>
+            {% endfor %}
+            <tr>
+              <td class="px-3 py-2 font-extrabold text-ink">جمع فروش</td>
+              <td class="px-3 py-2"></td>
+              <td class="px-3 py-2 whitespace-nowrap font-extrabold">{{ report.sales_total_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap font-extrabold">{{ report.output_tax_fa }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="report-box">
+      <h2 class="text-[15px] font-extrabold text-ink mb-3">خرید</h2>
+      <div class="overflow-x-auto -mx-1 px-1">
+        <table class="report-table">
+          <thead><tr>
+            <th class="px-3 py-2 text-right">برچسب مالیاتی</th>
+            <th class="px-3 py-2 text-right">تعداد ردیف</th>
+            <th class="px-3 py-2 text-right">مبلغ خالص</th>
+            <th class="px-3 py-2 text-right">مالیات</th>
+          </tr></thead>
+          <tbody>
+            {% for r in report.purchase_rows %}
+            <tr>
+              <td class="px-3 py-2 font-bold text-ink">{{ r.label_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ r.line_count_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap font-bold">{{ r.net_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ r.tax_fa }}</td>
+            </tr>
+            {% endfor %}
+            <tr>
+              <td class="px-3 py-2 font-extrabold text-ink">جمع خرید</td>
+              <td class="px-3 py-2"></td>
+              <td class="px-3 py-2 whitespace-nowrap font-extrabold">{{ report.purchase_total_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap font-extrabold">{{ report.input_credit_fa }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="report-box">
+      <h2 class="text-[15px] font-extrabold text-ink mb-3">خالص دوره</h2>
+      <div class="flex flex-col gap-1.5 text-[14px] text-ink">
+        <div class="flex justify-between"><span>مالیات فروش</span><b>{{ report.output_tax_fa }}</b></div>
+        <div class="flex justify-between"><span>اعتبار مالیات خرید</span><b>{{ report.input_credit_fa }}</b></div>
+        <div class="flex justify-between border-t border-line pt-1.5"><span class="font-extrabold">خالص قابل پرداخت دوره</span><b class="font-extrabold">{{ report.net_payable_fa }}</b></div>
+        <span class="text-[12.5px] text-ink-soft">عدد منفی یعنی اعتبار خرید از مالیات فروش بیشتر است و به دورهٔ بعد منتقل می‌شود.</span>
+      </div>
+    </section>
+
+    {% if business.vat_enabled %}
+    <section class="report-box">
+      <h2 class="text-[15px] font-extrabold text-ink mb-3">نرخ سالانه</h2>
+      <form method="post" class="flex flex-wrap items-end gap-2.5">
+        {% csrf_token %}
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>سال شمسی</span>
+          <input type="text" inputmode="numeric" name="year" value="{{ vat_year }}" class="h-11 w-28 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface"></label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>نرخ (درصد)</span>
+          <input type="text" inputmode="numeric" name="rate_percent" value="{{ vat_rate }}" class="h-11 w-24 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface"></label>
+        <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">ذخیرهٔ نرخ</button>
+      </form>
+      <span class="block mt-2 text-[12.5px] text-ink-soft">نرخ عمومی ۱۴۰۵ ده درصد است (نه درصد قانون به‌علاوهٔ یک واحد قانون بودجهٔ ۱۴۰۵). تغییر نرخ فقط فاکتورهای تازه را عوض می‌کند.</span>
+    </section>
+    {% endif %}
+
+    {% if report.unknown_items %}
+    <section class="report-box">
+      <h2 class="text-[15px] font-extrabold text-ink mb-3">کالاهای نامشخص در این بازه</h2>
+      <div class="overflow-x-auto -mx-1 px-1">
+        <table class="report-table">
+          <thead><tr>
+            <th class="px-3 py-2 text-right">کد</th>
+            <th class="px-3 py-2 text-right">نام کالا/خدمت</th>
+            <th class="px-3 py-2 text-right">تعداد ردیف</th>
+            <th class="px-3 py-2 text-right">مبلغ خالص</th>
+            <th class="px-3 py-2 text-right">مالیات</th>
+          </tr></thead>
+          <tbody>
+            {% for r in report.unknown_items %}
+            <tr>
+              <td class="px-3 py-2 whitespace-nowrap text-ink-soft" dir="ltr">{{ r.code }}</td>
+              <td class="px-3 py-2 font-bold text-ink">{{ r.name }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ r.line_count_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap font-bold">{{ r.net_fa }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ r.tax_fa }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+
+    {% if report.unknown_active_items %}
+    <section class="report-box">
+      <h2 class="text-[15px] font-extrabold text-ink mb-3">کالاهای فعال با برچسب نامشخص</h2>
+      <ul class="flex flex-col gap-1 text-[13.5px] text-ink">
+        {% for it in report.unknown_active_items %}
+        <li>{{ it.name }} <span class="text-ink-soft" dir="ltr">({{ it.code }})</span></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

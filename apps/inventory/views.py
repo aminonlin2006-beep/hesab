@@ -139,6 +139,10 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                 item.default_purchase_price = parse_form_amount(
                     request.POST.get("default_purchase_price"), business.display_currency, label="قیمت خرید"
                 )
+                if "tax_label" in request.POST:
+                    item.tax_label = request.POST.get("tax_label", Item.TAX_UNKNOWN)
+                    if item.tax_label not in (Item.TAX_UNKNOWN, Item.TAX_EXEMPT, Item.TAX_TAXABLE):
+                        raise ValidationError("برچسب مالیاتی نامعتبر است.")
                 item.is_active = request.POST.get("is_active", "on") == "on"
                 raw_reorder = (request.POST.get("reorder_point") or "").strip()
                 item.reorder_point_milli = parse_form_qty(raw_reorder, label="نقطهٔ سفارش") if raw_reorder else 0
@@ -173,6 +177,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                     opening_qty_milli=opening_qty_milli,
                     revenue_account=rev_code,
                     negative_stock_policy=request.POST.get("negative_stock_policy", Item.NEG_INHERIT),
+                    tax_label=request.POST.get("tax_label", Item.TAX_UNKNOWN),
                     unit_conversions=conversions,
                     actor=request.user,
                     ip_address=ip_addr,
@@ -265,7 +270,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                 "meta": f"کد {fa_number(it.code)} · " + ("موجودی: " + stock_text if goods else "خدمت"),
                 "amount": ("قیمت فروش: " + price) if it.default_sale_price else "",
                 "badge": None if it.is_active else ("reversed", "غیرفعال"),
-                "cells": [it.name, fa_number(it.code), f"{it.get_item_type_display()} ({it.base_unit})", stock_text, price],
+                "cells": [it.name, fa_number(it.code), f"{it.get_item_type_display()} ({it.base_unit})", stock_text, price, it.get_tax_label_display()],
                 "links": links,
             }
         )
@@ -292,7 +297,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
             "form_open": request.method == "POST",
             "kind_chips": [] if pick_kardex else chips(base, "kind", [("", "همه"), (Item.TYPE_GOODS, "کالا"), (Item.TYPE_SERVICE, "خدمت")], kind, keep={"q": query, "sort": sort_key}),
             "filter_hidden": [("kind", kind), ("pick", "kardex" if pick_kardex else "")],
-            "list_columns": ["نام", "کد", "نوع و واحد", "موجودی", "قیمت فروش"],
+            "list_columns": ["نام", "کد", "نوع و واحد", "موجودی", "قیمت فروش", "برچسب مالیاتی"],
             "sort_options": [(key, label) for key, (label, _order) in item_sorts.items()],
             "sort_current": sort_key,
             "unit_label": "تومان" if unit == "toman" else "ریال",

@@ -52,7 +52,7 @@
         {% for ln in lines %}
         <tr>
           <td class="border border-[#94A3B8] p-2 text-center">{{ ln.line_no|fa_digits }}</td>
-          <td class="border border-[#94A3B8] p-2">{% if ln.item %}{{ ln.item.name }}{% else %}{{ ln.expense_account.name }}{% endif %}{% if ln.description %}<div class="invoice-line-note text-[11.5px] text-ink-soft">{{ ln.description }}</div>{% endif %}</td>
+          <td class="border border-[#94A3B8] p-2">{% if ln.item %}{{ ln.item.name }}{% else %}{{ ln.expense_account.name }}{% endif %}{% if business.vat_enabled or ln.tax_amount_rial %}<div class="invoice-line-note text-[11.5px] text-ink-soft">برچسب مالیاتی: {{ ln.get_tax_label_snapshot_display }}{% if ln.tax_amount_rial %} · مالیات {{ ln.tax_amount_rial|fa_money:business.display_currency }}{% endif %}</div>{% endif %}{% if ln.description %}<div class="invoice-line-note text-[11.5px] text-ink-soft">{{ ln.description }}</div>{% endif %}</td>
           <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ ln.display_qty_milli|fa_qty }} {{ ln.display_unit }}</td>
           <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{{ ln.display_unit_price_rial|fa_money:business.display_currency }}</td>
           <td class="border border-[#94A3B8] p-2 text-center whitespace-nowrap">{% if ln.line_discount_rial %}{{ ln.line_discount_rial|fa_money:business.display_currency }}{% else %}—{% endif %}</td>
@@ -65,6 +65,7 @@
       <div class="flex gap-6"><span>جمع اقلام</span><b>{{ invoice.gross_total_rial|fa_money:business.display_currency }}</b></div>
       {% if invoice.invoice_discount_rial %}<div class="flex gap-6"><span>تخفیف</span><b>{{ invoice.invoice_discount_rial|fa_money:business.display_currency }}</b></div>{% endif %}
       {% if invoice.direct_cost_rial %}<div class="flex gap-6"><span>هزینهٔ حمل و خرید</span><b>{{ invoice.direct_cost_rial|fa_money:business.display_currency }}</b></div>{% endif %}
+      {% if invoice.tax_total_rial %}<div class="flex gap-6"><span>مالیات بر ارزش افزوده</span><b>{{ invoice.tax_total_rial|fa_money:business.display_currency }}</b></div>{% endif %}
       <div class="flex gap-6 border-t-2 border-ink pt-1.5 mt-1 text-[16px]"><span class="font-extrabold">مبلغ قابل پرداخت</span><b class="font-extrabold">{{ invoice.net_total_rial|fa_money:business.display_currency }}</b></div>
       <div class="text-[12px]">به حروف: {{ net_total_words }}</div>
       {% if party_balances %}

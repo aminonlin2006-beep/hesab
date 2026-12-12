@@ -49,7 +49,7 @@
         <div class="text-[12.5px] text-ink-soft">
           {{ ln.display_qty_milli|fa_qty }} {{ ln.display_unit }} × {{ ln.display_unit_price_rial|fa_money:business.display_currency }}
           {% if ln.line_discount_rial or ln.allocated_invoice_discount_rial %} · تخفیف {{ ln.line_discount_rial|add:ln.allocated_invoice_discount_rial|fa_money:business.display_currency }}{% endif %}
-          {% if ln.allocated_direct_cost_rial %} · سهم هزینهٔ خرید {{ ln.allocated_direct_cost_rial|fa_money:business.display_currency }}{% endif %}
+          {% if ln.allocated_direct_cost_rial %} · سهم هزینهٔ خرید {{ ln.allocated_direct_cost_rial|fa_money:business.display_currency }}{% endif %}{% if business.vat_enabled or ln.tax_amount_rial %} · برچسب مالیاتی: {{ ln.get_tax_label_snapshot_display }}{% if ln.tax_amount_rial %} · مالیات {{ ln.tax_amount_rial|fa_money:business.display_currency }}{% endif %}{% endif %}
         </div>
         {% if "view_profit_cost" in user_permissions and ln.item and ln.item.item_type == 'goods' %}<div class="text-[12px] text-ink-muted">بهای تمام‌شده: {{ ln.final_total_cost_rial|fa_money:business.display_currency }}</div>{% endif %}
         {% if ln.description %}<div class="text-[12px] text-ink-muted">{{ ln.description }}</div>{% endif %}
@@ -60,6 +60,7 @@
       <div class="flex justify-between"><span class="text-ink-soft">جمع اقلام</span><span class="text-ink">{{ invoice.gross_total_rial|fa_money:business.display_currency }}</span></div>
       {% if invoice.invoice_discount_rial %}<div class="flex justify-between"><span class="text-ink-soft">تخفیف کل</span><span class="text-ink">{{ invoice.invoice_discount_rial|fa_money:business.display_currency }}</span></div>{% endif %}
       {% if invoice.direct_cost_rial %}<div class="flex justify-between"><span class="text-ink-soft">هزینهٔ مستقیم خرید</span><span class="text-ink">{{ invoice.direct_cost_rial|fa_money:business.display_currency }}</span></div>{% endif %}
+      {% if invoice.tax_total_rial %}<div class="flex justify-between"><span class="text-ink-soft">مالیات بر ارزش افزوده</span><span class="text-ink">{{ invoice.tax_total_rial|fa_money:business.display_currency }}</span></div>{% endif %}
       <div class="flex justify-between items-baseline mt-1"><span class="text-[15px] font-extrabold text-ink">مبلغ نهایی</span><span class="text-[20px] font-extrabold {% if invoice.status == 'reversed' %}line-through text-ink-muted{% endif %}" style="color: {{ section.dark }}">{% include "components/money.html" with amount=invoice.net_total_rial unit=business.display_currency %}</span></div>
       <div class="text-[12px] text-ink-muted">به حروف: {{ net_total_words }}</div>
     </div>

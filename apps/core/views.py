@@ -476,6 +476,7 @@ def business_mode_view(request: HttpRequest) -> HttpResponse:
     updates = {
         "simple_mode": request.POST.get("simple_mode") == "on",
         "auto_settle": request.POST.get("auto_settle") == "on",
+        "vat_enabled": request.POST.get("vat_enabled") == "on",
         "modules": modules,
     }
     try:
