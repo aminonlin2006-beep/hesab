@@ -12,6 +12,11 @@
     <label class="text-[13px]">تاریخ سند (شمسی)<input name="effective_date" placeholder="1405/09/30" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
     <button class="min-h-[44px] self-end rounded-cta bg-brand-600 text-white font-bold">ساخت خودکار لیست</button>
   </form>
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'payroll:parameters' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">پارامترهای حقوق سال</a>
+    <a href="{% url 'payroll:workshop_profile' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">پروفایل کارگاه</a>
+    <a href="{% url 'payroll:employee_list' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">کارمندان</a>
+  </div>
   <div class="bg-surface rounded-card border border-line divide-y divide-line">
     {% for run in runs %}
       <a href="{% url 'payroll:run_detail' run.pk %}" class="flex items-center justify-between gap-3 p-4 min-h-[44px]">

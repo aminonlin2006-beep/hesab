@@ -13,10 +13,17 @@ from django.views.decorators.http import require_http_methods
 from apps.core.context_processors import get_request_business
 from apps.core.form_inputs import parse_form_date
 from apps.core.services import extract_client_ip, require_business_permission
-from apps.core.types import today_tehran
+from apps.core.types import gregorian_to_jalali, today_tehran
 from apps.payroll.exports import build_dsk_export, build_tax_report_csv, dsk_problems, insured_slips
-from apps.payroll.models import Employee, PayrollRun, WorkshopProfile
-from apps.payroll.services import PERM_PAYROLL, build_run, post_run, reverse_run, run_totals
+from apps.payroll.models import Employee, PayrollParameter, PayrollRun, WorkshopProfile
+from apps.payroll.services import (
+    PERM_PAYROLL,
+    build_run,
+    get_or_create_parameter,
+    post_run,
+    reverse_run,
+    run_totals,
+)
 
 
 class EmployeeForm(forms.ModelForm):
@@ -156,6 +163,45 @@ def workshop_profile_view(request: HttpRequest) -> HttpResponse:
         messages.success(request, "پروفایل کارگاه ذخیره شد.")
         return redirect("payroll:run_list")
     return render(request, "payroll/workshop_profile.html", {"form": form})
+
+
+class PayrollParameterForm(forms.ModelForm):
+    class Meta:
+        model = PayrollParameter
+        # tax_brackets stays out of the form: it is the annual budget-law
+        # ladder divided by 12 (docs/payroll-decision.md), set per year.
+        fields = [
+            "min_daily_wage_rial", "housing_monthly_rial",
+            "housing_insurable_monthly_rial", "bon_monthly_rial",
+            "consumable_allowance_monthly_rial", "married_monthly_rial",
+            "seniority_daily_rial", "seniority_monthly_rial",
+            "child_monthly_rial", "employee_insurance_percent",
+            "employer_insurance_percent", "unemployment_percent",
+            "insurance_cap_multiple", "employer_insurance_exempt",
+        ]
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def parameter_view(request: HttpRequest) -> HttpResponse:
+    business = _business(request)
+    if business is None:
+        return redirect("core:business_select")
+    try:
+        year = int(request.POST.get("year") or request.GET.get("year") or 0)
+    except ValueError:
+        year = 0
+    if not year:
+        year = gregorian_to_jalali(today_tehran()).year
+    param = get_or_create_parameter(business, year)
+    form = PayrollParameterForm(request.POST or None, instance=param)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f"پارامترهای حقوق سال {year} ذخیره شد.")
+        return redirect("payroll:run_list")
+    return render(
+        request, "payroll/parameter_form.html", {"form": form, "year": year}
+    )
 
 
 @login_required

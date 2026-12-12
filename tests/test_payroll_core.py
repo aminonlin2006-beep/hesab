@@ -54,6 +54,49 @@ def test_labour_married_child_seniority_child_excluded_from_insurance(payroll_bu
     assert slip["tax_rial"] == 0
 
 
+def test_insurable_housing_is_separate_parameter_default_unchanged(payroll_business):
+    param = get_or_create_parameter(payroll_business, 1405)
+    emp = _employee(payroll_business)
+    default = calculate_payslip(emp, param, days_worked=30, days_in_month=30)
+    # Default: insurable housing equals paid housing, behaviour unchanged.
+    assert default["housing_insurable_rial"] == default["housing_rial"] == 30_000_000
+    assert default["insurance_base_rial"] == 218_255_500
+    # Unclear-status parameter lowered (e.g. the first circular's 9M):
+    # gross/pay unchanged, only the insurance base drops by the difference.
+    param.housing_insurable_monthly_rial = 9_000_000
+    slip = calculate_payslip(emp, param, days_worked=30, days_in_month=30)
+    assert slip["gross_rial"] == default["gross_rial"]
+    assert slip["housing_rial"] == 30_000_000
+    assert slip["housing_insurable_rial"] == 9_000_000
+    assert slip["insurance_base_rial"] == 218_255_500 - 21_000_000
+    assert slip["employee_insurance_rial"] == 13_807_885
+    # Insurable part can never exceed the housing actually paid.
+    param.housing_insurable_monthly_rial = 50_000_000
+    slip = calculate_payslip(emp, param, days_worked=30, days_in_month=30)
+    assert slip["housing_insurable_rial"] == 30_000_000
+    assert slip["insurance_base_rial"] == 218_255_500
+
+
+def test_consumable_allowance_separate_from_bon_not_insurable_not_tax_exempt(payroll_business):
+    param = get_or_create_parameter(payroll_business, 1405)
+    emp = _employee(payroll_business)
+    default = calculate_payslip(emp, param, days_worked=30, days_in_month=30)
+    assert param.bon_monthly_rial == 22_000_000
+    assert param.consumable_allowance_monthly_rial == 0
+    assert default["consumable_allowance_rial"] == 0
+    param.consumable_allowance_monthly_rial = 30_000_000
+    slip = calculate_payslip(emp, param, days_worked=30, days_in_month=30)
+    # Bon stays 22M (never silently 52M); consumables are a separate line.
+    assert slip["bon_rial"] == 22_000_000
+    assert slip["consumable_allowance_rial"] == 30_000_000
+    assert slip["gross_rial"] == default["gross_rial"] + 30_000_000
+    # Not insurable: insurance base and employee share unchanged.
+    assert slip["insurance_base_rial"] == default["insurance_base_rial"]
+    assert slip["employee_insurance_rial"] == default["employee_insurance_rial"]
+    # Not auto-removed from the salary-tax base.
+    assert slip["tax_base_rial"] == default["tax_base_rial"] + 30_000_000
+
+
 def test_agreed_uninsured_temporary_no_insurance_tax_still_applies(payroll_business):
     param = get_or_create_parameter(payroll_business, 1405)
     emp = _employee(
@@ -111,6 +154,13 @@ def test_payroll_pages_open_empty(client, payroll_business, manager_user):
     session = client.session
     session["active_business_id"] = payroll_business.pk
     session.save()
-    for name in ("payroll:run_list", "payroll:employee_list", "payroll:employee_create"):
+    for name in (
+        "payroll:run_list", "payroll:employee_list", "payroll:employee_create",
+        "payroll:parameters",
+    ):
         response = client.get(reverse(name))
         assert response.status_code == 200, name
+    # Unclear-status labels are visible in the interface, not hidden.
+    content = client.get(reverse("payroll:parameters")).content.decode()
+    assert "حق مسکن مشمول بیمه" in content and "نامشخص" in content
+    assert "کمک‌هزینهٔ اقلام مصرفی" in content

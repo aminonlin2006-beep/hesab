@@ -26,8 +26,29 @@ class PayrollParameter(models.Model):
     business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="payroll_parameters")
     year = models.PositiveIntegerField("سال")
     min_daily_wage_rial = models.BigIntegerField("حداقل مزد روزانه", default=5_541_850)
-    housing_monthly_rial = models.BigIntegerField("حق مسکن ماهانه", default=30_000_000)
+    housing_monthly_rial = models.BigIntegerField("حق مسکن پرداختی ماهانه", default=30_000_000)
+    # Official-source assessment (docs/payroll-decision.md): whether the full
+    # paid housing amount is insurable is NOT established (the first tamin
+    # circular said 9,000,000 and no corrective text was seen), so the
+    # insurable part is its own parameter. Default equals the paid amount,
+    # which preserves the previous behaviour exactly.
+    housing_insurable_monthly_rial = models.BigIntegerField(
+        "حق مسکن مشمول بیمه ماهانه (نامشخص؛ پیش‌فرض برابر مسکن پرداختی)",
+        default=30_000_000,
+        help_text="شمول بیمهٔ حق مسکن با رقم کامل نامشخص است؛ مبنای بیمه از این "
+        "پارامتر استفاده می‌کند، نه از کل مسکن پرداختی.",
+    )
+    # Bon stays 22,000,000: the reported rise to a 52,000,000 total is a
+    # separate consumables allowance whose official notification is unclear,
+    # so it is its own parameter defaulting to zero (not applied).
     bon_monthly_rial = models.BigIntegerField("بن ماهانه", default=22_000_000)
+    consumable_allowance_monthly_rial = models.BigIntegerField(
+        "کمک‌هزینهٔ اقلام مصرفی ماهانه (جدا از بن؛ ابلاغ نامشخص)",
+        default=0,
+        help_text="قلم جدا از بن است و بن را به ۵۲ میلیون نمی‌رساند؛ غیرمشمول "
+        "بیمه است و خودکار از پایهٔ مالیات حذف نمی‌شود. پیش‌فرض صفر است تا "
+        "ابلاغ رسمی روشن شود.",
+    )
     married_monthly_rial = models.BigIntegerField("حق تأهل ماهانه", default=5_000_000)
     seniority_daily_rial = models.BigIntegerField("پایهٔ سنوات روزانه", default=166_667)
     seniority_monthly_rial = models.BigIntegerField("پایهٔ سنوات ماهانه", default=5_000_000)
@@ -194,7 +215,11 @@ class Payslip(models.Model):
     base_wage_rial = models.BigIntegerField(default=0)
     seniority_rial = models.BigIntegerField(default=0)
     housing_rial = models.BigIntegerField(default=0)
+    # Snapshot of the insurable part of housing actually used in the
+    # insurance base (parameter may change after the run is built).
+    housing_insurable_rial = models.BigIntegerField(default=0)
     bon_rial = models.BigIntegerField(default=0)
+    consumable_allowance_rial = models.BigIntegerField(default=0)
     married_rial = models.BigIntegerField(default=0)
     child_rial = models.BigIntegerField(default=0)
     extra_allowances_rial = models.BigIntegerField(default=0)

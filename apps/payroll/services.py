@@ -83,11 +83,23 @@ def calculate_payslip(
 ) -> dict:
     if days_worked < 0 or days_worked > days_in_month:
         raise ValidationError("روزهای کارکرد نمی‌تواند بیشتر از روزهای ماه باشد.")
-    housing = bon = married = child = seniority = 0
+    housing = housing_insurable = bon = consumable = married = child = seniority = 0
     if employee.wage_type == Employee.WAGE_LABOUR:
         base = param.min_daily_wage_rial * days_worked
         housing = _prorate(param.housing_monthly_rial, days_worked, days_in_month)
+        # Insurable housing is a separate, unclear-status parameter; it can
+        # never exceed the housing actually paid. Default equals the paid
+        # amount, so default behaviour is unchanged.
+        housing_insurable = min(
+            _prorate(param.housing_insurable_monthly_rial, days_worked, days_in_month),
+            housing,
+        )
         bon = _prorate(param.bon_monthly_rial, days_worked, days_in_month)
+        # Separate from bon (bon stays at its own parameter); default zero
+        # until the official notification is clear.
+        consumable = _prorate(
+            param.consumable_allowance_monthly_rial, days_worked, days_in_month
+        )
         if employee.is_married:
             married = _prorate(param.married_monthly_rial, days_worked, days_in_month)
         child = _prorate(
@@ -98,18 +110,24 @@ def calculate_payslip(
     else:
         base = _prorate(employee.agreed_monthly_rial, days_worked, days_in_month)
     extra = _prorate(employee.extra_allowances_monthly_rial, days_worked, days_in_month)
-    gross = base + seniority + housing + bon + married + child + extra
+    gross = base + seniority + housing + bon + consumable + married + child + extra
 
     insurance_base = employee_insurance = employer_insurance = unemployment = 0
     if employee.is_insured and days_worked:
         floor = param.min_daily_wage_rial * days_worked
         cap = param.min_daily_wage_rial * param.insurance_cap_multiple * days_worked
-        insurance_base = min(max(gross - child, floor), cap)
+        # Child allowance and the consumables allowance are not insurable;
+        # housing enters only through its insurable parameter, not the full
+        # paid amount.
+        insurable = gross - child - consumable - housing + housing_insurable
+        insurance_base = min(max(insurable, floor), cap)
         employee_insurance = _percent(insurance_base, param.employee_insurance_percent)
         if not param.employer_insurance_exempt:
             employer_insurance = _percent(insurance_base, param.employer_insurance_percent)
             unemployment = _percent(insurance_base, param.unemployment_percent)
 
+    # The consumables allowance is deliberately NOT subtracted here: no
+    # established rule exempts it from the salary-tax base automatically.
     tax_base = max(gross - housing - bon - married - child - employee_insurance, 0)
     tax = tax_for(tax_base, param.tax_brackets or DEFAULT_TAX_BRACKETS) if employee.tax_applies else 0
     other = employee.other_deductions_monthly_rial
@@ -121,7 +139,9 @@ def calculate_payslip(
         "base_wage_rial": base,
         "seniority_rial": seniority,
         "housing_rial": housing,
+        "housing_insurable_rial": housing_insurable,
         "bon_rial": bon,
+        "consumable_allowance_rial": consumable,
         "married_rial": married,
         "child_rial": child,
         "extra_allowances_rial": extra,

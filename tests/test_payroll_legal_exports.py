@@ -213,6 +213,33 @@ def test_list_number_defaults_to_01_per_official_guide(export_run):
     assert all(r["DSW_LISTNO"] == "01" for r in wor_records)
 
 
+def test_workshop_code_must_be_ten_digits(export_run):
+    profile = WorkshopProfile.objects.get(business=export_run.business)
+    for bad_code in ("12345", "123456789a", "۱۲۳۴۵۶۷۸۹۰"):
+        profile.workshop_code = bad_code
+        profile.save(update_fields=["workshop_code"])
+        with pytest.raises(ValidationError, match="۱۰ رقم"):
+            build_dsk_export(export_run)
+    profile.workshop_code = "1234567890"
+    profile.save(update_fields=["workshop_code"])
+    assert build_dsk_export(export_run).kar_bytes
+
+
+def test_dsk_maz_uses_insurable_housing_and_excludes_consumable(export_run):
+    slip = export_run.payslips.filter(employee__insurance_number="12345678").get()
+    slip.housing_insurable_rial = 9_000_000
+    slip.consumable_allowance_rial = 30_000_000
+    slip.save(update_fields=["housing_insurable_rial", "consumable_allowance_rial"])
+    export = build_dsk_export(export_run)
+    _fields, wor = _parse_dbf(export.wor_bytes)
+    single = {r["DSW_ID1"]: r for r in wor}["12345678"]
+    # MAZ/MASH carry only insurable housing + bon; the non-insurable parts
+    # (21M housing remainder + 30M consumables) sit in TOTL only.
+    assert single["DSW_MAZ"] == 9_000_000 + 22_000_000
+    assert single["DSW_MASH"] == single["DSW_MAH"] + 31_000_000
+    assert single["DSW_TOTL"] == single["DSW_MASH"] + 51_000_000
+
+
 def test_insurance_number_must_be_eight_digits(export_run):
     emp = Employee.objects.filter(business=export_run.business, is_insured=True).first()
     # Field is max_length=8, so a 10-digit value cannot even be stored;
