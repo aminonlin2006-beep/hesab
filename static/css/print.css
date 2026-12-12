@@ -198,3 +198,39 @@
     break-inside: auto;
   }
 }
+
+/* Phone preview of the invoice print page (screen only, max 640px):
+   the A4 fixed column shares leave the qty/price/amount columns too
+   narrow at ~390px, so nowrap money overflowed the table and headers
+   merged («ردیفشرح»). On screen only: smaller type/padding, wider
+   numeric shares, and money may wrap instead of overflowing. Paper
+   (@media print) and desktop keep the A4 shares above untouched. */
+@media screen and (max-width: 640px) {
+  main.invoice-print-frame {
+    padding: 14px 10px !important;
+    margin-inline: 8px;
+  }
+  .invoice-print-table {
+    font-size: 11px;
+  }
+  .invoice-print-table th,
+  .invoice-print-table td {
+    padding: 5px 3px !important;
+    overflow-wrap: anywhere;
+  }
+  .invoice-print-table td.whitespace-nowrap {
+    white-space: normal !important;
+  }
+  .invoice-print-table th:nth-child(1),
+  .invoice-print-table td:nth-child(1) { width: 8%; }
+  .invoice-print-table th:nth-child(2),
+  .invoice-print-table td:nth-child(2) { width: 22%; }
+  .invoice-print-table th:nth-child(3),
+  .invoice-print-table td:nth-child(3) { width: 14%; }
+  .invoice-print-table th:nth-child(4),
+  .invoice-print-table td:nth-child(4) { width: 20%; }
+  .invoice-print-table th:nth-child(5),
+  .invoice-print-table td:nth-child(5) { width: 13%; }
+  .invoice-print-table th:nth-child(6),
+  .invoice-print-table td:nth-child(6) { width: 23%; }
+}
