@@ -258,7 +258,8 @@ def search_parties(business, query: str, role: str, include_inactive: bool = Fal
     """
     from django.db.models import Q
 
-    from apps.core.types import normalize_digits
+    from apps.core.listing import persian_search_expr
+    from apps.core.types import normalize_digits, normalize_search_text
 
     qs = Party.objects.filter(business=business)
     if not include_inactive:
@@ -272,7 +273,9 @@ def search_parties(business, query: str, role: str, include_inactive: bool = Fal
     text = (query or "").strip()
     if text:
         digits = normalize_digits(text)
-        qs = qs.filter(Q(name__icontains=text) | Q(phone__icontains=digits))
+        qs = qs.annotate(_norm_name=persian_search_expr("name")).filter(
+            Q(_norm_name__icontains=normalize_search_text(text)) | Q(phone__icontains=digits)
+        )
     total = qs.count()
     rows = []
     for party in qs.order_by("-is_system", "name")[:PICKER_LIMIT]:
@@ -309,15 +312,16 @@ def search_items(business, query: str, unit: str, *, for_sale: bool, warehouse_i
     """
     from django.db.models import Case, IntegerField, Q, Value, When
 
-    from apps.core.types import format_qty_milli, normalize_digits, to_persian_digits
+    from apps.core.listing import persian_search_expr
+    from apps.core.types import format_qty_milli, normalize_digits, normalize_search_text, to_persian_digits
     from apps.inventory.models import Item, StockBalance
 
     text = (query or "").strip()
     qs = Item.objects.filter(business=business, is_active=True)
     if text:
         code = normalize_digits(text)
-        qs = qs.filter(
-            Q(name__icontains=text) | Q(code__icontains=code) | Q(barcode=code)
+        qs = qs.annotate(_norm_name=persian_search_expr("name")).filter(
+            Q(_norm_name__icontains=normalize_search_text(text)) | Q(code__icontains=code) | Q(barcode=code)
         ).annotate(
             exact=Case(
                 When(Q(code__iexact=code) | Q(barcode=code), then=Value(0)),
