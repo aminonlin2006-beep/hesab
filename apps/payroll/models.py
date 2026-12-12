@@ -58,11 +58,22 @@ class Employee(models.Model):
     WAGE_AGREED = "agreed"
     WAGE_CHOICES = [(WAGE_LABOUR, "اداره‌کاری"), (WAGE_AGREED, "توافقی")]
 
+    SEX_MALE = "مرد"
+    SEX_FEMALE = "زن"
+    SEX_CHOICES = [(SEX_MALE, "مرد"), (SEX_FEMALE, "زن")]
+
     business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="employees")
     first_name = models.CharField("نام", max_length=80)
     last_name = models.CharField("نام خانوادگی", max_length=80)
+    father_name = models.CharField("نام پدر", max_length=80, blank=True)
     national_code = models.CharField("کد ملی", max_length=10, blank=True)
     insurance_number = models.CharField("شمارهٔ بیمه", max_length=8, blank=True)
+    id_number = models.CharField("شمارهٔ شناسنامه", max_length=15, blank=True)
+    id_place = models.CharField("محل صدور شناسنامه", max_length=60, blank=True)
+    id_issue_date = models.DateField("تاریخ صدور شناسنامه", null=True, blank=True)
+    birth_date = models.DateField("تاریخ تولد", null=True, blank=True)
+    sex = models.CharField("جنسیت", max_length=3, choices=SEX_CHOICES, blank=True)
+    nationality = models.CharField("ملیت", max_length=30, blank=True, default="ایرانی")
     job_title = models.CharField("شرح شغل", max_length=100, blank=True)
     job_code = models.CharField("کد شغل", max_length=6, blank=True)
     is_insured = models.BooleanField("بیمه‌شده", default=True)
@@ -99,6 +110,37 @@ class Employee(models.Model):
 
     def __str__(self) -> str:
         return self.full_name
+
+
+class WorkshopProfile(models.Model):
+    """Employer/workshop identity for legal payroll exports (phase 7).
+
+    The DSK_* rate/kind fields are configurable because their exact expected
+    values are only secondary-sourced; see docs/payroll-legal-exports.md.
+    """
+
+    business = models.OneToOneField(
+        Business, on_delete=models.PROTECT, related_name="workshop_profile"
+    )
+    workshop_code = models.CharField("کد کارگاه (۱۰ رقمی)", max_length=10, blank=True)
+    workshop_name = models.CharField("نام کارگاه", max_length=100, blank=True)
+    employer_name = models.CharField("نام کارفرما", max_length=100, blank=True)
+    address = models.CharField("آدرس کارگاه", max_length=200, blank=True)
+    list_number = models.CharField("شمارهٔ لیست", max_length=12, blank=True)
+    list_description = models.CharField("شرح لیست", max_length=100, blank=True)
+    # Unverified DSK header values (secondary sources only); editable per workshop.
+    dsk_kind = models.PositiveIntegerField("نوع لیست DSK_KIND (تأییدنشده)", default=0)
+    dsk_rate = models.PositiveIntegerField(
+        "نرخ حق بیمه DSK_RATE (تأییدنشده؛ صفر یعنی جمع نرخ‌های پارامتر)", default=0
+    )
+    dsk_prate = models.PositiveIntegerField("نرخ پورسانتاژ DSK_PRATE (تأییدنشده)", default=0)
+    dsk_bimh = models.BigIntegerField("DSK_BIMH (تأییدنشده)", default=0)
+    mon_pym = models.CharField("ردیف پیمان MON_PYM (تأییدنشده)", max_length=3, default="000")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return self.workshop_name or self.workshop_code or "پروفایل کارگاه"
 
 
 class PayrollRun(models.Model):

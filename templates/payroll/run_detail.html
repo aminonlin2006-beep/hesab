@@ -38,6 +38,23 @@
       </tbody>
     </table>
   </div>
-  <p class="text-ink-soft text-[13px]">خروجی قانونی بیمه و مالیات حقوق در مرحلهٔ بعد و پس از بارگذاری آزمایشی واقعی ساخته می‌شود؛ این لیست داخلی است.</p>
+  <div class="bg-surface rounded-card border border-line p-4 space-y-3">
+    <p class="font-bold">خروجی‌های قانونی (تأییدنشده)</p>
+    <p class="text-ink-soft text-[13px]">فایل‌های بیمه DSK فقط بیمه‌شده‌ها را دارند و ساختارشان از نمونهٔ رسمی است، ولی نمونه خالی بود و بارگذاری آزمایشی انجام نشده؛ پیش از ارسال واقعی با ورود کارفرما تست شود. گزارش مالیات حقوق داخلی است و فایل قانونی ارسال نیست.</p>
+    {% if dsk_problems %}
+      <ul class="text-[13px] space-y-1">
+        {% for problem in dsk_problems %}<li>{{ problem }}</li>{% endfor %}
+      </ul>
+      <a href="{% url 'payroll:workshop_profile' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">پروفایل کارگاه</a>
+    {% else %}
+      <div class="flex flex-wrap gap-2">
+        <a href="{% url 'payroll:run_export' run.pk 'dsk-kar' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">دانلود DSKKAR00.DBF</a>
+        <a href="{% url 'payroll:run_export' run.pk 'dsk-wor' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">دانلود DSKWOR00.DBF</a>
+      </div>
+    {% endif %}
+    <div>
+      <a href="{% url 'payroll:run_export' run.pk 'tax-report' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">گزارش داخلی مالیات حقوق (CSV)</a>
+    </div>
+  </div>
 </div>
 {% endblock %}
