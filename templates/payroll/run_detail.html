@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}لیست حقوق {{ run.year|fa_digits }}/{{ run.month|fa_digits }}{% endblock %}
+{% block content %}
+<h1 class="sr-only">لیست حقوق ماهانه</h1>
+<div class="space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p class="text-ink-soft">وضعیت: {{ run.get_status_display }} · جمع خالص: {{ totals.net|fa_money }}</p>
+    <form method="post" class="flex gap-2">
+      {% csrf_token %}
+      {% if run.status == "draft" %}
+        <button name="action" value="post" class="min-h-[44px] px-4 rounded-cta bg-brand-600 text-white font-bold">ثبت قطعی و سند حسابداری</button>
+      {% elif run.status == "posted" %}
+        <button name="action" value="reverse" class="min-h-[44px] px-4 rounded-cta border border-line font-bold">برگشت لیست</button>
+      {% endif %}
+    </form>
+  </div>
+  <div class="overflow-x-auto bg-surface rounded-card border border-line">
+    <table class="w-full text-[13px]">
+      <thead><tr class="border-b border-line text-ink-soft">
+        <th class="p-3 text-start">کارمند</th><th class="p-3">نوع مزد</th><th class="p-3">بیمه</th>
+        <th class="p-3">ناخالص</th><th class="p-3">بیمهٔ کارگر</th><th class="p-3">مالیات</th><th class="p-3">خالص</th>
+      </tr></thead>
+      <tbody>
+      {% for slip in payslips %}
+        <tr class="border-b border-line">
+          <td class="p-3 font-bold">{{ slip.employee.full_name }}</td>
+          <td class="p-3">{{ slip.employee.get_wage_type_display }}</td>
+          <td class="p-3">{% if slip.employee.is_insured %}بیمه‌شده{% else %}بیمه‌نشده{% endif %}</td>
+          <td class="p-3">{{ slip.gross_rial|fa_money }}</td>
+          <td class="p-3">{{ slip.employee_insurance_rial|fa_money }}</td>
+          <td class="p-3">{{ slip.tax_rial|fa_money }}</td>
+          <td class="p-3 font-bold">{{ slip.net_rial|fa_money }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="p-4 text-ink-soft">کارمند فعالی در این لیست نیست.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="text-ink-soft text-[13px]">خروجی قانونی بیمه و مالیات حقوق در مرحلهٔ بعد و پس از بارگذاری آزمایشی واقعی ساخته می‌شود؛ این لیست داخلی است.</p>
+</div>
+{% endblock %}

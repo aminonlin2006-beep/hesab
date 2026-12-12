@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}لیست حقوق ماهانه{% endblock %}
+{% block content %}
+<h1 class="sr-only">لیست حقوق ماهانه</h1>
+<div class="space-y-5">
+  <form method="post" class="bg-surface rounded-card border border-line p-4 grid grid-cols-2 lg:grid-cols-5 gap-3">
+    {% csrf_token %}
+    <label class="text-[13px]">سال شمسی<input name="year" inputmode="numeric" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+    <label class="text-[13px]">ماه<input name="month" inputmode="numeric" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+    <label class="text-[13px]">روزهای ماه<input name="days_in_month" inputmode="numeric" value="30" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+    <label class="text-[13px]">تاریخ سند (شمسی)<input name="effective_date" placeholder="1405/09/30" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+    <button class="min-h-[44px] self-end rounded-cta bg-brand-600 text-white font-bold">ساخت خودکار لیست</button>
+  </form>
+  <div class="bg-surface rounded-card border border-line divide-y divide-line">
+    {% for run in runs %}
+      <a href="{% url 'payroll:run_detail' run.pk %}" class="flex items-center justify-between gap-3 p-4 min-h-[44px]">
+        <span class="font-bold">لیست حقوق {{ run.year|fa_digits }}/{{ run.month|fa_digits }}</span>
+        <span class="text-ink-soft text-[13px]">{{ run.get_status_display }}</span>
+      </a>
+    {% empty %}
+      <p class="p-4 text-ink-soft">هنوز لیست حقوقی ساخته نشده است. کارمندان را ثبت کنید و لیست ماه را بسازید.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

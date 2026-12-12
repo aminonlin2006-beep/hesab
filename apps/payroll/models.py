@@ -1,0 +1,177 @@
+"""Payroll core models (phase 6). Money is integer Rials everywhere."""
+
+from __future__ import annotations
+
+from django.db import models
+from django.db.models import Q
+
+from apps.core.models import Business, User
+from apps.ledger.models import JournalEntry
+
+# 1405 defaults from docs/payroll-decision.md (verified parameters, editable per business).
+DEFAULT_TAX_BRACKETS = [
+    # [upper bound of monthly taxable income in Rials or None, rate percent]
+    [400_000_000, 0],
+    [800_000_000, 10],
+    [1_000_000_000, 15],
+    [1_200_000_000, 20],
+    [1_400_000_000, 25],
+    [None, 30],
+]
+
+
+class PayrollParameter(models.Model):
+    """Yearly statutory parameters for one business; never hard-coded in calculation."""
+
+    business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="payroll_parameters")
+    year = models.PositiveIntegerField("سال")
+    min_daily_wage_rial = models.BigIntegerField("حداقل مزد روزانه", default=5_541_850)
+    housing_monthly_rial = models.BigIntegerField("حق مسکن ماهانه", default=30_000_000)
+    bon_monthly_rial = models.BigIntegerField("بن ماهانه", default=22_000_000)
+    married_monthly_rial = models.BigIntegerField("حق تأهل ماهانه", default=5_000_000)
+    seniority_daily_rial = models.BigIntegerField("پایهٔ سنوات روزانه", default=166_667)
+    seniority_monthly_rial = models.BigIntegerField("پایهٔ سنوات ماهانه", default=5_000_000)
+    child_monthly_rial = models.BigIntegerField("حق اولاد هر فرزند", default=16_625_550)
+    employee_insurance_percent = models.PositiveIntegerField("بیمهٔ کارگر ٪", default=7)
+    employer_insurance_percent = models.PositiveIntegerField("بیمهٔ کارفرما ٪", default=20)
+    unemployment_percent = models.PositiveIntegerField("بیمهٔ بیکاری ٪", default=3)
+    insurance_cap_multiple = models.PositiveIntegerField("سقف مبنای بیمه (برابر حداقل)", default=7)
+    tax_brackets = models.JSONField("پلکان مالیات حقوق", default=list)
+    employer_insurance_exempt = models.BooleanField(
+        "معافیت سهم کارفرما (فقط پس از استعلام شعبه)", default=False
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["business", "year"], name="payroll_param_business_year_uniq"),
+        ]
+        ordering = ["-year"]
+
+    def __str__(self) -> str:
+        return f"پارامتر حقوق {self.year}"
+
+
+class Employee(models.Model):
+    WAGE_LABOUR = "labour"
+    WAGE_AGREED = "agreed"
+    WAGE_CHOICES = [(WAGE_LABOUR, "اداره‌کاری"), (WAGE_AGREED, "توافقی")]
+
+    business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="employees")
+    first_name = models.CharField("نام", max_length=80)
+    last_name = models.CharField("نام خانوادگی", max_length=80)
+    national_code = models.CharField("کد ملی", max_length=10, blank=True)
+    insurance_number = models.CharField("شمارهٔ بیمه", max_length=8, blank=True)
+    job_title = models.CharField("شرح شغل", max_length=100, blank=True)
+    job_code = models.CharField("کد شغل", max_length=6, blank=True)
+    is_insured = models.BooleanField("بیمه‌شده", default=True)
+    is_temporary = models.BooleanField("موقت", default=False)
+    wage_type = models.CharField("نوع مزد", max_length=10, choices=WAGE_CHOICES, default=WAGE_LABOUR)
+    agreed_monthly_rial = models.BigIntegerField("مزد توافقی ماهانه", default=0)
+    extra_allowances_monthly_rial = models.BigIntegerField("مزایای ماهانهٔ اضافی", default=0)
+    other_deductions_monthly_rial = models.BigIntegerField("سایر کسور ماهانه", default=0)
+    is_married = models.BooleanField("متأهل", default=False)
+    eligible_children = models.PositiveIntegerField("فرزندان واجد حق اولاد", default=0)
+    seniority_eligible = models.BooleanField("واجد پایهٔ سنوات", default=False)
+    tax_applies = models.BooleanField("مشمول مالیات حقوق", default=True)
+    start_date = models.DateField("شروع به کار", null=True, blank=True)
+    end_date = models.DateField("ترک کار", null=True, blank=True)
+    is_active = models.BooleanField("فعال", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["last_name", "first_name"]
+        constraints = [
+            models.CheckConstraint(condition=Q(agreed_monthly_rial__gte=0), name="employee_agreed_nonneg"),
+            models.CheckConstraint(
+                condition=Q(extra_allowances_monthly_rial__gte=0), name="employee_extra_nonneg"
+            ),
+            models.CheckConstraint(
+                condition=Q(other_deductions_monthly_rial__gte=0), name="employee_deductions_nonneg"
+            ),
+        ]
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.first_name} {self.last_name}".strip()
+
+    def __str__(self) -> str:
+        return self.full_name
+
+
+class PayrollRun(models.Model):
+    STATUS_DRAFT = "draft"
+    STATUS_POSTED = "posted"
+    STATUS_REVERSED = "reversed"
+    STATUS_CHOICES = [
+        (STATUS_DRAFT, "پیش‌نویس"),
+        (STATUS_POSTED, "ثبت قطعی"),
+        (STATUS_REVERSED, "برگشت‌خورده"),
+    ]
+
+    business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="payroll_runs")
+    parameter = models.ForeignKey(PayrollParameter, on_delete=models.PROTECT, related_name="runs")
+    year = models.PositiveIntegerField("سال")
+    month = models.PositiveIntegerField("ماه")
+    days_in_month = models.PositiveIntegerField("روزهای ماه", default=30)
+    effective_date = models.DateField("تاریخ سند")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_DRAFT)
+    journal_entry = models.ForeignKey(
+        JournalEntry, on_delete=models.PROTECT, null=True, blank=True, related_name="payroll_runs"
+    )
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="payroll_runs")
+    created_at = models.DateTimeField(auto_now_add=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-year", "-month"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["business", "year", "month"],
+                condition=~Q(status="reversed"),
+                name="payroll_run_business_period_uniq",
+            ),
+            models.CheckConstraint(condition=Q(month__gte=1, month__lte=12), name="payroll_run_month_range"),
+            models.CheckConstraint(
+                condition=Q(days_in_month__gte=29, days_in_month__lte=31), name="payroll_run_days_range"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"لیست حقوق {self.year}/{self.month}"
+
+
+class Payslip(models.Model):
+    """Snapshot of one employee in one run; amounts never recomputed after posting."""
+
+    run = models.ForeignKey(PayrollRun, on_delete=models.CASCADE, related_name="payslips")
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="payslips")
+    days_worked = models.PositiveIntegerField("روزهای کارکرد")
+    base_wage_rial = models.BigIntegerField(default=0)
+    seniority_rial = models.BigIntegerField(default=0)
+    housing_rial = models.BigIntegerField(default=0)
+    bon_rial = models.BigIntegerField(default=0)
+    married_rial = models.BigIntegerField(default=0)
+    child_rial = models.BigIntegerField(default=0)
+    extra_allowances_rial = models.BigIntegerField(default=0)
+    gross_rial = models.BigIntegerField(default=0)
+    insurance_base_rial = models.BigIntegerField(default=0)
+    employee_insurance_rial = models.BigIntegerField(default=0)
+    employer_insurance_rial = models.BigIntegerField(default=0)
+    unemployment_rial = models.BigIntegerField(default=0)
+    tax_base_rial = models.BigIntegerField(default=0)
+    tax_rial = models.BigIntegerField(default=0)
+    other_deductions_rial = models.BigIntegerField(default=0)
+    net_rial = models.BigIntegerField(default=0)
+
+    class Meta:
+        ordering = ["employee__last_name", "employee__first_name"]
+        constraints = [
+            models.UniqueConstraint(fields=["run", "employee"], name="payslip_run_employee_uniq"),
+        ]
+
+    @property
+    def employer_cost_rial(self) -> int:
+        return self.gross_rial + self.employer_insurance_rial + self.unemployment_rial
