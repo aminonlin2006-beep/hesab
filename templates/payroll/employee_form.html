@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}کارمند جدید{% endblock %}
+{% block content %}
+<h1 class="sr-only">کارمند جدید</h1>
+<form method="post" class="bg-surface rounded-card border border-line p-4 space-y-4">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+    {% for field in form %}
+      <label class="text-[13px]">{{ field.label }}
+        {{ field }}
+        {{ field.errors }}
+      </label>
+    {% endfor %}
+  </div>
+  <p class="text-ink-soft text-[13px]">مبالغ به ریال است. مزد توافقی فقط برای نوع مزد توافقی به کار می‌رود.</p>
+  <button class="min-h-[44px] px-5 rounded-cta bg-brand-600 text-white font-bold">ثبت کارمند</button>
+</form>
+{% endblock %}
