@@ -3,9 +3,10 @@
 {% block content %}
 <div class="space-y-4">
   {% include "components/print_button.html" %}
-  <h1 class="text-lg font-bold">پیش‌نویس پیش‌فاکتور</h1>
-  <p class="bg-surface rounded-card border border-line p-4 text-[14px]">{{ draft.source_text }}</p>
-  <p class="text-ink-soft text-[14px]">وضعیت: {{ draft.get_status_display }}. ردیف‌ها را بررسی و ویرایش کنید؛ تأیید فقط فاکتور پیش‌نویس می‌سازد و ثبت قطعی با خودتان است.</p>
+  <h1 class="text-lg font-bold">{{ draft.get_kind_display }}</h1>
+  {% if draft.source_text %}<p class="bg-surface rounded-card border border-line p-4 text-[14px]">{{ draft.source_text }}</p>{% endif %}
+  {% if draft.image %}<p class="text-ink-soft text-[13px]">تصویر فاکتور با انتخاب خودتان نگه داشته شده است.</p>{% endif %}
+  <p class="text-ink-soft text-[14px]">وضعیت: {{ draft.get_status_display }}. مقادیر را بررسی و ویرایش کنید؛ تأیید فقط سند پیش‌نویس می‌سازد و ثبت قطعی با خودتان است.</p>
   {% if draft.status == 'draft' %}
   <form method="post" class="bg-surface rounded-card border border-line p-4 space-y-4">
     {% csrf_token %}
@@ -17,6 +18,30 @@
         {% endfor %}
       </select>
     </label>
+    {% if draft.kind == 'expense' %}
+    <label class="block text-[14px] font-bold">حساب هزینه
+      <select name="account_id" class="mt-2 w-full min-h-[44px] rounded-cta border border-line p-2">
+        <option value="">انتخاب کنید</option>
+        {% for account in accounts %}
+        <option value="{{ account.pk }}" {% if draft.parsed.account_id == account.pk %}selected{% endif %}>{{ account.code }} {{ account.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="block text-[14px] font-bold">مبلغ (ریال)
+      <input name="amount_rial" type="number" min="0" value="{{ draft.parsed.amount_rial }}" class="mt-2 w-full min-h-[44px] rounded-cta border border-line p-2">
+    </label>
+    <label class="block text-[14px] font-bold">صندوق یا حساب بانکی (خالی یعنی هزینهٔ پرداخت‌نشده)
+      <select name="financial_account_id" class="mt-2 w-full min-h-[44px] rounded-cta border border-line p-2">
+        <option value="">پرداخت‌نشده</option>
+        {% for fa in financial_accounts %}
+        <option value="{{ fa.pk }}">{{ fa.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="block text-[14px] font-bold">شرح
+      <input name="description" type="text" value="{{ draft.parsed.description }}" class="mt-2 w-full min-h-[44px] rounded-cta border border-line p-2">
+    </label>
+    {% else %}
     {% for row in rows %}
     <div class="grid grid-cols-3 gap-2">
       <select name="item_{{ forloop.counter0 }}" class="min-h-[44px] rounded-cta border border-line p-2">
@@ -29,10 +54,11 @@
       <input name="price_{{ forloop.counter0 }}" type="number" min="0" value="{{ row.unit_price_rial }}" class="min-h-[44px] rounded-cta border border-line p-2" aria-label="قیمت واحد ریال">
     </div>
     {% empty %}
-    <p class="text-ink-soft text-[14px]">ردیفی استخراج نشد؛ متن را دقیق‌تر بنویسید یا فاکتور را دستی بسازید.</p>
+    <p class="text-ink-soft text-[14px]">ردیفی استخراج نشد؛ متن یا تصویر را دقیق‌تر کنید یا سند را دستی بسازید.</p>
     {% endfor %}
+    {% endif %}
     <div class="flex flex-wrap gap-2">
-      <button type="submit" name="action" value="confirm" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">تأیید و ساخت فاکتور پیش‌نویس</button>
+      <button type="submit" name="action" value="confirm" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">تأیید و ساخت سند پیش‌نویس</button>
       <button type="submit" name="action" value="discard" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">کنار گذاشتن</button>
     </div>
   </form>

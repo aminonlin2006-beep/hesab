@@ -10,7 +10,20 @@ from django.conf import settings
 from django.db import models
 
 
+def _draft_image_path(instance, filename):
+    return f"ai-drafts/{instance.business_id}/{instance.pk or 'new'}-{filename}"
+
+
 class AiDraft(models.Model):
+    KIND_SALES = "sales"
+    KIND_PURCHASE = "purchase"
+    KIND_EXPENSE = "expense"
+    KIND_CHOICES = [
+        (KIND_SALES, "پیش‌فاکتور فروش"),
+        (KIND_PURCHASE, "پیش‌فاکتور خرید"),
+        (KIND_EXPENSE, "پیش‌نویس هزینه"),
+    ]
+
     STATUS_DRAFT = "draft"
     STATUS_CONFIRMED = "confirmed"
     STATUS_DISCARDED = "discarded"
@@ -26,7 +39,16 @@ class AiDraft(models.Model):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="ai_drafts"
     )
-    source_text = models.TextField("متن کاربر")
+    kind = models.CharField(
+        "نوع پیش‌نویس", max_length=16, choices=KIND_CHOICES, default=KIND_SALES
+    )
+    source_text = models.TextField("متن کاربر", blank=True, default="")
+    # Phase 20: invoice image, kept only when the user explicitly asks;
+    # otherwise it is processed in memory and never stored.
+    image = models.FileField(
+        "تصویر فاکتور", upload_to=_draft_image_path, blank=True, default="",
+        max_length=255,
+    )
     # {"party_id": int|None, "party_name": str,
     #  "lines": [{"item_id": int|None, "item_name": str,
     #             "qty_milli": int, "unit_price_rial": int}]}
@@ -37,6 +59,13 @@ class AiDraft(models.Model):
     )
     invoice = models.ForeignKey(
         "commerce.Invoice",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ai_drafts",
+    )
+    cash_transaction = models.ForeignKey(
+        "treasury.CashTransaction",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
