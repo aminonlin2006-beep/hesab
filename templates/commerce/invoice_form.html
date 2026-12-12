@@ -54,13 +54,13 @@
       <span>شخص</span>
       <div class="relative" @click.outside="party.open = false">
         <input type="hidden" name="party_id" :value="party.id" value="{{ form_values.party_id }}">
-        <input type="text" x-model="party.q" @input.debounce.150ms="searchParty()" @focus="searchParty()"
+        <input type="text" x-model="party.q" @input.debounce.150ms="searchParty()" @focus="focusParty($event.target)"
                @keydown.down.prevent="move(party, 1)" @keydown.up.prevent="move(party, -1)"
                @keydown.enter.prevent="pickParty(party.results[party.active])" @keydown.escape="party.open = false"
                role="combobox" :aria-expanded="party.open" aria-autocomplete="list" autocomplete="off"
                placeholder="جست‌وجوی شخص با نام یا تلفن"
                class="h-12 w-full rounded-field border-[1.5px] px-3 text-[15px] font-medium text-ink bg-surface" style="border-color: {{ section.color }}">
-        <ul x-show="party.open && party.results.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+        <ul x-show="party.open && party.results.length" x-cloak role="listbox" :class="party.up ? 'dropdown-up' : ''" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
           <template x-for="(p, i) in party.results" :key="p.id">
             <li role="option" :aria-selected="i === party.active" @mousedown.prevent="pickParty(p)"
                 :class="i === party.active ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
@@ -70,7 +70,7 @@
           </template>
           <li x-show="party.hasMore" x-cloak class="px-3 py-2 text-[12.5px] text-ink-muted border-t border-line">و <span x-text="fa(party.remainingResults)"></span> مورد دیگر — جست‌وجو را دقیق‌تر کنید</li>
         </ul>
-        <div x-show="party.open && !party.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
+        <div x-show="party.open && !party.results.length" x-cloak :class="party.up ? 'dropdown-up' : ''" class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
           <span x-show="party.searching">در حال جست‌وجو…</span>
           <span x-show="!party.searching">شخصی پیدا نشد.</span>
           <button type="button" x-show="!party.searching && canQuickParty()" :disabled="saving" @mousedown.prevent="quickParty()" @click="quickParty()" class="self-start min-h-[44px] text-[13.5px] font-bold text-brand-600 disabled:opacity-40" x-text="'+ ثبت «' + party.q.trim() + '» به‌عنوان شخص جدید'"></button>
@@ -144,13 +144,13 @@
           <div class="flex-1 min-w-0 flex flex-col gap-1">
             <div class="relative" @click.outside="row.open = false">
               <input type="hidden" name="line_item" :value="row.item">
-              <input type="text" x-model="row.q" @input.debounce.150ms="searchItem(row)" @focus="searchItem(row)"
+              <input type="text" x-model="row.q" @input.debounce.150ms="searchItem(row)" @focus="focusItem(row, $event.target)"
                      @keydown.down.prevent="move(row, 1)" @keydown.up.prevent="move(row, -1)"
                      @keydown.enter.prevent="pickItem(row, row.results[row.active])" @keydown.escape="row.open = false"
                      role="combobox" :aria-expanded="row.open" aria-autocomplete="list" autocomplete="off"
                      :aria-label="'کالا یا خدمت ردیف ' + fa(idx + 1)" placeholder="جست‌وجوی کالا با نام، کد یا بارکد"
                      class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[14.5px] font-bold text-ink bg-surface">
-              <ul x-show="row.open && row.results.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+              <ul x-show="row.open && row.results.length" x-cloak role="listbox" :class="row.up ? 'dropdown-up' : ''" class="absolute z-30 inset-x-0 mt-1 max-h-72 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
                 <template x-for="(it, i) in row.results" :key="it.id">
                   <li role="option" :aria-selected="i === row.active" @mousedown.prevent="pickItem(row, it)"
                       :class="i === row.active ? 'bg-[#F1F5F9]' : ''" class="px-3 py-2 min-h-[44px] flex flex-col justify-center cursor-pointer">
@@ -160,7 +160,7 @@
                 </template>
                 <li x-show="row.hasMore" x-cloak class="px-3 py-2 text-[12.5px] text-ink-muted border-t border-line">و <span x-text="fa(row.remainingResults)"></span> مورد دیگر — جست‌وجو را دقیق‌تر کنید</li>
               </ul>
-              <div x-show="row.open && !row.results.length" x-cloak class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
+              <div x-show="row.open && !row.results.length" x-cloak :class="row.up ? 'dropdown-up' : ''" class="absolute z-30 inset-x-0 mt-1 bg-surface border border-line rounded-field px-3 py-2.5 text-[13px] text-ink-muted flex flex-col gap-1">
                 <span x-show="row.searching">در حال جست‌وجو…</span>
                 <span x-show="!row.searching">کالایی پیدا نشد.</span>
                 <button type="button" x-show="!row.searching && canQuickItem(row)" :disabled="saving" @mousedown.prevent="quickItem(row)" @click="quickItem(row)" class="self-start min-h-[44px] text-[13px] font-bold text-brand-600 disabled:opacity-40" x-text="'+ ثبت «' + row.q.trim() + '» به‌عنوان کالای جدید'"></button>
@@ -173,7 +173,7 @@
               <span x-show="row.lastPrice ? row.lastPrice.last_purchase_text : ''" x-text="row.lastPrice ? row.lastPrice.last_purchase_text : ''"></span>
             </div>
             <input type="text" name="line_description" x-model="row.description" maxlength="200" :aria-label="'توضیح ردیف ' + fa(idx + 1)" placeholder="توضیح قلم (اختیاری)" class="h-11 w-full rounded-field border border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
-            <button type="button" x-show="isPurchase && !row.expense && !row.showExp && !row.item" @click="row.showExp = true" class="self-start min-h-[40px] text-[12.5px] font-bold text-ink-soft">⋯ هزینه یا دارایی به‌جای کالا</button>
+            <button type="button" x-show="isPurchase && !row.expense && !row.showExp && !row.item" @click="row.showExp = true" class="self-start min-h-[44px] text-[12.5px] font-bold text-ink-soft">⋯ هزینه یا دارایی به‌جای کالا</button>
             <select name="line_expense_account" x-model="row.expense" x-show="isPurchase && (row.expense || row.showExp)" :disabled="!isPurchase" aria-label="یا حساب هزینه" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
               <option value="">یا حساب هزینه / دارایی (بدون کالا)</option>
               {% for acc in expense_accounts %}<option value="{{ acc.code }}">{% if active_business.simple_mode %}{{ acc.name }}{% else %}{{ acc.code|fa_digits }} — {{ acc.name }}{% endif %}</option>{% endfor %}
@@ -194,9 +194,9 @@
           <div class="flex flex-col gap-1 text-[12px] text-ink-soft">
             <span x-text="'تعداد' + (unitLabel(row) ? ' (' + unitLabel(row) + ')' : '')">تعداد</span>
             <span class="flex items-center justify-between gap-1 rounded-field border-[1.5px] border-[#CBD5E1] h-11 px-1">
-              <button type="button" @click="step(row, -1)" aria-label="کم کردن" class="w-9 h-9 rounded-[9px] bg-[#F1F5F9] text-[18px] text-ink">−</button>
+              <button type="button" @click="step(row, -1)" aria-label="کم کردن" class="w-11 h-11 rounded-[9px] bg-[#F1F5F9] text-[18px] text-ink">−</button>
               <input type="text" inputmode="decimal" name="line_qty" x-model="row.qty" aria-label="تعداد" class="w-full min-w-0 text-center text-[15px] font-bold text-ink bg-transparent border-0 focus:outline-none">
-              <button type="button" @click="step(row, 1)" aria-label="افزودن" class="w-9 h-9 rounded-[9px] text-[18px]" style="background-color: {{ section.tint }}; color: {{ section.dark }}">+</button>
+              <button type="button" @click="step(row, 1)" aria-label="افزودن" class="w-11 h-11 rounded-[9px] text-[18px]" style="background-color: {{ section.tint }}; color: {{ section.dark }}">+</button>
             </span>
           </div>
           <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
@@ -206,7 +206,7 @@
         </div>
         <div class="bg-[#F8FAFC] rounded-[10px] px-2.5 py-1.5 flex flex-col gap-2">
           <div class="flex items-center justify-between gap-2">
-            <button type="button" @click="row.more = !row.more" class="min-h-[36px] text-[13px] font-bold text-brand-600" x-text="row.more ? '− بستن تخفیف' : '+ تخفیف این قلم'"></button>
+            <button type="button" @click="row.more = !row.more" class="min-h-[44px] text-[13px] font-bold text-brand-600" x-text="row.more ? '− بستن تخفیف' : '+ تخفیف این قلم'"></button>
             <span class="text-[14px] font-extrabold text-ink" x-show="rowNet(row) || (preview.lines[idx] && preview.lines[idx].net)" x-text="rowNet(row) || (preview.lines[idx] ? preview.lines[idx].net : '')"></span>
           </div>
           <span class="text-[12px] font-medium text-[#B91C1C]" x-show="preview.lines[idx] && preview.lines[idx].error" x-text="preview.lines[idx] ? preview.lines[idx].error : ''"></span>
@@ -286,9 +286,10 @@
       <span>ادامه و بازبینی</span>
       {% include "components/icon.html" with name="chevronLeft" size="20" stroke_width="2.2" %}
     </button>
-    <button type="submit" name="action" value="preview_print" class="col-span-2 min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4 flex items-center justify-center gap-2">
-      {% include "components/icon.html" with name="doc" size="18" %}<span>چاپ پیش‌نمایش</span>
-    </button>
   </div>
+  {% comment %}Phase 4: print preview is a secondary action; keeping it inside the sticky bar made the bar two rows tall and it covered item rows on phones. It now sits below the bar and scrolls with the form.{% endcomment %}
+  <button type="submit" name="action" value="preview_print" class="min-h-[48px] rounded-cta border border-[#CBD5E1] bg-surface text-[#334155] text-[14px] font-bold px-4 flex items-center justify-center gap-2">
+    {% include "components/icon.html" with name="doc" size="18" %}<span>چاپ پیش‌نمایش</span>
+  </button>
 </form>
 {% endblock %}

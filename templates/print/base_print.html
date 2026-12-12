@@ -22,6 +22,7 @@ a plain back link would lose them.
   <link rel="preload" href="{% static 'fonts/vazirmatn/Vazirmatn-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="stylesheet" href="{% static 'css/print.css' %}">
+  <link rel="stylesheet" href="{% static 'css/responsive.css' %}">
   <style>@page { size: {{ page_size|default:"A4" }}; margin: 12mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }</style>
 </head>
 <body class="bg-bg print:bg-white text-ink font-sans">

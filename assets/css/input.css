@@ -98,3 +98,6 @@
     break-inside: avoid-page;
   }
 }
+
+/* Phase 4 mobile/print/a11y rules live in static/css/responsive.css
+ * (plain CSS, like print.css) because CI does not rebuild app.css. */
