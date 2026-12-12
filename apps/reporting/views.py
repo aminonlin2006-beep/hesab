@@ -142,8 +142,8 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
 
     from apps.commerce.models import Invoice
     from apps.commerce.previews import search_items, search_parties
-    from apps.core.listing import fa_money
-    from apps.core.types import format_jalali, normalize_digits, to_persian_digits
+    from apps.core.listing import fa_money, persian_search_expr
+    from apps.core.types import format_jalali, normalize_digits, normalize_search_text, to_persian_digits
     from apps.treasury.models import Cheque, FinancialAccount
 
     business, _ = get_request_business(request)
@@ -203,11 +203,16 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
             }
         )
 
-    inv_qs = Invoice.objects.filter(business=business).select_related("party")
+    norm_q = normalize_search_text(q)
+    inv_qs = (
+        Invoice.objects.filter(business=business)
+        .select_related("party")
+        .annotate(_norm_party=persian_search_expr("party__name"))
+    )
     if digits.isdigit():
-        inv_qs = inv_qs.filter(Q(number=int(digits)) | Q(party__name__icontains=q))
+        inv_qs = inv_qs.filter(Q(number=int(digits)) | Q(_norm_party__icontains=norm_q))
     else:
-        inv_qs = inv_qs.filter(Q(party__name__icontains=q))
+        inv_qs = inv_qs.filter(Q(_norm_party__icontains=norm_q))
     inv_total = inv_qs.count()
     if inv_total:
         groups.append(
@@ -227,8 +232,16 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
             }
         )
 
-    ch_qs = Cheque.objects.filter(business=business).select_related("party").filter(
-        Q(serial__icontains=digits) | Q(serial__icontains=q) | Q(bank_name__icontains=q) | Q(party__name__icontains=q)
+    ch_qs = (
+        Cheque.objects.filter(business=business)
+        .select_related("party")
+        .annotate(_norm_party=persian_search_expr("party__name"), _norm_bank=persian_search_expr("bank_name"))
+        .filter(
+            Q(serial__icontains=digits)
+            | Q(serial__icontains=q)
+            | Q(_norm_bank__icontains=norm_q)
+            | Q(_norm_party__icontains=norm_q)
+        )
     )
     ch_total = ch_qs.count()
     if len(q) >= 2 and ch_total:
@@ -260,14 +273,16 @@ def global_search_view(request: HttpRequest) -> HttpResponse:
     can_view_full = has_business_permission(request.user, business, PERM_VIEW_PROFIT_COST)
     if can_view_full:
         acc_qs = FinancialAccount.objects.filter(business=business).annotate(
-            number_norm=account_number_norm_expr()
-        ).filter(Q(name__icontains=q) | Q(number_norm__icontains=digits))
+            number_norm=account_number_norm_expr(), _norm_name=persian_search_expr("name")
+        ).filter(Q(_norm_name__icontains=norm_q) | Q(number_norm__icontains=digits))
     elif digits and len(digits) <= 4:
         acc_qs = FinancialAccount.objects.filter(business=business).annotate(
-            number_norm=account_number_norm_expr()
-        ).filter(Q(name__icontains=q) | Q(number_norm__iendswith=digits))
+            number_norm=account_number_norm_expr(), _norm_name=persian_search_expr("name")
+        ).filter(Q(_norm_name__icontains=norm_q) | Q(number_norm__iendswith=digits))
     else:
-        acc_qs = FinancialAccount.objects.filter(business=business).filter(Q(name__icontains=q))
+        acc_qs = FinancialAccount.objects.filter(business=business).annotate(
+            _norm_name=persian_search_expr("name")
+        ).filter(Q(_norm_name__icontains=norm_q))
     acc_total = acc_qs.count()
     if len(q) >= 2 and acc_total:
         groups.append(
@@ -299,7 +314,8 @@ def account_search_view(request: HttpRequest) -> HttpResponse:
     from django.db.models import Q
     from django.http import JsonResponse
 
-    from apps.core.types import normalize_digits
+    from apps.core.listing import persian_search_expr
+    from apps.core.types import normalize_digits, normalize_search_text
     from apps.ledger.models import Account
 
     business, _ = get_request_business(request)
@@ -315,7 +331,9 @@ def account_search_view(request: HttpRequest) -> HttpResponse:
     qs = Account.objects.filter(business=business, level=Account.LEVEL_SUBSIDIARY)
     if q:
         digits = normalize_digits(q)
-        qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=digits))
+        qs = qs.annotate(_norm_name=persian_search_expr("name")).filter(
+            Q(_norm_name__icontains=normalize_search_text(q)) | Q(code__icontains=digits)
+        )
     total = qs.count()
     rows = [
         {"id": a.id, "code": a.code, "name": a.name, "label": f"{a.code} — {a.name}"}
