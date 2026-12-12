@@ -24,6 +24,12 @@
     <p>بهای محصول سالم<br><span class="font-bold">{{ order.product_cost_rial|fa_money }}</span></p>
     <p>بهای ضایعات<br><span class="font-bold">{{ order.waste_cost_rial|fa_money }}</span></p>
     <p>بهای هر واحد سالم<br><span class="font-bold">{{ order.unit_cost_rial|fa_money }}</span></p>
+    <p>کد بچ/سری<br><span class="font-bold">{{ order.batch_code }}</span></p>
+    <p>کنترل کیفیت<br><span class="font-bold">{{ order.get_qc_status_display }} · رد {{ order.qc_rejected_qty_milli|fa_qty }} · {{ order.qc_cost_rial|fa_money }}</span></p>
+    <p>نیمه‌تمام پایان دوره<br><span class="font-bold">{{ order.wip_qty_milli|fa_qty }} · {{ order.wip_completion_percent|fa_digits }}٪ · {{ order.wip_cost_rial|fa_money }}</span></p>
+    <p>واحد معادل<br><span class="font-bold">{{ order.equivalent_units_milli|fa_qty }}</span></p>
+    <p>سربار جذب‌شده و انحراف<br><span class="font-bold">{{ order.overhead_absorbed_rial|fa_money }} · انحراف {{ order.overhead_variance_rial|fa_money }}</span></p>
+    <p>انحراف مواد و دستمزد<br><span class="font-bold">{{ order.material_variance_rial|fa_money }} · {{ order.labor_variance_rial|fa_money }}</span></p>
   </div>
   <div class="overflow-x-auto bg-surface rounded-card border border-line">
     <table class="w-full text-[13px]">

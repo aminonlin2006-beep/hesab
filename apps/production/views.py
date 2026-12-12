@@ -15,8 +15,13 @@ from apps.core.form_inputs import parse_form_date, parse_form_qty
 from apps.core.services import extract_client_ip, require_business_permission
 from apps.core.types import normalize_digits, today_tehran
 from apps.inventory.models import Item, Warehouse
-from apps.production.models import BillOfMaterials, BomLine, ProductionOrder
-from apps.production.services import PERM_PRODUCTION, post_order, reverse_order, validate_bom
+from apps.production.models import (
+    BillOfMaterials, BomLine, ProductionOrder, PurchaseSuggestion, WorkStation,
+)
+from apps.production.services import (
+    PERM_PRODUCTION, generate_purchase_suggestions, mrp_plan, post_order,
+    reverse_order, validate_bom,
+)
 
 
 def _business(request: HttpRequest):
@@ -61,6 +66,7 @@ def order_create_view(request: HttpRequest) -> HttpResponse:
         return redirect("core:business_select")
     boms = BillOfMaterials.objects.filter(business=business, is_active=True).select_related("product")
     warehouses = Warehouse.objects.filter(business=business, is_active=True)
+    workstations = WorkStation.objects.filter(business=business, is_active=True)
     if request.method == "POST":
         try:
             bom = get_object_or_404(boms, pk=_int(request.POST.get("bom"), "فرمول ساخت"))
@@ -85,6 +91,22 @@ def order_create_view(request: HttpRequest) -> HttpResponse:
                 ),
                 labor_rial=_int(request.POST.get("labor_rial"), "دستمزد مستقیم"),
                 overhead_rial=_int(request.POST.get("overhead_rial"), "سربار"),
+                batch_code=(request.POST.get("batch_code") or "").strip(),
+                qc_rejected_qty_milli=parse_form_qty(
+                    request.POST.get("qc_rejected_qty") or "0", label="رد کنترل کیفیت"
+                ),
+                wip_qty_milli=parse_form_qty(
+                    request.POST.get("wip_qty") or "0", label="نیمه‌تمام پایان دوره"
+                ),
+                wip_completion_percent=_int(
+                    request.POST.get("wip_completion_percent"), "درصد تکمیل نیمه‌تمام"
+                ),
+                standard_labor_rial=_int(
+                    request.POST.get("standard_labor_rial"), "دستمزد استاندارد"
+                ),
+                workstation_id=(
+                    _int(request.POST.get("workstation"), "ایستگاه کاری") or None
+                ),
             )
         except ValidationError as exc:
             messages.error(request, "; ".join(exc.messages))
@@ -93,7 +115,7 @@ def order_create_view(request: HttpRequest) -> HttpResponse:
             return redirect("production:order_detail", order_id=order.pk)
     return render(
         request, "production/order_form.html",
-        {"boms": boms, "warehouses": warehouses},
+        {"boms": boms, "warehouses": warehouses, "workstations": workstations},
     )
 
 
@@ -167,7 +189,11 @@ def bom_create_view(request: HttpRequest) -> HttpResponse:
             materials = request.POST.getlist("material")
             quantities = request.POST.getlist("material_qty")
             wastes = request.POST.getlist("waste_percent")
-            for material_id, qty_raw, waste_raw in zip(materials, quantities, wastes):
+            substitutes = request.POST.getlist("substitute")
+            ratios = request.POST.getlist("substitute_ratio")
+            for material_id, qty_raw, waste_raw, sub_id, ratio_raw in zip(
+                materials, quantities, wastes, substitutes, ratios
+            ):
                 if not material_id:
                     continue
                 material = get_object_or_404(items, pk=_int(material_id, "مادهٔ اولیه"))
@@ -176,6 +202,11 @@ def bom_create_view(request: HttpRequest) -> HttpResponse:
                     material=material,
                     qty_milli=parse_form_qty(qty_raw, label="مقدار مصرف ماده"),
                     waste_percent=_int(waste_raw, "ضایعات استاندارد"),
+                    substitute=(
+                        get_object_or_404(items, pk=_int(sub_id, "مادهٔ جایگزین"))
+                        if sub_id else None
+                    ),
+                    substitute_ratio_percent=_int(ratio_raw, "نسبت جایگزین") or 100,
                 )
             validate_bom(bom)
         except ValidationError as exc:
@@ -186,4 +217,71 @@ def bom_create_view(request: HttpRequest) -> HttpResponse:
     return render(
         request, "production/bom_form.html",
         {"items": items, "rows": range(5)},
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def workstation_list_view(request: HttpRequest) -> HttpResponse:
+    business = _business(request)
+    if business is None:
+        return redirect("core:business_select")
+    if request.method == "POST":
+        try:
+            WorkStation.objects.create(
+                business=business,
+                name=(request.POST.get("name") or "").strip(),
+                normal_capacity_qty_milli=parse_form_qty(
+                    request.POST.get("normal_capacity") or "0",
+                    label="ظرفیت معمول",
+                ),
+                fixed_overhead_pool_rial=_int(
+                    request.POST.get("fixed_overhead_pool"), "سربار ثابت دوره"
+                ),
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        else:
+            messages.success(request, "ایستگاه کاری ثبت شد.")
+        return redirect("production:workstation_list")
+    stations = WorkStation.objects.filter(business=business)
+    return render(request, "production/workstation_list.html", {"stations": stations})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def mrp_view(request: HttpRequest) -> HttpResponse:
+    business = _business(request)
+    if business is None:
+        return redirect("core:business_select")
+    boms = BillOfMaterials.objects.filter(
+        business=business, is_active=True
+    ).select_related("product")
+    warehouses = Warehouse.objects.filter(business=business, is_active=True)
+    plan = []
+    suggestions = PurchaseSuggestion.objects.filter(business=business)[:20]
+    params = request.POST if request.method == "POST" else request.GET
+    if params.get("bom"):
+        try:
+            bom = get_object_or_404(boms, pk=_int(params.get("bom"), "فرمول ساخت"))
+            warehouse = get_object_or_404(
+                warehouses, pk=_int(params.get("warehouse"), "انبار")
+            )
+            planned = parse_form_qty(params.get("planned_qty"), label="مقدار برنامه‌ای")
+            plan = mrp_plan(bom=bom, planned_qty_milli=planned, warehouse=warehouse)
+            if request.method == "POST":
+                created = generate_purchase_suggestions(
+                    bom=bom, planned_qty_milli=planned, warehouse=warehouse,
+                    actor=request.user,
+                )
+                messages.success(
+                    request, f"{len(created)} پیشنهاد خرید از کسری مواد ثبت شد."
+                )
+                return redirect("production:mrp")
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+    return render(
+        request, "production/mrp.html",
+        {"boms": boms, "warehouses": warehouses, "plan": plan,
+         "suggestions": suggestions},
     )

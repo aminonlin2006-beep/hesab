@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}ایستگاه‌های کاری{% endblock %}
+{% block content %}
+<h1 class="sr-only">ایستگاه‌های کاری</h1>
+<div class="space-y-5">
+  <form method="post" class="bg-surface rounded-card border border-line p-4 grid grid-cols-1 lg:grid-cols-4 gap-3">
+    {% csrf_token %}
+    <label class="text-[13px]">نام ایستگاه<input name="name" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+    <label class="text-[13px]">ظرفیت معمول دوره<input name="normal_capacity" inputmode="decimal" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+    <label class="text-[13px]">سربار ثابت دوره (ریال)<input name="fixed_overhead_pool" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+    <button class="min-h-[44px] self-end rounded-cta bg-brand-600 text-white font-bold">ثبت ایستگاه</button>
+    <p class="text-ink-soft text-[13px] lg:col-span-4">سربار ثابت بر مبنای ظرفیت معمول جذب کارت تولید می‌شود و جذب‌نشده به سود و زیان دوره می‌رود.</p>
+  </form>
+  <div class="bg-surface rounded-card border border-line divide-y divide-line">
+    {% for station in stations %}
+      <div class="flex items-center justify-between gap-3 p-4 min-h-[44px]">
+        <span class="font-bold">{{ station.name }}</span>
+        <span class="text-ink-soft text-[13px]">ظرفیت معمول {{ station.normal_capacity_qty_milli|fa_qty }} · سربار ثابت {{ station.fixed_overhead_pool_rial|fa_money }}</span>
+      </div>
+    {% empty %}<p class="p-4 text-ink-soft">هنوز ایستگاه کاری ثبت نشده است.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}
