@@ -48,6 +48,17 @@ class Item(models.Model):
         (TYPE_SERVICE, "خدمت"),
     ]
 
+    # Phase 11: VAT preparation label only — no tax is calculated or filed.
+    # «نامشخص» is the explicit default so nothing is silently assumed exempt.
+    TAX_UNKNOWN = "unknown"
+    TAX_EXEMPT = "exempt"
+    TAX_TAXABLE = "taxable"
+    TAX_LABEL_CHOICES = [
+        (TAX_UNKNOWN, "نامشخص"),
+        (TAX_EXEMPT, "معاف"),
+        (TAX_TAXABLE, "مشمول"),
+    ]
+
     NEG_INHERIT = "inherit"
     NEG_ALLOW = "allow"
     NEG_BLOCK = "block"
@@ -77,6 +88,12 @@ class Item(models.Model):
         related_name="revenue_items",
         verbose_name="حساب درآمد",
     )
+    tax_label = models.CharField(
+        "برچسب مالیاتی",
+        max_length=16,
+        choices=TAX_LABEL_CHOICES,
+        default=TAX_UNKNOWN,
+    )
     negative_stock_policy = models.CharField(
         "سیاست موجودی منفی",
         max_length=16,
@@ -102,6 +119,10 @@ class Item(models.Model):
             models.CheckConstraint(
                 condition=Q(default_purchase_price__gte=0),
                 name="ck_item_default_purchase_price_nonneg",
+            ),
+            models.CheckConstraint(
+                condition=Q(tax_label__in=["unknown", "exempt", "taxable"]),
+                name="ck_item_tax_label_valid",
             ),
         ]
 

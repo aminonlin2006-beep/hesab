@@ -125,6 +125,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
             {"label": "فروش و خرید", "url_name": "reporting:sales_purchase", "query": "", "perm": "view_reports", "icon": "receipt"},
             {"label": "سود هر فاکتور", "url_name": "reporting:invoice_profit", "query": "", "perm": "view_profit_cost", "icon": "chart"},
             {"label": "کالاهای پرفروش و راکد", "url_name": "reporting:item_performance", "query": "", "perm": "view_reports", "icon": "box"},
+            {"label": "مالیات بر ارزش افزوده", "url_name": "reporting:tax_labels", "query": "", "perm": "view_reports", "icon": "calc", "when": "vat_enabled"},
             {"label": "مقایسه با سال قبل", "url_name": "reporting:yoy_comparison", "query": "", "perm": "view_profit_cost", "icon": "chart"},
             {"label": "بانک و صندوق", "url_name": "reporting:cash_bank", "query": "", "perm": "view_reports", "icon": "bank"},
             {"label": "کنترل و تطبیق حساب‌ها", "url_name": "reporting:reconciliation", "query": "", "perm": "view_profit_cost", "icon": "check", "advanced": True},
@@ -215,6 +216,7 @@ def _item_match_score(item: dict[str, Any], current_view_name: str, current_quer
 # Conditions an item can name in "when"; with no business (tests, previews) items are shown.
 _WHEN = {
     "pos_in_transit": lambda b: getattr(b, "pos_settlement_account_code", "") == "1103",
+    "vat_enabled": lambda b: bool(getattr(b, "vat_enabled", False)),
 }
 
 

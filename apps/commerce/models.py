@@ -199,6 +199,7 @@ class Invoice(models.Model):
     direct_cost_rial = models.BigIntegerField("هزینهٔ مستقیم تأمین‌کننده (ریال)", default=0)
     refunded_direct_cost_rial = models.BigIntegerField("کرایه مسترد (ریال)", default=0)
     gross_total_rial = models.BigIntegerField("جمع ناخالص (ریال)", default=0)
+    tax_total_rial = models.BigIntegerField("جمع مالیات بر ارزش افزوده (ریال)", default=0)
     net_total_rial = models.BigIntegerField("جمع خالص فاکتور (ریال)", default=0)
     total_cost_rial = models.BigIntegerField("جمع بهای تمام‌شده (ریال)", default=0)
     is_provisional_cost = models.BooleanField("دارای بهای موقت", default=False)
@@ -285,6 +286,14 @@ class InvoiceLine(models.Model):
         related_name="invoice_lines",
     )
     item_snapshot = models.JSONField("تصویر کالا/خدمت", default=dict, blank=True)
+    # Phase 11: label frozen at posting time; later item edits never rewrite
+    # past reports. Expense lines (no item) stay «نامشخص».
+    tax_label_snapshot = models.CharField(
+        "برچسب مالیاتی هنگام ثبت",
+        max_length=16,
+        choices=Item.TAX_LABEL_CHOICES,
+        default=Item.TAX_UNKNOWN,
+    )
     expense_account = models.ForeignKey(
         Account,
         null=True,
@@ -309,6 +318,10 @@ class InvoiceLine(models.Model):
         "سهم هزینه مستقیم (ریال)", default=0
     )
     net_amount_rial = models.BigIntegerField("مبلغ خالص ردیف (ریال)", default=0)
+    tax_rate_percent_snapshot = models.PositiveSmallIntegerField(
+        "نرخ مالیات هنگام ثبت (درصد)", default=0
+    )
+    tax_amount_rial = models.BigIntegerField("مالیات ردیف (ریال)", default=0)
     total_cost_rial = models.BigIntegerField("بهای تمام‌شده اولیه (ریال)", default=0)
     is_provisional_cost = models.BooleanField("بهای موقت", default=False)
     provisional_uncovered_qty_milli = models.BigIntegerField(
@@ -335,6 +348,10 @@ class InvoiceLine(models.Model):
                     line_discount_rial__gte=0,
                 ),
                 name="ck_invoice_line_positive_qty_nonneg_price",
+            ),
+            models.CheckConstraint(
+                condition=Q(tax_label_snapshot__in=["unknown", "exempt", "taxable"]),
+                name="ck_invoice_line_tax_label_valid",
             ),
         ]
 
@@ -383,6 +400,37 @@ class InvoiceLine(models.Model):
     def __str__(self) -> str:
         label = self.item.name if self.item_id else (self.expense_account.name if self.expense_account_id else self.description)
         return f"ردیف {self.line_no}: {label}"
+
+
+class VatParameter(models.Model):
+    """Yearly VAT rate for one business; never hard-coded in calculation.
+
+    Default 10% is the 1405 general rate (VAT Act art. 7: 9% + 1 point from
+    the 1405 budget law, verified against the budget text in the tax
+    regulations system; the component split is unverified). Edit per year
+    when the budget changes the rate.
+    """
+
+    business = models.ForeignKey(
+        Business, on_delete=models.PROTECT, related_name="vat_parameters"
+    )
+    year = models.PositiveIntegerField("سال شمسی")
+    rate_percent = models.PositiveSmallIntegerField("نرخ مالیات (درصد)", default=10)
+
+    class Meta:
+        verbose_name = "پارامتر مالیات بر ارزش افزوده"
+        verbose_name_plural = "پارامترهای مالیات بر ارزش افزوده"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["business", "year"], name="uq_vat_parameter_business_year"
+            ),
+            models.CheckConstraint(
+                condition=Q(rate_percent__lte=100), name="ck_vat_rate_percent_range"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.year}: {self.rate_percent}%"
 
 
 class ProvisionalCostSettlement(models.Model):

@@ -25,6 +25,12 @@
           <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>بارکد</span><input type="text" name="barcode" value="{{ editing.barcode }}" dir="ltr" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface text-right"></label>
           <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>قیمت فروش ({{ unit_label }})</span><input type="text" inputmode="decimal" name="default_sale_price" value="{{ editing_price }}" placeholder="۰" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
           <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>قیمت خرید ({{ unit_label }})</span><input type="text" inputmode="decimal" name="default_purchase_price" value="{{ editing_purchase_price }}" placeholder="۰" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+          {% if business.vat_enabled %}<label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>برچسب مالیاتی</span>
+            <select name="tax_label" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
+              <option value="unknown" {% if editing.tax_label == 'unknown' %}selected{% endif %}>نامشخص</option>
+              <option value="exempt" {% if editing.tax_label == 'exempt' %}selected{% endif %}>معاف</option>
+              <option value="taxable" {% if editing.tax_label == 'taxable' %}selected{% endif %}>مشمول</option>
+            </select></label>{% endif %}
         </div>
         {% if editing.item_type == "goods" %}
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>نقطهٔ سفارش ({{ editing.base_unit }}) — وقتی موجودی به این رسید روی پیشخوان هشدار بده</span><input type="text" inputmode="decimal" name="reorder_point" value="{% if editing.reorder_point_milli %}{{ editing.reorder_point_milli|fa_qty }}{% endif %}" placeholder="خالی = بدون هشدار" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
@@ -80,6 +86,12 @@
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>واحد</span><input type="text" name="base_unit" value="عدد" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>قیمت فروش ({{ unit_label }})</span><input type="text" inputmode="decimal" name="default_sale_price" placeholder="۰" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>قیمت خرید ({{ unit_label }})</span><input type="text" inputmode="decimal" name="default_purchase_price" placeholder="۰" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+        {% if business.vat_enabled %}<label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>برچسب مالیاتی</span>
+          <select name="tax_label" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[15px] text-ink bg-surface">
+            <option value="unknown" selected>نامشخص</option>
+            <option value="exempt">معاف</option>
+            <option value="taxable">مشمول</option>
+          </select></label>{% endif %}
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>موجودی اول دوره</span><input type="text" inputmode="decimal" name="opening_qty" placeholder="خالی = صفر" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
       </div>
       <details class="rounded-field border border-line px-3 py-1">

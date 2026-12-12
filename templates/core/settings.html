@@ -14,6 +14,8 @@
       {% csrf_token %}
       <label class="flex items-start gap-2 min-h-[44px] text-[14px] text-ink"><input type="checkbox" name="simple_mode" class="w-5 h-5 mt-0.5" {% if business.simple_mode %}checked{% endif %}>
         <span><b>حالت ساده</b><span class="block text-[12.5px] text-ink-muted">منوی حسابداری (سند دستی، دفترها، تراز) و گزینه‌های فنی پنهان می‌شوند؛ همه‌چیز پشت صحنه مثل قبل ثبت می‌شود.</span></span></label>
+      <label class="flex items-start gap-2 min-h-[44px] text-[14px] text-ink"><input type="checkbox" name="vat_enabled" class="w-5 h-5 mt-0.5" {% if business.vat_enabled %}checked{% endif %}>
+        <span><b>مالیات بر ارزش افزوده</b><span class="block text-[12.5px] text-ink-muted">روشن باشد، روی ردیف‌های مشمول فاکتورهای تازه مالیات محاسبه و ثبت می‌شود. خاموش باشد، هیچ محاسبه و سند مالیاتی تازه‌ای ساخته نمی‌شود و فاکتورهای قبلی دست‌نخورده می‌مانند.</span></span></label>
       <label class="flex items-start gap-2 min-h-[44px] text-[14px] text-ink"><input type="checkbox" name="auto_settle" class="w-5 h-5 mt-0.5" {% if business.auto_settle %}checked{% endif %}>
         <span><b>تسویهٔ خودکار</b><span class="block text-[12.5px] text-ink-muted">هر دریافت و پرداخت خودکار با قدیمی‌ترین فاکتور باز همان شخص تسویه می‌شود.</span></span></label>
       {% for m in module_rows %}

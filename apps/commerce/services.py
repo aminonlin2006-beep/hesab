@@ -14,7 +14,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from apps.commerce.models import Invoice, InvoiceLine, Party, ProvisionalCostSettlement
+from apps.commerce.models import Invoice, InvoiceLine, Party, ProvisionalCostSettlement, VatParameter
 from apps.core.idempotency import acquire_idempotency_slot, complete_idempotency_slot
 from apps.core.locking import acquire_posting_locks
 from apps.core.models import AuditEvent, Business, DocumentCounter, User
@@ -30,7 +30,7 @@ from apps.core.services import (
     record_audit_event,
     require_business_permission,
 )
-from apps.core.types import multiply_qty_price_rial, normalize_digits, round_half_up_abs, to_persian_digits
+from apps.core.types import gregorian_to_jalali, multiply_qty_price_rial, normalize_digits, round_half_up_abs, to_persian_digits
 from apps.inventory.models import Item, StockBalance, StockMovement, UnitConversion, Warehouse
 from apps.inventory.services import (
     check_backdated_stock_floor,
@@ -56,6 +56,13 @@ from apps.ledger.services import (
 )
 
 WALKIN_PARTY_NAME = "مشتری متفرقه"
+
+
+def vat_rate_percent(business: Business, effective_date: datetime.date) -> int:
+    """Yearly VAT rate parameter; 10% default is the verified 1405 rate."""
+    year = gregorian_to_jalali(effective_date).year
+    row = VatParameter.objects.filter(business=business, year=year).first()
+    return int(row.rate_percent) if row is not None else 10
 
 _PRE_REVERSE_VALIDATORS: list[Callable[[Invoice], None]] = []
 _POST_RETURN_HOOKS: list[Callable[[Invoice, User, str | None], None]] = []
@@ -546,6 +553,7 @@ def _compute_invoice_plan(
                 "unit_name": unit_name,
                 "factor_milli": factor_milli,
                 "revenue_account_code": item_obj.revenue_account.code,
+                "tax_label": item_obj.tax_label,
             }
 
         computed_lines.append(
@@ -553,6 +561,7 @@ def _compute_invoice_plan(
                 "line_no": idx,
                 "item": item_obj,
                 "item_snapshot": snap,
+                "tax_label_snapshot": item_obj.tax_label if item_obj is not None else Item.TAX_UNKNOWN,
                 "expense_account": exp_acc,
                 "qty_milli": base_qty_milli,
                 "unit_price_rial": base_unit_price,
@@ -598,14 +607,29 @@ def _compute_invoice_plan(
         for i, dc in zip(goods_indices, dc_shares):
             computed_lines[i]["allocated_direct_cost_rial"] = dc
 
+    # Phase 11 VAT: tax-exclusive prices; only «مشمول» lines are taxed and
+    # only while the business switch is on. Exempt/unknown lines stay 0.
+    rate = vat_rate_percent(business, effective_date) if business.vat_enabled else 0
+    for cl in computed_lines:
+        if rate and cl["tax_label_snapshot"] == Item.TAX_TAXABLE:
+            cl["tax_rate_percent_snapshot"] = rate
+            cl["tax_amount_rial"] = round_half_up_abs(
+                Fraction(cl["net_amount_rial"] * rate, 100)
+            )
+        else:
+            cl["tax_rate_percent_snapshot"] = 0
+            cl["tax_amount_rial"] = 0
+    tax_total = sum(cl["tax_amount_rial"] for cl in computed_lines)
+
     gross_total = sum(cl["gross_amount_rial"] for cl in computed_lines)
-    net_total = sum(cl["net_amount_rial"] for cl in computed_lines) + (
+    net_total = sum(cl["net_amount_rial"] for cl in computed_lines) + tax_total + (
         direct_cost_rial if invoice_type == Invoice.TYPE_PURCHASE else 0
     )
 
     return {
         "computed_lines": computed_lines,
         "gross_total_rial": gross_total,
+        "tax_total_rial": tax_total,
         "net_total_rial": net_total,
     }
 
@@ -654,11 +678,13 @@ def _compute_return_plan(
         ).aggregate(
             qty=Sum("qty_milli"),
             net=Sum("net_amount_rial"),
+            tax=Sum("tax_amount_rial"),
             dc=Sum("allocated_direct_cost_rial"),
             cost=Sum("total_cost_rial"),
         )
         prev_returned_qty = int(prev_agg["qty"] or 0)
         prev_actual_net = int(prev_agg["net"] or 0)
+        prev_actual_tax = int(prev_agg.get("tax") or 0)
         prev_actual_dc = int(prev_agg["dc"] or 0)
         prev_actual_cost = int(prev_agg["cost"] or 0)
 
@@ -682,6 +708,9 @@ def _compute_return_plan(
             return target_cum - prev_actual
 
         ret_net = _actual_slice(orig_line.net_amount_rial, prev_actual_net)
+        # Return reverses the original line's frozen tax, whatever the
+        # current switch/rate is.
+        ret_tax = _actual_slice(orig_line.tax_amount_rial, prev_actual_tax)
 
         if invoice_type == Invoice.TYPE_SALES_RETURN:
             if orig_line.item and orig_line.item.item_type == Item.TYPE_GOODS:
@@ -712,6 +741,9 @@ def _compute_return_plan(
                 "unit_price_in_unit_rial": ret_price_in_unit,
                 "item": orig_line.item,
                 "item_snapshot": dict(orig_line.item_snapshot),
+                "tax_label_snapshot": orig_line.tax_label_snapshot,
+                "tax_rate_percent_snapshot": orig_line.tax_rate_percent_snapshot,
+                "tax_amount_rial": ret_tax,
                 "expense_account": orig_line.expense_account,
                 "qty_milli": line.qty_milli,
                 "unit_price_rial": orig_line.unit_price_rial,
@@ -725,20 +757,22 @@ def _compute_return_plan(
             }
         )
 
+    tax_total = sum(cl["tax_amount_rial"] for cl in computed_lines)
     if invoice_type == Invoice.TYPE_PURCHASE_RETURN:
         if refunded_direct_cost_rial > total_direct_cost_share:
             raise ValidationError(
                 "مبلغ کرایه مسترد نمی‌تواند از سهم کرایه ردیف‌های برگشتی بیشتر باشد."
             )
-        net_total = sum(cl["net_amount_rial"] for cl in computed_lines) + refunded_direct_cost_rial
+        net_total = sum(cl["net_amount_rial"] for cl in computed_lines) + refunded_direct_cost_rial + tax_total
     else:
         if refunded_direct_cost_rial != 0:
             raise ValidationError("کرایه مسترد در برگشت فروش کاربرد ندارد.")
-        net_total = sum(cl["net_amount_rial"] for cl in computed_lines)
+        net_total = sum(cl["net_amount_rial"] for cl in computed_lines) + tax_total
 
     return {
         "computed_lines": computed_lines,
         "gross_total_rial": sum(cl["net_amount_rial"] for cl in computed_lines),
+        "tax_total_rial": tax_total,
         "net_total_rial": net_total,
         "total_direct_cost_share": total_direct_cost_share,
     }
@@ -872,6 +906,7 @@ def create_draft_invoice(
             direct_cost_rial=direct_cost_rial,
             refunded_direct_cost_rial=refunded_direct_cost_rial,
             gross_total_rial=plan["gross_total_rial"],
+            tax_total_rial=plan.get("tax_total_rial", 0),
             net_total_rial=plan["net_total_rial"],
             description=(description or "").strip(),
             shipping=dict(shipping or {}),
@@ -884,6 +919,9 @@ def create_draft_invoice(
                     line_no=cl["line_no"],
                     item=cl["item"],
                     item_snapshot=cl["item_snapshot"],
+                    tax_label_snapshot=cl.get("tax_label_snapshot", Item.TAX_UNKNOWN),
+                    tax_rate_percent_snapshot=cl.get("tax_rate_percent_snapshot", 0),
+                    tax_amount_rial=cl.get("tax_amount_rial", 0),
                     expense_account=cl["expense_account"],
                     qty_milli=cl["qty_milli"],
                     unit_price_rial=cl["unit_price_rial"],
@@ -1288,6 +1326,7 @@ def post_invoice(
                     "phone": party_obj.phone,
                 }
                 inv.gross_total_rial = plan["gross_total_rial"]
+                inv.tax_total_rial = plan.get("tax_total_rial", 0)
                 inv.net_total_rial = plan["net_total_rial"]
                 inv.idempotency_key = clean_idem
                 inv.payload_hash = payload_hash
@@ -1313,6 +1352,7 @@ def post_invoice(
                     direct_cost_rial=direct_cost_rial,
                     refunded_direct_cost_rial=refunded_direct_cost_rial,
                     gross_total_rial=plan["gross_total_rial"],
+                    tax_total_rial=plan.get("tax_total_rial", 0),
                     net_total_rial=plan["net_total_rial"],
                     description=(description or "").strip(),
                     shipping=dict(shipping or {}),
@@ -1351,6 +1391,16 @@ def post_invoice(
                         )
                     )
 
+                if plan.get("tax_total_rial", 0) > 0:
+                    journal_lines.append(
+                        JournalLineInput(
+                            account="2104",
+                            credit=plan["tax_total_rial"],
+                            description="مالیات بر ارزش افزودهٔ فروش",
+                            rule_code="P-01",
+                        )
+                    )
+
                 for cl in plan["computed_lines"]:
                     it = cl["item"]
                     rev_code = cl["item_snapshot"]["revenue_account_code"]
@@ -1370,6 +1420,9 @@ def post_invoice(
                         line_no=cl["line_no"],
                         item=it,
                         item_snapshot=cl["item_snapshot"],
+                    tax_label_snapshot=cl.get("tax_label_snapshot", Item.TAX_UNKNOWN),
+                    tax_rate_percent_snapshot=cl.get("tax_rate_percent_snapshot", 0),
+                    tax_amount_rial=cl.get("tax_amount_rial", 0),
                         qty_milli=cl["qty_milli"],
                         unit_price_rial=cl["unit_price_rial"],
                         **_unit_fields(cl),
@@ -1435,6 +1488,9 @@ def post_invoice(
                         line_no=cl["line_no"],
                         item=it,
                         item_snapshot=cl["item_snapshot"],
+                    tax_label_snapshot=cl.get("tax_label_snapshot", Item.TAX_UNKNOWN),
+                    tax_rate_percent_snapshot=cl.get("tax_rate_percent_snapshot", 0),
+                    tax_amount_rial=cl.get("tax_amount_rial", 0),
                         expense_account=exp_acc,
                         qty_milli=cl["qty_milli"],
                         unit_price_rial=cl["unit_price_rial"],
@@ -1496,6 +1552,15 @@ def post_invoice(
                                 )
                             )
 
+                if plan.get("tax_total_rial", 0) > 0:
+                    journal_lines.append(
+                        JournalLineInput(
+                            account="1108",
+                            debit=plan["tax_total_rial"],
+                            description="اعتبار مالیات بر ارزش افزودهٔ خرید",
+                            rule_code="P-05" if goods_items else "P-06",
+                        )
+                    )
                 if plan["net_total_rial"] > 0:
                     journal_lines.append(
                         JournalLineInput(
@@ -1515,7 +1580,7 @@ def post_invoice(
                         [
                             JournalLineInput(
                                 account="4103",
-                                debit=plan["net_total_rial"],
+                                debit=plan["net_total_rial"] - plan.get("tax_total_rial", 0),
                                 description=f"برگشت از فروش {party_obj.name}",
                                 rule_code="P-04",
                             ),
@@ -1530,6 +1595,16 @@ def post_invoice(
                         ]
                     )
 
+                if plan.get("tax_total_rial", 0) > 0:
+                    journal_lines.append(
+                        JournalLineInput(
+                            account="2104",
+                            debit=plan["tax_total_rial"],
+                            description="برگشت مالیات بر ارزش افزودهٔ فروش",
+                            rule_code="P-04",
+                        )
+                    )
+
                 for cl in plan["computed_lines"]:
                     it = cl["item"]
                     ret_cost = cl["returned_cost_rial"]
@@ -1538,6 +1613,9 @@ def post_invoice(
                         line_no=cl["line_no"],
                         item=it,
                         item_snapshot=cl["item_snapshot"],
+                    tax_label_snapshot=cl.get("tax_label_snapshot", Item.TAX_UNKNOWN),
+                    tax_rate_percent_snapshot=cl.get("tax_rate_percent_snapshot", 0),
+                    tax_amount_rial=cl.get("tax_amount_rial", 0),
                         expense_account=cl["expense_account"],
                         qty_milli=cl["qty_milli"],
                         unit_price_rial=cl["unit_price_rial"],
@@ -1629,6 +1707,16 @@ def post_invoice(
                         )
                     )
 
+                if plan.get("tax_total_rial", 0) > 0:
+                    journal_lines.append(
+                        JournalLineInput(
+                            account="1108",
+                            credit=plan["tax_total_rial"],
+                            description="برگشت اعتبار مالیات بر ارزش افزودهٔ خرید",
+                            rule_code="P-07",
+                        )
+                    )
+
                 for cl in plan["computed_lines"]:
                     it = cl["item"]
                     ret_cap = cl["returned_cost_rial"]
@@ -1637,6 +1725,9 @@ def post_invoice(
                         line_no=cl["line_no"],
                         item=it,
                         item_snapshot=cl["item_snapshot"],
+                    tax_label_snapshot=cl.get("tax_label_snapshot", Item.TAX_UNKNOWN),
+                    tax_rate_percent_snapshot=cl.get("tax_rate_percent_snapshot", 0),
+                    tax_amount_rial=cl.get("tax_amount_rial", 0),
                         expense_account=cl["expense_account"],
                         qty_milli=cl["qty_milli"],
                         unit_price_rial=cl["unit_price_rial"],

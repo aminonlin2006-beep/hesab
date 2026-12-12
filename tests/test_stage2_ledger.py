@@ -95,8 +95,9 @@ def test_coa_seeding_add_subsidiary_and_system_protection(
     assert Account.objects.filter(business=business, level=1).count() == 6
     assert Account.objects.filter(business=business, level=2).count() == 8
     assert Account.objects.filter(business=business, level=3).count() == 33
-    assert Account.objects.get(business=business, code="1108").is_active is False
-    assert Account.objects.get(business=business, code="2104").is_active is False
+    # Phase 11: VAT accounts are active now.
+    assert Account.objects.get(business=business, code="1108").is_active is True
+    assert Account.objects.get(business=business, code="2104").is_active is True
 
     # Accountant can add a new subsidiary account; Operator cannot
     with pytest.raises(PermissionDenied):
@@ -239,7 +240,7 @@ def test_t12_manual_journal_validation_and_control_accounts(
                 actor=accountant_user,
             )
 
-    # 3. Non-postable (level 2) and inactive (1108) rejected
+    # 3. Non-postable (level 2) and inactive account rejected
     with pytest.raises(ValidationError):
         post_journal_entry(
             business=business,
@@ -251,17 +252,19 @@ def test_t12_manual_journal_validation_and_control_accounts(
             ],
             actor=accountant_user,
         )
+    Account.objects.filter(business=business, code="6108").update(is_active=False)
     with pytest.raises(ValidationError):
         post_journal_entry(
             business=business,
             effective_date=eff_date,
             description="حساب غیرفعال",
             lines=[
-                JournalLineInput(account="1108", debit=100_000),
+                JournalLineInput(account="6108", debit=100_000),
                 JournalLineInput(account="2103", credit=100_000),
             ],
             actor=accountant_user,
         )
+    Account.objects.filter(business=business, code="6108").update(is_active=True)
 
     # 4. Zero-amount line rejected
     with pytest.raises(ValidationError):

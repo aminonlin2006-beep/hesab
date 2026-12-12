@@ -140,6 +140,11 @@ class Business(models.Model):
     simple_mode = models.BooleanField(
         "حالت ساده (منوی حسابداری و گزینه‌های فنی پنهان)", default=False
     )
+    # Phase 11: VAT master switch. Off (default) = no VAT calculation or
+    # tax journal lines on new invoices; past invoices keep their snapshot.
+    vat_enabled = models.BooleanField(
+        "مالیات بر ارزش افزوده روشن است", default=False
+    )
     auto_settle = models.BooleanField(
         "تسویهٔ خودکار دریافت و پرداخت با قدیمی‌ترین فاکتور", default=False
     )

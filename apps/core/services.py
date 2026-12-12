@@ -34,6 +34,7 @@ EDITABLE_BUSINESS_SETTINGS: tuple[str, ...] = (
     "operator_discount_cap_pct",
     "simple_mode",
     "auto_settle",
+    "vat_enabled",
     "modules",
 )
 
@@ -50,6 +51,7 @@ SETTING_LABELS: dict[str, str] = {
     "operator_discount_cap_pct": "سقف تخفیف اپراتور (درصد)",
     "simple_mode": "حالت ساده",
     "auto_settle": "تسویهٔ خودکار",
+    "vat_enabled": "مالیات بر ارزش افزوده",
     "modules": "ماژول‌ها",
     "logo": "لوگوی کسب‌وکار",
 }
