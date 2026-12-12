@@ -351,7 +351,7 @@ def search_items(business, query: str, unit: str, *, for_sale: bool, warehouse_i
                 "stock": (format_qty_milli(stock.get(it.id, 0)).translate(_FA_SEPARATORS) + " " + it.base_unit)
                 if goods
                 else "خدمت",
-                "price": amount_input_text(it.default_sale_price, unit) if for_sale and it.default_sale_price else "",
+                "price": amount_input_text(it.default_sale_price, unit) if for_sale and it.default_sale_price else (amount_input_text(it.default_purchase_price, unit) if not for_sale and it.default_purchase_price else ""),
                 "units": item_units(it),
             }
         )

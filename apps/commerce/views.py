@@ -87,6 +87,20 @@ from apps.commerce.editing import (
 )
 
 
+def _duplicate_phone_warning(business, phone: str, *, exclude_id: int | None = None) -> str:
+    """Phase 3 (B-11): warn (never block) when another active party already
+    has this phone — shared family/company numbers are legitimate."""
+    digits = normalize_digits(phone or "")
+    if not digits:
+        return ""
+    qs = Party.objects.filter(business=business, phone=digits, is_active=True, is_system=False)
+    if exclude_id:
+        qs = qs.exclude(pk=exclude_id)
+    other = qs.order_by("id").first()
+    if other is None:
+        return ""
+    return f"توجه: شمارهٔ تلفن با شخص «{other.name}» یکی است؛ اگر اشتباه است اصلاح کنید."
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def party_list_view(request: HttpRequest) -> HttpResponse:
@@ -124,6 +138,9 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
                     ip_address=ip_addr,
                 )
                 messages.success(request, f"شخص «{party.name}» ویرایش شد.")
+                _warn = _duplicate_phone_warning(business, phone, exclude_id=party.pk)
+                if _warn:
+                    messages.warning(request, _warn)
             else:
                 party = create_party(
                     business=business,
@@ -136,6 +153,9 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
                     ip_address=ip_addr,
                 )
                 messages.success(request, f"شخص «{party.name}» ثبت شد.")
+                _warn = _duplicate_phone_warning(business, phone, exclude_id=party.pk)
+                if _warn:
+                    messages.warning(request, _warn)
             return redirect("commerce:party_list")
         except ValidationError as exc:
             messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
@@ -183,10 +203,14 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
         if can_edit and not party.is_system:
             links.append(("ویرایش", f"{base}?edit={party.id}" + (f"&balance={bal_filter}" if bal_filter else "")))
         phone = fa_number(party.phone) if party.phone else ""
+        _roles = " و ".join(
+            label for flag, label in ((party.is_customer, "مشتری"), (party.is_vendor, "تأمین‌کننده")) if flag
+        )
+        meta = " · ".join(part for part in (_roles, phone) if part)
         records.append(
             {
                 "title": party.name + (" (سیستمی)" if party.is_system else ""),
-                "meta": phone,
+                "meta": meta,
                 "amount": "مانده: " + bal,
                 "badge": None if party.is_active else ("reversed", "غیرفعال"),
                 "cells": [party.name, phone or "—", party.payment_terms or "—", bal],

@@ -1069,6 +1069,15 @@ def _validate_cashtx_inputs(
         if party is None or not party.is_active or party.is_system:
             raise ValidationError("برای دریافت استرداد، شخص فعال انتخاب کنید.")
 
+    elif tx_type == CashTransaction.TX_OTHER_INCOME:
+        if (
+            contra_account is None
+            or not contra_account.is_active
+            or not contra_account.is_postable
+            or not contra_account.code.startswith("42")
+        ):
+            raise ValidationError("حساب سایر درآمدها (گروه ۴۲) برای درآمد متفرقه الزامی است.")
+
     elif tx_type == CashTransaction.TX_FREE_CASH_ENTRY:
         if free_direction not in (CashTransaction.FREE_IN, CashTransaction.FREE_OUT):
             raise ValidationError("جهت ورود یا خروج وجه را انتخاب کنید.")
@@ -1139,6 +1148,8 @@ def preflight_cash_transaction(
     dest_fa = _resolve_fa(business, destination_financial_account)
     party_obj = _resolve_party_obj(business, party)
     contra_acc = _resolve_account_obj(business, contra_account)
+    if tx_type == CashTransaction.TX_OTHER_INCOME and contra_acc is None:
+        contra_acc = _resolve_account_obj(business, "4201")
 
     if business.lock_date is not None and effective_date <= business.lock_date:
         blocking_errors.append("تاریخ تراکنش در بازه قفل‌شده قرار دارد.")
@@ -1281,6 +1292,9 @@ def post_cash_transaction(
     dest_fa = _resolve_fa(business, destination_financial_account)
     party_obj = _resolve_party_obj(business, party)
     contra_acc = _resolve_account_obj(business, contra_account)
+    if tx_type == CashTransaction.TX_OTHER_INCOME and contra_acc is None:
+        # Phase 3 (B-05): guided other-income entry defaults to 4201 «سایر درآمدها» (P-24).
+        contra_acc = _resolve_account_obj(business, "4201")
     clean_idem = (idempotency_key or "").strip() or None
 
     try:
@@ -1860,6 +1874,44 @@ def post_cash_transaction(
                     ]
                 )
                 rule_code = "P-23"
+
+            elif tx_type == CashTransaction.TX_OTHER_INCOME:
+                # Phase 3 (B-05): other income is the guided P-24 inflow
+                # (spec example: bank interest to 4201), usable in simple mode.
+                gl_code, dim_type, _ = _cash_gl_routing(
+                    business, fa, tx_type=tx_type, method=method
+                )
+                CashMovement.objects.create(
+                    business=business,
+                    financial_account=fa,
+                    bucket=CashMovement.BUCKET_SETTLED,
+                    effective_date=effective_date,
+                    direction=CashMovement.DIR_IN,
+                    amount_rial=amount_rial,
+                    method=mv_method,
+                    source_type="cash_tx",
+                    source_id=tx.id,
+                    source_line_id=1,
+                )
+                journal_lines.extend(
+                    [
+                        JournalLineInput(
+                            account=gl_code,
+                            debit=amount_rial,
+                            description=tx.description or contra_acc.name,
+                            dimension_type=dim_type,
+                            dimension_id=fa.id,
+                            rule_code="P-24",
+                        ),
+                        JournalLineInput(
+                            account=contra_acc,
+                            credit=amount_rial,
+                            description=tx.description or contra_acc.name,
+                            rule_code="P-24",
+                        ),
+                    ]
+                )
+                rule_code = "P-24"
 
             else:
                 # P-24 Free Cash Entry

@@ -105,6 +105,7 @@ NAV_SECTIONS: list[dict[str, Any]] = [
         "items": [
             {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "doc"},
             {"label": "ثبت هزینه", "url_name": "treasury:tx_create", "query": "tx_type=expense_cash", "perm": "post_document", "icon": "doc"},
+            {"label": "درآمد متفرقه", "url_name": "treasury:tx_create", "query": "tx_type=other_income", "perm": "post_document", "icon": "inArrow"},
             {"label": "برگشت از خرید (انتخاب فاکتور)", "url_name": "commerce:invoice_list", "query": "type=purchase&pick=return", "perm": "post_document", "icon": "ret"},
             {"label": "فهرست فاکتورهای خرید", "url_name": "commerce:invoice_list", "query": "type=purchase", "perm": "view_reports", "icon": "list"},
             {"label": "بستانکاران", "url_name": "commerce:party_list", "query": "balance=creditor", "perm": "view_reports", "icon": "users"},
@@ -188,6 +189,7 @@ QUICK_ACTIONS: list[dict[str, str]] = [
 QUICK_SHEET_ACTIONS: list[dict[str, str]] = [
     *QUICK_ACTIONS,
     {"label": "فاکتور خرید", "url_name": "commerce:invoice_create", "query": "type=purchase", "perm": "post_document", "icon": "cart", "color": "#4F46E5", "tint": "#E0E7FF"},
+    {"label": "درآمد متفرقه", "url_name": "treasury:tx_create", "query": "tx_type=other_income", "perm": "post_document", "icon": "inArrow", "color": "#4F46E5", "tint": "#E0E7FF"},
     {"label": "انتقال وجه", "url_name": "treasury:tx_create", "query": "tx_type=transfer", "perm": "post_document", "icon": "swap", "color": "#4F46E5", "tint": "#E0E7FF"},
     {"label": "برگشت از فروش (انتخاب فاکتور)", "url_name": "commerce:invoice_list", "query": "type=sales&pick=return", "perm": "post_document", "icon": "ret", "color": "#4F46E5", "tint": "#E0E7FF"},
     {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "book", "color": "#4F46E5", "tint": "#E0E7FF", "advanced": True},

@@ -304,6 +304,7 @@ class CashTransaction(models.Model):
     TX_CUSTOMER_REFUND = "customer_refund"
     TX_VENDOR_REFUND = "vendor_refund"
     TX_FREE_CASH_ENTRY = "free_cash_entry"
+    TX_OTHER_INCOME = "other_income"
     TX_TYPE_CHOICES = [
         (TX_RECEIPT, "دریافت از مشتری"),
         (TX_PAYMENT, "پرداخت به تأمین‌کننده"),
@@ -316,6 +317,7 @@ class CashTransaction(models.Model):
         (TX_CUSTOMER_REFUND, "استرداد وجه به مشتری"),
         (TX_VENDOR_REFUND, "دریافت استرداد از تأمین‌کننده"),
         (TX_FREE_CASH_ENTRY, "سند وجه با حساب مقابل آزاد"),
+        (TX_OTHER_INCOME, "درآمد متفرقه"),
     ]
 
     STATUS_DRAFT = "draft"

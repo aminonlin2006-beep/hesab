@@ -343,6 +343,23 @@ def business_select_view(request: HttpRequest) -> HttpResponse:
         ).values_list("business_id", flat=True)
         businesses = Business.objects.filter(id__in=biz_ids).order_by("name")
 
+    if request.method == "POST" and request.POST.get("action") == "create":
+        # Phase 3 (B-06): create a new business from the UI.
+        from apps.core.business_create import create_business
+
+        try:
+            new_business = create_business(
+                actor=request.user,
+                name=request.POST.get("name", ""),
+                ip_address=extract_client_ip(request),
+            )
+        except ValidationError as exc:
+            messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
+            return redirect("core:business_select")
+        request.session[ACTIVE_BUSINESS_SESSION_KEY] = new_business.id
+        messages.success(request, f"کسب‌وکار «{new_business.name}» ساخته شد و فعال است.")
+        return redirect("core:dashboard")
+
     if request.method == "POST":
         raw_id = request.POST.get("business_id", "")
         if not raw_id.isdigit():

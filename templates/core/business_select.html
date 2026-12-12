@@ -19,5 +19,13 @@
   {% else %}
     <div class="bg-surface rounded-card p-6 text-center text-[14px] text-ink-muted">هنوز کسب‌وکاری به حساب کاربری شما وصل نشده است.</div>
   {% endif %}
+  <form method="post" class="bg-surface rounded-card p-3.5 flex flex-col gap-2.5 border border-line">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create">
+    <span class="text-[15px] font-extrabold text-ink">کسب‌وکار جدید</span>
+    <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>نام کسب‌وکار</span>
+      <input type="text" name="name" required maxlength="150" placeholder="مثلاً فروشگاه من" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] text-ink bg-surface"></label>
+    <button type="submit" class="min-h-[48px] rounded-cta bg-brand-600 hover:bg-brand-700 text-white text-[15px] font-extrabold">ساختن کسب‌وکار</button>
+  </form>
 </div>
 {% endblock %}

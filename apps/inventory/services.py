@@ -141,6 +141,7 @@ def create_item(
     base_unit: str = "عدد",
     is_integer_only: bool = True,
     default_sale_price: int = 0,
+    default_purchase_price: int = 0,
     revenue_account: Account | str | int | None = None,
     negative_stock_policy: str = Item.NEG_INHERIT,
     barcode: str = "",
@@ -159,6 +160,8 @@ def create_item(
 
     if isinstance(default_sale_price, (float, bool)) or not isinstance(default_sale_price, int):
         raise TypeError("default_sale_price must be integer Rials")
+    if isinstance(default_purchase_price, (float, bool)) or not isinstance(default_purchase_price, int):
+        raise TypeError("default_purchase_price must be integer Rials")
 
     clean_code = normalize_digits(code)
     clean_name = (name or "").strip()
@@ -198,6 +201,7 @@ def create_item(
             base_unit=(base_unit or "عدد").strip() or "عدد",
             is_integer_only=is_integer_only,
             default_sale_price=default_sale_price,
+            default_purchase_price=default_purchase_price,
             revenue_account=rev_acc,
             negative_stock_policy=negative_stock_policy,
             is_active=True,
