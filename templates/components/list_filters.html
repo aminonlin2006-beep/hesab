@@ -21,10 +21,10 @@ page (cheques has two).{% endcomment %}
       <button type="submit" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-ink text-[13.5px] font-bold">جست‌وجو</button>
       {% if not hide_print %}<button type="button" data-hesabb-print class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center gap-1.5">{% include "components/icon.html" with name="doc" size="18" %}<span>چاپ</span></button>{% endif %}
     </div>
-    {# Sort control (list-print fix): a visible <select name="sort">. It lives
+    {% comment %}Sort control (list-print fix): a visible select named sort. It lives
        inside the search form, so the live-search hx-get submits it together
        with q and the hidden filters, and hx-push-url keeps it in the URL.
-       Lists without sort_options get no select. #}
+       Lists without sort_options get no select.{% endcomment %}
     {% if sort_options %}
     <div class="flex items-center gap-2">
       <label for="hesabb-sort-select" class="text-[13px] font-bold text-ink-soft whitespace-nowrap">مرتب‌سازی:</label>

@@ -19,8 +19,8 @@
     <button type="submit" class="col-span-2 sm:col-span-1 min-h-[48px] px-5 rounded-field border border-line bg-surface text-ink text-[14px] font-bold">نمایش</button>
   </form>
 
-  {# CodeRabbit review 3 on PR #5, Major: the form above is print:hidden, so
-     the printed report must carry the selected range itself, outside the form. #}
+  {% comment %}CodeRabbit review 3 on PR #5, Major: the form above is print:hidden, so
+     the printed report must carry the selected range itself, outside the form.{% endcomment %}
   <p class="print-only text-[13px] text-ink-soft">بازهٔ گزارش: از {{ date_from|default:"—" }} تا {{ date_to }}</p>
 
   {% for c in cards %}
