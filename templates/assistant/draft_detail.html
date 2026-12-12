@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}پیش‌نویس دستیار{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  {% include "components/print_button.html" %}
+  <h1 class="text-lg font-bold">پیش‌نویس پیش‌فاکتور</h1>
+  <p class="bg-surface rounded-card border border-line p-4 text-[14px]">{{ draft.source_text }}</p>
+  <p class="text-ink-soft text-[14px]">وضعیت: {{ draft.get_status_display }}. ردیف‌ها را بررسی و ویرایش کنید؛ تأیید فقط فاکتور پیش‌نویس می‌سازد و ثبت قطعی با خودتان است.</p>
+  {% if draft.status == 'draft' %}
+  <form method="post" class="bg-surface rounded-card border border-line p-4 space-y-4">
+    {% csrf_token %}
+    <label class="block text-[14px] font-bold">شخص
+      <select name="party_id" class="mt-2 w-full min-h-[44px] rounded-cta border border-line p-2">
+        <option value="">انتخاب کنید</option>
+        {% for party in parties %}
+        <option value="{{ party.pk }}" {% if draft.parsed.party_id == party.pk %}selected{% endif %}>{{ party.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% for row in rows %}
+    <div class="grid grid-cols-3 gap-2">
+      <select name="item_{{ forloop.counter0 }}" class="min-h-[44px] rounded-cta border border-line p-2">
+        <option value="">کالا</option>
+        {% for item in items %}
+        <option value="{{ item.pk }}" {% if row.item_id == item.pk %}selected{% endif %}>{{ item.name }}</option>
+        {% endfor %}
+      </select>
+      <input name="qty_{{ forloop.counter0 }}" type="number" step="any" min="0" value="{{ row.qty }}" class="min-h-[44px] rounded-cta border border-line p-2" aria-label="تعداد">
+      <input name="price_{{ forloop.counter0 }}" type="number" min="0" value="{{ row.unit_price_rial }}" class="min-h-[44px] rounded-cta border border-line p-2" aria-label="قیمت واحد ریال">
+    </div>
+    {% empty %}
+    <p class="text-ink-soft text-[14px]">ردیفی استخراج نشد؛ متن را دقیق‌تر بنویسید یا فاکتور را دستی بسازید.</p>
+    {% endfor %}
+    <div class="flex flex-wrap gap-2">
+      <button type="submit" name="action" value="confirm" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">تأیید و ساخت فاکتور پیش‌نویس</button>
+      <button type="submit" name="action" value="discard" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">کنار گذاشتن</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

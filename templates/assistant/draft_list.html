@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}پیش‌نویس‌های دستیار{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  {% include "components/print_button.html" %}
+  <a href="{% url 'assistant:draft_create' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">پیش‌فاکتور از متن</a>
+  <div class="bg-surface rounded-card border border-line divide-y divide-line">
+    {% for draft in drafts %}
+      <a href="{% url 'assistant:draft_detail' draft.pk %}" class="flex items-center justify-between gap-3 p-4 min-h-[44px]">
+        <span class="font-bold">{{ draft.source_text|truncatechars:60 }}</span>
+        <span class="text-ink-soft text-[13px]">{{ draft.get_status_display }}</span>
+      </a>
+    {% empty %}
+      <p class="p-4 text-ink-soft">پیش‌نویسی نیست.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

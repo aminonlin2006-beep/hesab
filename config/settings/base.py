@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "apps.payroll",
     "apps.production",
     "apps.workmgmt",
+    "apps.assistant",
 ]
 
 MIDDLEWARE = [
@@ -150,3 +151,12 @@ else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "hesab@localhost")
 PASSWORD_RESET_TIMEOUT = 60 * 60 * 3  # 3 hours
+
+# Phase 19: AI assistant provider. The user's own key lives only in the
+# server environment; never in the database, code, reports or logs.
+# No free-provider key chaining. HESABB_AI_FAKE=1 is the offline test
+# gateway and must stay off in production.
+HESABB_AI_API_KEY = os.environ.get("HESABB_AI_API_KEY", "")
+HESABB_AI_BASE_URL = os.environ.get("HESABB_AI_BASE_URL", "https://api.openai.com/v1")
+HESABB_AI_MODEL = os.environ.get("HESABB_AI_MODEL", "gpt-4o-mini")
+HESABB_AI_FAKE = os.environ.get("HESABB_AI_FAKE", "false").strip().lower() in {"1", "true", "yes", "on"}
