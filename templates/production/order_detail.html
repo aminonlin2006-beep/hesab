@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}کارت تولید {{ order.pk|fa_digits }}{% endblock %}
+{% block content %}
+<h1 class="sr-only">کارت تولید</h1>
+<div class="space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p class="text-ink-soft">{{ order.bom.product.name }} · {{ order.warehouse.name }} · {{ order.effective_date|fa_jalali }} · وضعیت: {{ order.get_status_display }}{% if order.is_provisional %} · بهای موقت به‌علت کسری مواد{% endif %}</p>
+    <form method="post" class="flex gap-2">
+      {% csrf_token %}
+      {% if order.status == "draft" %}
+        <button name="action" value="post" class="min-h-[44px] px-4 rounded-cta bg-brand-600 text-white font-bold">ثبت قطعی و سند حسابداری</button>
+      {% elif order.status == "posted" %}
+        <button name="action" value="reverse" class="min-h-[44px] px-4 rounded-cta border border-line font-bold">برگشت کارت</button>
+      {% endif %}
+    </form>
+  </div>
+  <div class="bg-surface rounded-card border border-line p-4 grid grid-cols-2 lg:grid-cols-4 gap-3 text-[13px]">
+    <p>تولید سالم<br><span class="font-bold">{{ order.produced_qty_milli|fa_qty }} {{ order.bom.product.base_unit }}</span></p>
+    <p>ضایعات غیرعادی<br><span class="font-bold">{{ order.waste_qty_milli|fa_qty }} {{ order.bom.product.base_unit }}</span></p>
+    <p>بهای مواد<br><span class="font-bold">{{ order.materials_cost_rial|fa_money }}</span></p>
+    <p>دستمزد و سربار<br><span class="font-bold">{{ order.labor_rial|add:order.overhead_rial|fa_money }}</span></p>
+    <p>بهای کل<br><span class="font-bold">{{ order.total_cost_rial|fa_money }}</span></p>
+    <p>بهای محصول سالم<br><span class="font-bold">{{ order.product_cost_rial|fa_money }}</span></p>
+    <p>بهای ضایعات<br><span class="font-bold">{{ order.waste_cost_rial|fa_money }}</span></p>
+    <p>بهای هر واحد سالم<br><span class="font-bold">{{ order.unit_cost_rial|fa_money }}</span></p>
+  </div>
+  <div class="overflow-x-auto bg-surface rounded-card border border-line">
+    <table class="w-full text-[13px]">
+      <thead><tr class="border-b border-line text-ink-soft">
+        <th class="p-3 text-start">مادهٔ اولیه</th><th class="p-3">مقدار فرمول</th><th class="p-3">ضایعات استاندارد</th><th class="p-3">مصرف واقعی</th><th class="p-3">بهای مصرف</th>
+      </tr></thead>
+      <tbody>
+      {% for line in bom_lines %}
+        <tr class="border-b border-line">
+          <td class="p-3 font-bold">{{ line.material.name }}</td>
+          <td class="p-3">{{ line.qty_milli|fa_qty }} {{ line.material.base_unit }}</td>
+          <td class="p-3">{{ line.waste_percent|fa_digits }}٪</td>
+          <td class="p-3">{% for c in consumptions %}{% if c.material_id == line.material_id %}{{ c.qty_milli|fa_qty }} {{ line.material.base_unit }}{% endif %}{% endfor %}</td>
+          <td class="p-3">{% for c in consumptions %}{% if c.material_id == line.material_id %}{{ c.cost_rial|fa_money }}{% if c.is_provisional %} (موقت){% endif %}{% endif %}{% endfor %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
