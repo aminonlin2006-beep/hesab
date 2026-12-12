@@ -1226,7 +1226,7 @@ def gross_profit_report(
 
     has_provisional_warning, uncovered_balances = _provisional_profit_state(business)
     warning_msg = (
-        "هشدار: به دلیل وجود موجودی منفی پوشش‌نیافته، بهای تمام‌شده و سود ناخالص فعلی موقت (Provisional) است و پس از ثبت خرید/تعدیل P-17 اصلاح خواهد شد."
+        "هشدار: به دلیل وجود موجودی منفی پوشش‌نیافته، بهای تمام‌شده و سود ناخالص فعلی موقت (Provisional) است و پس از ثبت خرید یا تعدیل بهای موقت اصلاح خواهد شد."
         if has_provisional_warning
         else ""
     )

@@ -22,7 +22,7 @@ from apps.core.form_inputs import FormInputError, form_error_message, parse_form
 from apps.core.navigation import NAV_SECTIONS
 from apps.core.permissions import PERM_MANUAL_JOURNAL, PERM_REVERSE_DOCUMENT
 from apps.core.services import extract_client_ip, has_business_permission, require_business_permission
-from apps.core.types import amount_in_words, format_jalali, today_tehran
+from apps.core.types import to_persian_digits, amount_in_words, format_jalali, today_tehran
 from apps.ledger.coa import CONTROL_ACCOUNT_CODES
 from apps.ledger.models import Account
 from apps.treasury.models import PartyAdjustment
@@ -170,7 +170,7 @@ def party_adjustment_create_view(request: HttpRequest) -> HttpResponse:
                     actor=request.user,
                     ip_address=ip_addr,
                 )
-                messages.success(request, f"اصلاح حساب شمارهٔ {adj.number} ثبت قطعی شد.")
+                messages.success(request, f"اصلاح حساب شمارهٔ {to_persian_digits(adj.number)} ثبت قطعی شد.")
                 return redirect("treasury:party_adjustment_detail", adj_id=adj.pk)
             if action == "review":
                 before = party_ledger_balance(business, party.id)

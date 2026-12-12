@@ -20,7 +20,7 @@ from apps.core.permissions import (
     PERM_VIEW_REPORTS,
 )
 from apps.core.services import extract_client_ip, has_business_permission, require_business_permission
-from apps.core.types import format_jalali, jalali_to_gregorian, today_tehran
+from apps.core.types import to_persian_digits, format_jalali, jalali_to_gregorian, today_tehran
 from apps.inventory.models import Item, StockBalance, StockTransfer, Warehouse
 from apps.inventory.transfers import (
     TransferLineInput,
@@ -179,7 +179,7 @@ def transfer_list_view(request: HttpRequest) -> HttpResponse:
                     lines=lines, actor=request.user, description=form_values["description"],
                     idempotency_key=form_values["idempotency_key"], ip_address=ip_addr,
                 )
-                messages.success(request, f"انتقال شمارهٔ {tr.number} ثبت شد.")
+                messages.success(request, f"انتقال شمارهٔ {to_persian_digits(tr.number)} ثبت شد.")
                 return redirect("inventory:transfer_detail", transfer_id=tr.pk)
             review = {
                 "from": from_wh,
@@ -259,7 +259,7 @@ def transfer_reverse_view(request: HttpRequest, transfer_id: int) -> HttpRespons
             transfer=tr, effective_date=jalali_to_gregorian(raw), actor=request.user,
             reason=request.POST.get("reason", ""), ip_address=extract_client_ip(request),
         )
-        messages.success(request, f"انتقال شمارهٔ {tr.number} حذف شد و کالاها به انبار مبدأ برگشتند.")
+        messages.success(request, f"انتقال شمارهٔ {to_persian_digits(tr.number)} حذف شد و کالاها به انبار مبدأ برگشتند.")
     except (ValueError, ValidationError) as exc:
         messages.error(request, exc.message if hasattr(exc, "message") else str(exc))
     return redirect("inventory:transfer_detail", transfer_id=tr.pk)

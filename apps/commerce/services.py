@@ -30,7 +30,7 @@ from apps.core.services import (
     record_audit_event,
     require_business_permission,
 )
-from apps.core.types import multiply_qty_price_rial, normalize_digits, round_half_up_abs
+from apps.core.types import multiply_qty_price_rial, normalize_digits, round_half_up_abs, to_persian_digits
 from apps.inventory.models import Item, StockBalance, StockMovement, UnitConversion, Warehouse
 from apps.inventory.services import (
     check_backdated_stock_floor,
@@ -528,11 +528,11 @@ def _compute_invoice_plan(
             has_goods = True
             if gross == 0:
                 raise ValidationError(
-                    f"ردیف {idx}: مبلغ ردیف کالایی غیررایگان پس از گردکردن نمی‌تواند صفر باشد."
+                    f"ردیف {to_persian_digits(idx)}: مبلغ ردیف کالایی غیررایگان پس از گردکردن نمی‌تواند صفر باشد."
                 )
 
         if line.line_discount_rial > gross:
-            raise ValidationError(f"ردیف {idx}: تخفیف ردیف نمی‌تواند از مبلغ ناخالص بیشتر باشد.")
+            raise ValidationError(f"ردیف {to_persian_digits(idx)}: تخفیف ردیف نمی‌تواند از مبلغ ناخالص بیشتر باشد.")
 
         net_after_line_disc = gross - line.line_discount_rial
         snap = {}

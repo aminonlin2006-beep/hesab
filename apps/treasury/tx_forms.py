@@ -24,7 +24,7 @@ from apps.core.navigation import NAV_SECTIONS
 from apps.core.permissions import PERM_MANUAL_JOURNAL, PERM_OWNER_EQUITY, PERM_POST_DOCUMENT
 from apps.core.services import extract_client_ip, require_business_permission
 from apps.core.simple_mode import simple_mode_lock_redirect
-from apps.core.types import amount_in_words, format_jalali, today_tehran
+from apps.core.types import to_persian_digits, amount_in_words, format_jalali, today_tehran
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 from apps.ledger.models import Account
 from apps.treasury.models import CashMovement, CashTransaction, FinancialAccount
@@ -286,11 +286,11 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
                         return redirect("treasury:tx_detail", tx_id=done.pk)
                     tx = replace_cash_tx(original=original, post_new=post_new, actor=request.user, ip_address=ip_addr)
                     messages.success(
-                        request, f"سند شماره {tx.number} ثبت شد و جای سند شماره {original.number} را گرفت."
+                        request, f"سند شماره {to_persian_digits(tx.number)} ثبت شد و جای سند شماره {to_persian_digits(original.number)} را گرفت."
                     )
                     return redirect("treasury:tx_detail", tx_id=tx.pk)
                 tx = post_new()
-                messages.success(request, f"سند دریافت و پرداخت شماره {tx.number} ثبت قطعی شد.")
+                messages.success(request, f"سند دریافت و پرداخت شماره {to_persian_digits(tx.number)} ثبت قطعی شد.")
                 return redirect("treasury:tx_detail", tx_id=tx.pk)
             if action == "review":
                 ctx = _review_context(business, fv, params, unit)

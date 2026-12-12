@@ -417,6 +417,11 @@ def business_settings_view(request: HttpRequest) -> HttpResponse:
 
     history_qs = SettingChange.objects.filter(business=business).select_related("actor").order_by("-id")
     history, pagination = paginate_list(request, history_qs)
+    from apps.core.services import setting_display
+
+    for item in history:
+        item.setting_label, item.old_display = setting_display(item.setting_key, item.old_value)
+        _, item.new_display = setting_display(item.setting_key, item.new_value)
     from apps.core.modules import module_enabled, registered_modules
 
     module_rows = [
