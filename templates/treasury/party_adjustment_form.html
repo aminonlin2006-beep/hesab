@@ -28,7 +28,7 @@
       <span>شخص</span>
       <div class="relative" @click.outside="party.open = false">
         <input type="hidden" name="party_id" :value="party.id">
-        <input type="text" x-model="party.q" @input.debounce.250ms="searchParty()" @focus="searchParty()"
+        <input type="text" x-model="party.q" @input.debounce.150ms="searchParty()" @focus="searchParty()"
                @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
                @keydown.enter.prevent="pickParty(party.results[party.active])" @keydown.escape="party.open = false"
                role="combobox" :aria-expanded="party.open" aria-autocomplete="list" autocomplete="off" placeholder="جست‌وجوی شخص با نام یا تلفن"
