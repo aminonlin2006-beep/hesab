@@ -242,7 +242,9 @@ static/
 
 ---
 
-## Test Suite Map (65 tests, T‑01 … T‑25 + Stage‑specific)
+## Test Suite Map (580 collected on `main`: 576 passed, 4 skipped, 2026-12-12; T‑01 … T‑25 + Stage/Fix/UI rounds)
+
+The table below is the original stage map, not the full inventory: the suite has since grown to 61 `tests/test_*.py` files covering cheques, multi-warehouse, attachments, Excel/history import, simple mode and UI rounds. Prerequisites for a local run: PostgreSQL 16 with the `btree_gist` extension available and `python manage.py collectstatic --noinput` before pytest.
 
 | Test file | Test name | What it covers |
 |-----------|-----------|----------------|
