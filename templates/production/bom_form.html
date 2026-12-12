@@ -14,7 +14,7 @@
     <label class="text-[13px]">مقدار خروجی مبنا<input name="output_qty" inputmode="decimal" value="1" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
   </div>
   {% for row in rows %}
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-3">
     <label class="text-[13px]">مادهٔ اولیه
       <select name="material" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3">
         <option value="">—</option>
@@ -22,6 +22,12 @@
       </select></label>
     <label class="text-[13px]">مقدار مصرف برای خروجی مبنا<input name="material_qty" inputmode="decimal" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
     <label class="text-[13px]">ضایعات استاندارد (درصد)<input name="waste_percent" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+    <label class="text-[13px]">مادهٔ جایگزین
+      <select name="substitute" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3">
+        <option value="">—</option>
+        {% for item in items %}<option value="{{ item.pk }}">{{ item.code }} — {{ item.name }}</option>{% endfor %}
+      </select></label>
+    <label class="text-[13px]">نسبت مصرف جایگزین (درصد)<input name="substitute_ratio" inputmode="numeric" value="100" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
   </div>
   {% endfor %}
   <button class="min-h-[44px] px-4 rounded-cta bg-brand-600 text-white font-bold">ثبت فرمول ساخت</button>

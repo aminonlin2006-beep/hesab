@@ -26,6 +26,8 @@ class ProductionConfig(AppConfig):
                             {"label": "کارت تولید جدید", "url_name": "production:order_create", "query": "", "perm": "manage_settings", "icon": "doc"},
                             {"label": "فرمول‌های ساخت", "url_name": "production:bom_list", "query": "", "perm": "manage_settings", "icon": "list"},
                             {"label": "فرمول ساخت جدید", "url_name": "production:bom_create", "query": "", "perm": "manage_settings", "icon": "doc"},
+                            {"label": "ایستگاه‌های کاری", "url_name": "production:workstation_list", "query": "", "perm": "manage_settings", "icon": "list"},
+                            {"label": "برنامه‌ریزی مواد", "url_name": "production:mrp", "query": "", "perm": "manage_settings", "icon": "list"},
                         ],
                     }
                 ],

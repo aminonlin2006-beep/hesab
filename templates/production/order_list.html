@@ -7,6 +7,8 @@
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'production:order_create' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">کارت تولید جدید</a>
     <a href="{% url 'production:bom_list' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">فرمول‌های ساخت</a>
+    <a href="{% url 'production:workstation_list' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">ایستگاه‌های کاری</a>
+    <a href="{% url 'production:mrp' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">برنامه‌ریزی مواد</a>
   </div>
   <div class="bg-surface rounded-card border border-line divide-y divide-line">
     {% for order in orders %}
