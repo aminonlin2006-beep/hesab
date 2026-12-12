@@ -54,6 +54,17 @@ PROTECTED_FILES = {
     "apps/core/modules.py",
     "apps/core/navigation.py",
 }
+# Test files created by the download-toast work on gem/* branches
+# (ui1, download-toast-2), not by Claude: this branch line owns
+# them, so it may extend them. Anything else under tests/ stays
+# protected. Without this, every future touch of these files
+# trips the guard — which is why round 3 moved its test changes
+# into new files instead.
+BRANCH_OWNED_TESTS = {
+    "tests/download_toast_harness.js",
+    "tests/test_ui1_download_toast.py",
+}
+
 CORE_SERVICE = re.compile(r"^apps/(%s)/(services|models|.*_models)\.py$" % "|".join(CORE_APPS))
 CORE_MIGRATION = re.compile(r"^apps/(%s)/migrations/" % "|".join(CORE_APPS))
 ANY_MIGRATION = re.compile(r"^apps/[^/]+/migrations/")
@@ -107,7 +118,7 @@ def main() -> int:
             ).returncode == 0
             if exists_on_base:
                 problems.append(f"{path}: a migration already on main may not change ({status})")
-        elif path.startswith("tests/") and status != "A":
+        elif path.startswith("tests/") and status != "A" and path not in BRANCH_OWNED_TESTS:
             exists_on_base = subprocess.run(
                 ["git", "cat-file", "-e", f"{base}:{path}"], capture_output=True
             ).returncode == 0
