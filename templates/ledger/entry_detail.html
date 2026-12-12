@@ -49,14 +49,14 @@
     <div class="flex justify-between text-[13.5px]"><span class="text-ink-soft">جمع بستانکار</span><span class="font-bold text-ink">{{ total_credit|fa_money:business.display_currency }}</span></div>
   </section>
 
-  {% if entry.status == 'draft' and "manual_journal" in user_permissions %}
+  {% if entry.status == 'draft' and "manual_journal" in user_permissions and not business.simple_mode %}
     <form method="post" action="{% url 'ledger:entry_post' entry.id %}">
       {% csrf_token %}
       <button type="submit" class="bg-brand-600 hover:bg-brand-700 w-full min-h-[48px] rounded-cta text-white text-[15px] font-extrabold">ثبت قطعی پیش‌نویس</button>
     </form>
   {% endif %}
 
-  {% if entry.status == 'posted' and "reverse_document" in user_permissions %}
+  {% if entry.status == 'posted' and "reverse_document" in user_permissions and not business.simple_mode %}
     {% if entry.source_type %}
       <div class="rounded-card border border-line bg-surface p-3.5 text-[13.5px] text-ink-soft">
         این سند خودکار ساخته شده است؛ برای حذف، از صفحهٔ {% if source_link %}<a href="{{ source_link.1 }}" class="font-bold text-brand-700 hover:underline">{{ source_link.0 }}</a>{% else %}سند مبدأ{% endif %} اقدام کنید.

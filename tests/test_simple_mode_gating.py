@@ -53,15 +53,20 @@ def _free_cash_entry(biz, manager_user, bank):
 
 
 # Every advanced nav entry resolved to its URL (see apps/core/navigation.py).
+# Phase 5: read-only ledger pages open in simple mode; only write/advanced
+# actions (manual journal, reconciliation diagnostics) stay locked.
 ADVANCED_GET_URLS = [
-    ("ledger:entry_list", {}),
     ("ledger:entry_create", {}),
-    ("ledger:report_journal", {}),
-    ("ledger:report_turnover", {}),
-    ("ledger:report_trial_balance", {}),
-    ("ledger:coa_list", {}),
     ("reporting:reconciliation", {}),
     ("reporting:contra_balances", {}),
+]
+
+READONLY_LEDGER_URLS = [
+    "ledger:entry_list",
+    "ledger:report_journal",
+    "ledger:report_turnover",
+    "ledger:report_trial_balance",
+    "ledger:coa_list",
 ]
 
 
@@ -80,7 +85,7 @@ def test_advanced_views_redirect_to_settings_in_simple_mode(client, manager_user
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("url_name,query", ADVANCED_GET_URLS)
+@pytest.mark.parametrize("url_name,query", ADVANCED_GET_URLS + [(u, {}) for u in READONLY_LEDGER_URLS])
 def test_advanced_views_open_when_simple_mode_is_off(client, manager_user, url_name, query):
     biz, _customer, _service, _cash, _bank = _cash_env(manager_user)
     _login(client, manager_user, biz)
@@ -92,11 +97,30 @@ def test_advanced_views_open_when_simple_mode_is_off(client, manager_user, url_n
 
 
 @pytest.mark.django_db
-def test_trial_balance_redirect_shows_lock_note(client, manager_user):
+def test_trial_balance_opens_readonly_in_simple_mode(client, manager_user):
+    # Phase 5 middle path: ledgers are readable in simple mode.
     biz, _customer, _service, _cash, _bank = _cash_env(manager_user)
     _enable_simple(biz)
     _login(client, manager_user, biz)
-    resp = client.get(reverse("ledger:report_trial_balance"), follow=True)
+    resp = client.get(reverse("ledger:report_trial_balance"))
+    assert resp.status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("url_name", READONLY_LEDGER_URLS)
+def test_readonly_ledger_pages_open_in_simple_mode(client, manager_user, url_name):
+    biz, _customer, _service, _cash, _bank = _cash_env(manager_user)
+    _enable_simple(biz)
+    _login(client, manager_user, biz)
+    assert client.get(reverse(url_name)).status_code == 200, url_name
+
+
+@pytest.mark.django_db
+def test_manual_journal_redirect_shows_lock_note(client, manager_user):
+    biz, _customer, _service, _cash, _bank = _cash_env(manager_user)
+    _enable_simple(biz)
+    _login(client, manager_user, biz)
+    resp = client.get(reverse("ledger:entry_create"), follow=True)
     assert resp.status_code == 200
     assert resp.redirect_chain[-1][0] == reverse("core:settings")
     assert SIMPLE_MODE_LOCK_NOTE in resp.content.decode()
@@ -216,14 +240,16 @@ def _posted_entry(biz, manager_user):
 
 
 @pytest.mark.django_db
-def test_entry_detail_redirects_to_settings_in_simple_mode(client, manager_user):
+def test_entry_detail_opens_readonly_in_simple_mode(client, manager_user):
+    # Phase 5: viewing an entry is read-only; posting/reversing stay locked
+    # (covered below) and the write buttons are hidden.
     biz, _customer, _service, _cash, _bank = _cash_env(manager_user)
     draft = _draft_entry(biz, manager_user)
     _enable_simple(biz)
     _login(client, manager_user, biz)
     resp = client.get(reverse("ledger:entry_detail", args=[draft.pk]))
-    assert resp.status_code == 302
-    assert resp.url == reverse("core:settings")
+    assert resp.status_code == 200
+    assert "ثبت قطعی پیش‌نویس" not in resp.content.decode()
 
 
 @pytest.mark.django_db

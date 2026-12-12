@@ -185,8 +185,8 @@ def format_qty_milli(qty_milli: QtyMilli, *, persian_digits: bool = True) -> str
     typographic minus stays before it («−۶۷۰ عدد»). Input parsing already
     accepts U+2212 (normalize_digits maps it back to "-"), and the same
     character is used for negative diffs in treasury/cash_count.py.
-    format_money keeps its ASCII hyphen: test_phase5a_ui pins fa_amount's
-    "-…" output, so money negatives are out of scope here.
+    Phase 5: format_money uses the same U+2212 sign for the same reason
+    (negative balances rendered as «۶۷۰- تومان» in RTL).
     """
     sign = "−" if qty_milli < 0 else ""
     abs_m = abs(int(qty_milli))
@@ -208,7 +208,7 @@ def format_money(
     """Format integer Rials as Rial or Toman, always including the unit label (D-11)."""
     _reject_float(rials)
     amount = int(rials)
-    sign = "-" if amount < 0 else ""
+    sign = "−" if amount < 0 else ""
     abs_rials = abs(amount)
 
     if display_unit == "rial":

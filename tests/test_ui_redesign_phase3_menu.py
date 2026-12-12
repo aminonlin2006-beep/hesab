@@ -109,18 +109,22 @@ def _simple_ctx(manager_user):
 
 
 @pytest.mark.django_db
-def test_accounting_section_is_locked_not_hidden_in_simple_mode(manager_user):
+def test_accounting_section_readonly_in_simple_mode(manager_user):
+    # Phase 5: ledgers readable in simple mode; only «سند دستی» stays locked.
     biz, ctx = _simple_ctx(manager_user)
     sec = {s["id"]: s for s in ctx["nav_sections"]}["accounting"]
-    assert sec["locked"] is True
-    assert "حالت ساده" in sec["lock_note"]
-    assert sec["lock_url"] == reverse("core:settings")
+    assert "locked" not in sec
     assert [i["label"] for i in sec["items"]] == [
         "اسناد حسابداری", "سند دستی", "دفتر روزنامه",
         "دفتر کل", "تراز آزمایشی", "جدول حساب‌ها",
     ]
-    assert all(i["url"] == reverse("core:settings") for i in sec["items"])
-    assert all(i["locked"] is True for i in sec["items"])
+    by_label = {i["label"]: i for i in sec["items"]}
+    assert by_label["سند دستی"]["locked"] is True
+    assert by_label["سند دستی"]["url"] == reverse("core:settings")
+    assert "حالت ساده" in by_label["سند دستی"]["lock_note"]
+    for label in ["اسناد حسابداری", "دفتر روزنامه", "دفتر کل", "تراز آزمایشی", "جدول حساب‌ها"]:
+        assert not by_label[label].get("locked"), label
+        assert by_label[label]["url"] != reverse("core:settings"), label
 
 
 @pytest.mark.django_db

@@ -138,10 +138,9 @@ NAV_SECTIONS: list[dict[str, Any]] = [
         "tint": "#E0E7FF",
         "dark": "#4338CA",
         "icon": "book",
-        "advanced": True,
         "items": [
             {"label": "اسناد حسابداری", "url_name": "ledger:entry_list", "query": "", "perm": "view_profit_cost", "icon": "list"},
-            {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "doc"},
+            {"label": "سند دستی", "url_name": "ledger:entry_create", "query": "", "perm": "manual_journal", "icon": "doc", "advanced": True},
             {"label": "دفتر روزنامه", "url_name": "ledger:report_journal", "query": "", "perm": "view_profit_cost", "icon": "book"},
             {"label": "دفتر کل", "url_name": "ledger:report_turnover", "query": "", "perm": "view_profit_cost", "icon": "book"},
             {"label": "تراز آزمایشی", "url_name": "ledger:report_trial_balance", "query": "", "perm": "view_profit_cost", "icon": "calc"},
@@ -308,7 +307,12 @@ def build_navigation_context(
             continue
         visible_items: list[dict[str, Any]] = []
         for item in sec["items"]:
-            if item["perm"] in user_permissions and _visible(item, business):
+            if item["perm"] in user_permissions and item.get("advanced") and business is not None and getattr(business, "simple_mode", False):
+                # Phase 5: advanced write actions stay visible greyed/locked
+                # (clicking explains via Settings) instead of vanishing;
+                # read-only ledger pages are not advanced and open normally.
+                visible_items.append({**item, "url": settings_url, "locked": True, "lock_note": lock_note})
+            elif item["perm"] in user_permissions and _visible(item, business):
                 resolved = {**item, "url": _resolve_item_url(item)}
                 visible_items.append(resolved)
                 if current_view_name and item["url_name"] == current_view_name and not fallback_section_id:
@@ -317,7 +321,10 @@ def build_navigation_context(
                 if score > best[0]:
                     best = (score, sec["id"], item["label"])
         if visible_items:
-            sections.append({**sec, "items": visible_items, "item_count": len(visible_items)})
+            entry = {**sec, "items": visible_items, "item_count": len(visible_items)}
+            if any(i.get("locked") for i in visible_items):
+                entry["lock_note"] = lock_note
+            sections.append(entry)
     active_section_id = best[1] or fallback_section_id
 
     row_actions, sheet_actions = assembled_quick_actions(business)

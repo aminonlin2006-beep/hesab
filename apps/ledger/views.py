@@ -64,9 +64,6 @@ def coa_list_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_REPORTS, resource_type="Account", ip_address=ip_addr
     )
-    locked = simple_mode_lock_redirect(request, business)
-    if locked is not None:
-        return locked
 
     if request.method == "POST":
         action = request.POST.get("action", "add")
@@ -202,9 +199,6 @@ def journal_entry_list_view(request: HttpRequest) -> HttpResponse:
         resource_type="JournalEntry",
         ip_address=extract_client_ip(request),
     )
-    locked = simple_mode_lock_redirect(request, business)
-    if locked is not None:
-        return locked
 
     from django.db.models import F, Q, Sum
     from django.urls import reverse
@@ -453,9 +447,6 @@ def journal_entry_detail_view(request: HttpRequest, entry_id: int) -> HttpRespon
         resource_id=str(entry_id),
         ip_address=extract_client_ip(request),
     )
-    locked = simple_mode_lock_redirect(request, business)
-    if locked is not None:
-        return locked
 
     entry = get_object_or_404(
         JournalEntry.objects.select_related("fiscal_year", "created_by", "posted_by", "reversed_entry"),
@@ -643,9 +634,6 @@ def general_journal_report_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_PROFIT_COST, resource_type="Report", ip_address=extract_client_ip(request)
     )
-    locked = simple_mode_lock_redirect(request, business)
-    if locked is not None:
-        return locked
     fiscal_years, fy, date_from, date_to, error = _resolve_report_fy_and_dates(request, business)
     report = None
     if fy and not error:
@@ -671,9 +659,6 @@ def account_turnover_report_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_PROFIT_COST, resource_type="Report", ip_address=extract_client_ip(request)
     )
-    locked = simple_mode_lock_redirect(request, business)
-    if locked is not None:
-        return locked
     accounts = list(
         Account.objects.filter(business=business, level=Account.LEVEL_SUBSIDIARY).order_by("code")
     )
@@ -720,9 +705,6 @@ def trial_balance_report_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user, business, PERM_VIEW_PROFIT_COST, resource_type="Report", ip_address=extract_client_ip(request)
     )
-    locked = simple_mode_lock_redirect(request, business)
-    if locked is not None:
-        return locked
     fiscal_years, fy, date_from, date_to, error = _resolve_report_fy_and_dates(request, business)
 
     raw_level = request.GET.get("level", "3")

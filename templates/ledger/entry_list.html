@@ -9,11 +9,15 @@
   {% include "components/page_header.html" with title="اسناد حسابداری" subtitle="شمارهٔ سند هنگام ثبت قطعی داده می‌شود" dark_bg=section.dark %}
 
   <div class="grid grid-cols-2 sm:flex gap-2">
-    {% if "manual_journal" in user_permissions %}
+    {% if "manual_journal" in user_permissions and not business.simple_mode %}
       <a href="{% url 'ledger:entry_create' %}" class="bg-brand-600 hover:bg-brand-700 min-h-[44px] px-4 rounded-field text-white text-[14px] font-bold flex items-center justify-center">+ سند دستی</a>
     {% endif %}
     <a href="{% url 'ledger:report_journal' %}" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[14px] font-bold text-ink flex items-center justify-center">دفتر روزنامه</a>
   </div>
+
+  {% if business.simple_mode %}
+  <div class="rounded-card border border-line bg-surface px-4 py-3 text-[13.5px] text-ink-soft">حالت ساده روشن است: دفترها و اسناد را می‌توانید ببینید، اما سند دستی ثبت نمی‌شود. برای فعال‌کردن سند دستی، حالت ساده را در <a href="{% url 'core:settings' %}" class="font-bold text-brand-700 hover:underline">تنظیمات</a> خاموش کنید.</div>
+  {% endif %}
 
   {% include "components/list_filters.html" with hidden=filter_hidden search_placeholder="جست‌وجو با شماره یا شرح" query=query chips=status_chips sort_options=sort_options sort_current=sort_current %}
 
