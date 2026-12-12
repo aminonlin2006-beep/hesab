@@ -42,6 +42,25 @@ def normalize_digits(text: str) -> str:
     return text.translate(_TO_ASCII_TRANS).strip()
 
 
+_SEARCH_TRANS = str.maketrans({
+    "ي": "ی", "ك": "ک", "ى": "ی", "ة": "ه", "ؤ": "و", "إ": "ا", "أ": "ا",
+    "\u200c": None, "\u200d": None, "\u0640": None, " ": None, "\t": None,
+})
+
+
+def normalize_search_text(text: str) -> str:
+    """Canonical form for Persian search matching (B-03).
+
+    ZWNJ/ZWJ/tatweel and whitespace are dropped and Arabic letter variants
+    fold to Persian ones, so «تأمین‌کننده», «تأمینکننده» and «تامين كننده»
+    all match each other; digits fold to ASCII. The database side uses
+    apps.core.listing.persian_search_expr with the same rules.
+    """
+    if not isinstance(text, str):
+        raise TypeError("normalize_search_text expects a str")
+    return normalize_digits(text).translate(_SEARCH_TRANS).lower()
+
+
 def to_persian_digits(value: str | int) -> str:
     """Convert ASCII digits in a string or integer to Persian digits."""
     return str(value).translate(_TO_PERSIAN_TRANS)
