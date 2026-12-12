@@ -6,10 +6,10 @@
 <div class="space-y-5">
   <a href="{% url 'payroll:employee_create' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">+ کارمند جدید</a>
   <div class="bg-surface rounded-card border border-line divide-y divide-line">
-    {% for employee in employees %}
+    {% for row in rows %}
       <div class="flex flex-wrap items-center justify-between gap-2 p-4">
-        <span class="font-bold">{{ employee.full_name }}</span>
-        <span class="text-ink-soft text-[13px]">{{ employee.get_wage_type_display }} · {% if employee.is_insured %}بیمه‌شده{% else %}بیمه‌نشده{% endif %}{% if employee.is_temporary %} · موقت{% endif %}</span>
+        <span class="font-bold">{{ row.employee.full_name }}</span>
+        <span class="text-ink-soft text-[13px]">{{ row.employee.get_wage_type_display }} · {% if row.employee.is_insured %}بیمه‌شده{% else %}بیمه‌نشده{% endif %}{% if row.employee.is_temporary %} · موقت{% endif %} · ماندهٔ مرخصی: {{ row.leave_balance_days|fa_digits }} روز</span>
       </div>
     {% empty %}
       <p class="p-4 text-ink-soft">هنوز کارمندی ثبت نشده است.</p>

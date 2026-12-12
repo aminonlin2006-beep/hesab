@@ -12,6 +12,12 @@
     <label class="text-[13px]">تاریخ سند (شمسی)<input name="effective_date" placeholder="1405/09/30" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
     <button class="min-h-[44px] self-end rounded-cta bg-brand-600 text-white font-bold">ساخت خودکار لیست</button>
     <button name="action" value="eid" class="min-h-[44px] self-end rounded-cta border border-line font-bold">ساخت لیست عیدی پایان سال</button>
+    <label class="text-[13px]">کارمند تسویه<select name="employee" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3">
+      {% for employee in employees %}<option value="{{ employee.pk }}">{{ employee.full_name }}</option>{% endfor %}
+    </select></label>
+    <label class="text-[13px]">سابقه (سال) یا مرخصی (روز)<input name="settlement_amount" type="number" step="0.001" min="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+    <button name="action" value="severance" class="min-h-[44px] self-end rounded-cta border border-line font-bold">تسویهٔ سنوات پایان کار</button>
+    <button name="action" value="leave_buyout" class="min-h-[44px] self-end rounded-cta border border-line font-bold">بازخرید مرخصی استفاده‌نشده</button>
   </form>
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'payroll:parameters' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">پارامترهای حقوق سال</a>

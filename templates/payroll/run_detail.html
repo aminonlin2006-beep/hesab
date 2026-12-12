@@ -19,7 +19,7 @@
     <table class="w-full text-[13px]">
       <thead><tr class="border-b border-line text-ink-soft">
         <th class="p-3 text-start">کارمند</th><th class="p-3">نوع مزد</th><th class="p-3">بیمه</th>
-        <th class="p-3">اضافه‌کاری</th><th class="p-3">شب‌کاری</th><th class="p-3">تعطیل‌کاری</th><th class="p-3">ذخیرهٔ عیدی</th><th class="p-3">عیدی</th>
+        <th class="p-3">اضافه‌کاری</th><th class="p-3">شب‌کاری</th><th class="p-3">تعطیل‌کاری</th><th class="p-3">نوبت‌کاری</th><th class="p-3">ذخیرهٔ عیدی</th><th class="p-3">ذخیرهٔ سنوات</th><th class="p-3">عیدی</th><th class="p-3">سنوات پایان کار</th><th class="p-3">بازخرید مرخصی</th>
         <th class="p-3">ناخالص</th><th class="p-3">بیمهٔ کارگر</th><th class="p-3">مالیات</th><th class="p-3">خالص</th>
       </tr></thead>
       <tbody>
@@ -31,15 +31,19 @@
           <td class="p-3">{{ slip.overtime_rial|fa_money }}</td>
           <td class="p-3">{{ slip.night_rial|fa_money }}</td>
           <td class="p-3">{{ slip.holiday_rial|fa_money }}</td>
+          <td class="p-3">{{ slip.shift_rial|fa_money }}</td>
           <td class="p-3">{{ slip.eid_accrual_rial|fa_money }}</td>
+          <td class="p-3">{{ slip.severance_accrual_rial|fa_money }}</td>
           <td class="p-3">{{ slip.eid_rial|fa_money }}</td>
+          <td class="p-3">{{ slip.severance_rial|fa_money }}</td>
+          <td class="p-3">{{ slip.leave_buyout_rial|fa_money }}</td>
           <td class="p-3">{{ slip.gross_rial|fa_money }}</td>
           <td class="p-3">{{ slip.employee_insurance_rial|fa_money }}</td>
           <td class="p-3">{{ slip.tax_rial|fa_money }}</td>
           <td class="p-3 font-bold">{{ slip.net_rial|fa_money }}</td>
         </tr>
       {% empty %}
-        <tr><td colspan="12" class="p-4 text-ink-soft">کارمند فعالی در این لیست نیست.</td></tr>
+        <tr><td colspan="16" class="p-4 text-ink-soft">کارمند فعالی در این لیست نیست.</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -49,7 +53,7 @@
   <form method="post" class="bg-surface rounded-card border border-line p-4 space-y-3">
     {% csrf_token %}
     <p class="font-bold">کارکرد و مرخصی و فوق‌العاده‌ها</p>
-    <p class="text-ink-soft text-[13px]">مرخصی استحقاقی با مزد است؛ استعلاجی فقط با درصد پارامتر سال پرداخت می‌شود (پیش‌فرض صفر و نامطمئن) و مرخصی بدون حقوق مزد ندارد. ذخیرهٔ عیدی ماهانه خودکار در سند می‌نشیند.</p>
+    <p class="text-ink-soft text-[13px]">مرخصی استحقاقی با مزد است؛ استعلاجی فقط با درصد پارامتر سال پرداخت می‌شود (پیش‌فرض صفر و نامطمئن) و مرخصی بدون حقوق مزد ندارد. ذخیرهٔ عیدی و سنوات ماهانه خودکار در سند می‌نشیند. فوق‌العادهٔ شب‌کاری برای کارگر نوبتی اضافه نمی‌شود.</p>
     {% for slip in payslips %}
     <div class="grid grid-cols-2 lg:grid-cols-8 gap-2 items-end">
       <span class="font-bold text-[13px]">{{ slip.employee.full_name }}</span>
@@ -60,6 +64,12 @@
       <label class="text-[12px]">مرخصی استحقاقی<input name="att_{{ slip.employee_id }}_paid_leave" type="number" min="0" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-2"></label>
       <label class="text-[12px]">مرخصی استعلاجی<input name="att_{{ slip.employee_id }}_sick" type="number" min="0" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-2"></label>
       <label class="text-[12px]">مرخصی بدون حقوق<input name="att_{{ slip.employee_id }}_unpaid" type="number" min="0" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-2"></label>
+      <label class="text-[12px]">نوبت‌کاری<select name="att_{{ slip.employee_id }}_shift" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-2">
+        <option value="none" {% if slip.shift_type == "none" %}selected{% endif %}>بدون نوبت‌کاری</option>
+        <option value="morning_evening" {% if slip.shift_type == "morning_evening" %}selected{% endif %}>صبح و عصر</option>
+        <option value="morning_evening_night" {% if slip.shift_type == "morning_evening_night" %}selected{% endif %}>صبح و عصر و شب</option>
+        <option value="day_night" {% if slip.shift_type == "day_night" %}selected{% endif %}>صبح و شب یا عصر و شب</option>
+      </select></label>
     </div>
     {% endfor %}
     <button name="action" value="rebuild" class="min-h-[44px] px-4 rounded-cta bg-brand-600 text-white font-bold">اعمال کارکرد و بازسازی لیست</button>

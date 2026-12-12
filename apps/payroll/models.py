@@ -87,6 +87,54 @@ class PayrollParameter(models.Model):
         help_text="در منابع موجود قاعدهٔ قطعی پرداخت کارفرما در استعلاجی نیست؛ "
         "پیش‌فرض صفر یعنی روز استعلاجی مزد ندارد تا پارامتر صریح شود.",
     )
+    # Phase 12 parameters. Sources/uncertainty: docs/payroll-decision.md
+    # (labour-law arts. 55/56/24/31/66/71 and tax art. 91(5) as summarised
+    # in the next digest, secondary tier; not independently confirmed).
+    shift_morning_evening_percent = models.DecimalField(
+        "نوبت‌کاری صبح و عصر ٪ مزد مبنا (مادهٔ ۵۶)", max_digits=5, decimal_places=2,
+        default="10.00",
+    )
+    shift_morning_evening_night_percent = models.DecimalField(
+        "نوبت‌کاری صبح و عصر و شب ٪ مزد مبنا (مادهٔ ۵۶)", max_digits=5,
+        decimal_places=2, default="15.00",
+    )
+    shift_day_night_percent = models.DecimalField(
+        "نوبت‌کاری صبح و شب یا عصر و شب ٪ مزد مبنا (مادهٔ ۵۶)", max_digits=5,
+        decimal_places=2, default="22.50",
+    )
+    severance_days_per_year = models.PositiveIntegerField(
+        "سنوات پایان کار: روزهای مزد به‌ازای هر سال سابقه (مادهٔ ۲۴/۳۱)", default=30,
+        help_text="مادهٔ ۲۴ یک ماه آخرین حقوق برای هر سال و مادهٔ ۳۱ سی روز مزد "
+        "برای بازنشستگی/ازکارافتادگی است؛ هر دو با این پارامتر بیان می‌شوند.",
+    )
+    severance_includes_fixed_allowances = models.BooleanField(
+        "مبنای سنوات شامل مزایای ثابت است (نامشخص؛ پیش‌فرض فقط مزد مبنا)",
+        default=False,
+        help_text="مبنای دقیق «آخرین حقوق» در حضور مزایای ثابت در منابع تعیین "
+        "نشده است؛ پیش‌فرض فقط مزد مبناست.",
+    )
+    severance_requires_one_year = models.BooleanField(
+        "سنوات فقط با حداقل یک سال سابقه (نامشخص؛ پیش‌فرض تناسبی برای همه)",
+        default=False,
+        help_text="مادهٔ ۲۴ شرط یک سال دارد ولی تبصرهٔ ۴ مادهٔ ۷ برای قرارداد "
+        "موقت تناسب با مدت کارکرد را می‌گوید؛ پیش‌فرض تناسبی است.",
+    )
+    severance_tax_exempt = models.BooleanField(
+        "سنوات پایان کار معاف از مالیات است (مادهٔ ۹۱ بند ۵)", default=True
+    )
+    severance_insurable = models.BooleanField(
+        "سنوات پایان کار مشمول بیمه است (پیش‌فرض غیرمشمول)", default=False
+    )
+    leave_carryover_max_days = models.PositiveIntegerField(
+        "سقف ذخیرهٔ مرخصی سالانه (روز، مادهٔ ۶۶)", default=9,
+        help_text="ذخیرهٔ مرخصی بیش از این مقدار هشدار می‌دهد؛ خودکار حذف نمی‌شود.",
+    )
+    leave_buyout_tax_exempt = models.BooleanField(
+        "بازخرید مرخصی معاف از مالیات است (مادهٔ ۹۱ بند ۵)", default=True
+    )
+    leave_buyout_insurable = models.BooleanField(
+        "بازخرید مرخصی مشمول بیمه است (پیش‌فرض غیرمشمول)", default=False
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -132,6 +180,11 @@ class Employee(models.Model):
     is_married = models.BooleanField("متأهل", default=False)
     eligible_children = models.PositiveIntegerField("فرزندان واجد حق اولاد", default=0)
     seniority_eligible = models.BooleanField("واجد پایهٔ سنوات", default=False)
+    # Opening unused paid-leave balance (milli-days); the live balance adds
+    # accrual from posted monthly runs and subtracts leave taken/buyouts.
+    opening_leave_balance_days_milli = models.BigIntegerField(
+        "ماندهٔ آغازین مرخصی استحقاقی (هزارم روز)", default=0
+    )
     tax_applies = models.BooleanField("مشمول مالیات حقوق", default=True)
     start_date = models.DateField("شروع به کار", null=True, blank=True)
     end_date = models.DateField("ترک کار", null=True, blank=True)
@@ -202,10 +255,17 @@ class PayrollRun(models.Model):
 
     KIND_MONTHLY = "monthly"
     KIND_EID = "eid"
-    KIND_CHOICES = [(KIND_MONTHLY, "ماهانه"), (KIND_EID, "عیدی و پاداش پایان سال")]
+    KIND_SEVERANCE = "severance"
+    KIND_LEAVE_BUYOUT = "leave_buyout"
+    KIND_CHOICES = [
+        (KIND_MONTHLY, "ماهانه"),
+        (KIND_EID, "عیدی و پاداش پایان سال"),
+        (KIND_SEVERANCE, "تسویهٔ سنوات پایان کار"),
+        (KIND_LEAVE_BUYOUT, "بازخرید مرخصی استفاده‌نشده"),
+    ]
 
     business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="payroll_runs")
-    kind = models.CharField("نوع لیست", max_length=10, choices=KIND_CHOICES, default=KIND_MONTHLY)
+    kind = models.CharField("نوع لیست", max_length=20, choices=KIND_CHOICES, default=KIND_MONTHLY)
     parameter = models.ForeignKey(PayrollParameter, on_delete=models.PROTECT, related_name="runs")
     year = models.PositiveIntegerField("سال")
     month = models.PositiveIntegerField("ماه")
@@ -277,6 +337,26 @@ class Payslip(models.Model):
     eid_accrual_rial = models.BigIntegerField(default=0)
     # Eid run only: Eid amount paid in this slip.
     eid_rial = models.BigIntegerField(default=0)
+    # Phase 12 snapshot: shift work (arts. 55/56), severance reserve
+    # accrual, leave accrual, and settlement-run amounts.
+    SHIFT_NONE = "none"
+    SHIFT_MORNING_EVENING = "morning_evening"
+    SHIFT_MORNING_EVENING_NIGHT = "morning_evening_night"
+    SHIFT_DAY_NIGHT = "day_night"
+    SHIFT_CHOICES = [
+        (SHIFT_NONE, "بدون نوبت‌کاری"),
+        (SHIFT_MORNING_EVENING, "صبح و عصر"),
+        (SHIFT_MORNING_EVENING_NIGHT, "صبح و عصر و شب"),
+        (SHIFT_DAY_NIGHT, "صبح و شب یا عصر و شب"),
+    ]
+    shift_type = models.CharField(max_length=24, choices=SHIFT_CHOICES, default=SHIFT_NONE)
+    shift_rial = models.BigIntegerField(default=0)
+    severance_accrual_rial = models.BigIntegerField(default=0)
+    leave_accrual_days_milli = models.BigIntegerField(default=0)
+    severance_years_milli = models.BigIntegerField(default=0)
+    severance_rial = models.BigIntegerField(default=0)
+    leave_buyout_days_milli = models.BigIntegerField(default=0)
+    leave_buyout_rial = models.BigIntegerField(default=0)
 
     class Meta:
         ordering = ["employee__last_name", "employee__first_name"]
