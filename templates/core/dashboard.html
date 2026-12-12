@@ -94,6 +94,17 @@
       {% include "components/data_list.html" with docs=recent_docs unit=active_business.display_currency %}
     </section>
   {% endif %}
+  {% if today_work_plans %}
+    <section class="bg-surface rounded-card p-4 shadow-[0_2px_8px_rgba(30,27,75,0.05)]">
+      {% url "workmgmt:plan_list" as work_list_url %}
+      {% include "components/section_header.html" with title="کارهای امروز" action_url=work_list_url action_label="همهٔ کارها" %}
+      <div class="flex flex-col">
+        {% for plan in today_work_plans %}
+        <a href="{% url 'workmgmt:plan_detail' plan.pk %}" class="min-h-[44px] flex items-center justify-between gap-3 border-b border-line last:border-0 text-[14px]"><span class="font-bold text-ink">{{ plan.title|default:plan.work_type.name }} — {{ plan.location.name }}</span><span class="text-ink-soft">{{ plan.get_status_display }}</span></a>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
   {% if due_reminders %}
     <section class="bg-surface rounded-card p-4 shadow-[0_2px_8px_rgba(30,27,75,0.05)] border-r-4 border-[#B45309]" data-hesabb-alerts-section>
       {% include "components/section_header.html" with title="یادآوری تسویه" %}

@@ -298,6 +298,11 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         from apps.inventory.low_stock import low_stock_items  # batch 5-C
 
         dash_data["low_stock"] = low_stock_items(business)
+    if business is not None and getattr(business, "work_management_enabled", False):
+        from apps.core.types import today_tehran as _today
+        from apps.workmgmt.services import today_plans
+
+        dash_data["today_work_plans"] = list(today_plans(request.user, business, _today()))
     if business is not None and "post_document" in perms:
         from apps.core.reminders import due_reminders
         from apps.core.types import today_tehran
@@ -481,6 +486,7 @@ def business_mode_view(request: HttpRequest) -> HttpResponse:
         "modian_certificate_declared": request.POST.get("modian_certificate_declared") == "on",
         "payroll_enabled": request.POST.get("module_payroll") == "on",
         "production_enabled": request.POST.get("module_production") == "on",
+        "work_management_enabled": request.POST.get("module_work_management") == "on",
         "modules": modules,
     }
     try:

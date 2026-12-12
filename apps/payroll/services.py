@@ -360,6 +360,15 @@ def build_run(
             )
         )
     Payslip.objects.bulk_create(slips)
+    if not days_map and not attendance:
+        # Phase 17: confirmed work-management attendance of this Jalali
+        # month feeds the automatic list once (assignments keep their
+        # payroll link, so rebuilding never double-counts). Manual
+        # attendance rebuilds stay manual and are not overridden.
+        if getattr(business, "work_management_enabled", False):
+            from apps.workmgmt.services import apply_confirmed_work_to_run
+
+            apply_confirmed_work_to_run(run)
     return run
 
 

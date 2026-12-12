@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}کارهای امروز{% endblock %}
+{% block content %}
+<h1 class="sr-only">کارهای امروز</h1>
+<div class="space-y-4">
+  <div class="flex flex-wrap gap-2">
+    {% if can_manage %}<a href="{% url 'workmgmt:plan_create' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">برنامهٔ کار جدید</a>
+    <a href="{% url 'workmgmt:cost_report' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">گزارش هزینهٔ دستمزد</a>{% endif %}
+    {% if show_all %}<a href="{% url 'workmgmt:plan_list' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">فقط امروز</a>
+    {% else %}<a href="{% url 'workmgmt:plan_list' %}?all=1" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">همهٔ برنامه‌ها</a>{% endif %}
+  </div>
+  <div class="bg-surface rounded-card border border-line divide-y divide-line">
+    {% for row in rows %}
+      <a href="{% url 'workmgmt:plan_detail' row.plan.pk %}" class="flex items-center justify-between gap-3 p-4 min-h-[44px]">
+        <span class="font-bold">{{ row.plan.title|default:row.plan.work_type.name }} — {{ row.plan.location.name }}</span>
+        <span class="text-ink-soft text-[13px]">{{ row.jalali|fa_digits }} · {{ row.plan.get_status_display }}{% if row.plan.is_confirmed %} · تأییدشده{% endif %}</span>
+      </a>
+    {% empty %}
+      <p class="p-4 text-ink-soft">برای امروز کاری برنامه‌ریزی نشده است.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
