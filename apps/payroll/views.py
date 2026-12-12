@@ -25,10 +25,14 @@ from apps.payroll.models import (
 from apps.payroll.services import (
     PERM_PAYROLL,
     build_eid_run,
+    build_leave_buyout_run,
     build_run,
+    build_severance_run,
     get_or_create_parameter,
+    leave_balance_days_milli,
     link_production_labor,
     pay_run_obligation,
+    post_run,
     production_labor_warning,
     reverse_payment,
     reverse_run,
@@ -49,7 +53,8 @@ class EmployeeForm(forms.ModelForm):
             "is_insured", "is_temporary", "wage_type",
             "agreed_monthly_rial", "extra_allowances_monthly_rial",
             "other_deductions_monthly_rial", "is_married", "eligible_children",
-            "seniority_eligible", "tax_applies", "start_date", "end_date",
+            "seniority_eligible", "opening_leave_balance_days_milli",
+            "tax_applies", "start_date", "end_date",
             "is_active",
         ]
 
@@ -70,7 +75,13 @@ def employee_list_view(request: HttpRequest) -> HttpResponse:
     if business is None:
         return redirect("core:business_select")
     employees = Employee.objects.filter(business=business)
-    return render(request, "payroll/employee_list.html", {"employees": employees})
+    rows = [
+        {"employee": employee,
+         "leave_balance_days": leave_balance_days_milli(employee) / 1000}
+        for employee in employees
+    ]
+    return render(request, "payroll/employee_list.html",
+                  {"employees": employees, "rows": rows})
 
 
 @login_required
@@ -95,7 +106,27 @@ def run_list_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
-    if request.method == "POST" and request.POST.get("action") == "eid":
+    if request.method == "POST" and request.POST.get("action") in ("severance", "leave_buyout"):
+        action = request.POST.get("action")
+        try:
+            employee_id = int(request.POST.get("employee") or 0)
+            amount_milli = int(float(request.POST.get("settlement_amount") or 0) * 1000)
+            builder = build_severance_run if action == "severance" else build_leave_buyout_run
+            run = builder(
+                business=business, actor=request.user,
+                year=int(request.POST.get("year") or 0),
+                month=int(request.POST.get("month") or 0),
+                effective_date=parse_form_date(request.POST.get("effective_date"), label="تاریخ سند"),
+                **({"years_milli_by_employee": {employee_id: amount_milli}}
+                   if action == "severance"
+                   else {"days_milli_by_employee": {employee_id: amount_milli}}),
+            )
+        except (ValueError, ValidationError) as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "لیست تسویه ساخته شد.")
+            return redirect("payroll:run_detail", run_id=run.pk)
+    elif request.method == "POST" and request.POST.get("action") == "eid":
         try:
             run = build_eid_run(
                 business=business, actor=request.user,
@@ -125,7 +156,8 @@ def run_list_view(request: HttpRequest) -> HttpResponse:
     runs = PayrollRun.objects.filter(business=business)
     return render(
         request, "payroll/run_list.html",
-        {"runs": runs, "today": today_tehran().isoformat()},
+        {"runs": runs, "today": today_tehran().isoformat(),
+         "employees": Employee.objects.filter(business=business)},
     )
 
 
@@ -178,6 +210,7 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
                         "paid_leave_days": int(request.POST.get(f"att_{eid}_paid_leave") or 0),
                         "sick_leave_days": int(request.POST.get(f"att_{eid}_sick") or 0),
                         "unpaid_leave_days": int(request.POST.get(f"att_{eid}_unpaid") or 0),
+                        "shift_type": request.POST.get(f"att_{eid}_shift") or "none",
                     }
                 build_run(business=business, actor=request.user, year=run.year,
                           month=run.month, days_in_month=run.days_in_month,
@@ -257,6 +290,12 @@ class PayrollParameterForm(forms.ModelForm):
             "monthly_hours_divisor", "eid_days", "eid_cap_days",
             "eid_tax_exempt_rial", "eid_excess_insurable",
             "annual_paid_leave_days", "sick_paid_percent",
+            "shift_morning_evening_percent",
+            "shift_morning_evening_night_percent", "shift_day_night_percent",
+            "severance_days_per_year", "severance_includes_fixed_allowances",
+            "severance_requires_one_year", "severance_tax_exempt",
+            "severance_insurable", "leave_carryover_max_days",
+            "leave_buyout_tax_exempt", "leave_buyout_insurable",
         ]
 
 

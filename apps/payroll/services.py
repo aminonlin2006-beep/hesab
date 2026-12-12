@@ -41,6 +41,9 @@ PAYROLL_ACCOUNTS = (
     ("61", "6109", "بیمهٔ سهم کارفرما", Account.BALANCE_DEBIT),
     ("61", "6110", "عیدی و پاداش پایان سال", Account.BALANCE_DEBIT),
     ("21", "2110", "ذخیرهٔ عیدی پرداختنی", Account.BALANCE_CREDIT),
+    ("61", "6111", "سنوات پایان کار", Account.BALANCE_DEBIT),
+    ("21", "2111", "ذخیرهٔ سنوات پایان کار", Account.BALANCE_CREDIT),
+    ("61", "6112", "بازخرید مرخصی", Account.BALANCE_DEBIT),
 )
 
 
@@ -88,6 +91,70 @@ def _daily_wage(employee: Employee, param: PayrollParameter) -> int:
     return _round(Decimal(employee.agreed_monthly_rial) / 30)
 
 
+def shift_percent(param: PayrollParameter, shift_type: str) -> Decimal:
+    """Shift premium percent of base wage (arts. 55/56, digest 3.1.2)."""
+    percents = {
+        Payslip.SHIFT_NONE: Decimal(0),
+        Payslip.SHIFT_MORNING_EVENING: param.shift_morning_evening_percent,
+        Payslip.SHIFT_MORNING_EVENING_NIGHT: param.shift_morning_evening_night_percent,
+        Payslip.SHIFT_DAY_NIGHT: param.shift_day_night_percent,
+    }
+    if shift_type not in percents:
+        raise ValidationError("نوع نوبت‌کاری نامعتبر است.")
+    return Decimal(percents[shift_type])
+
+
+def _monthly_base_wage(employee: Employee, param: PayrollParameter) -> int:
+    if employee.wage_type == Employee.WAGE_LABOUR:
+        return param.min_daily_wage_rial * 30
+    return employee.agreed_monthly_rial
+
+
+def severance_monthly_base(employee: Employee, param: PayrollParameter) -> int:
+    """«آخرین حقوق» base for severance; whether fixed allowances count is
+    not established in the sources, so it is an explicit parameter."""
+    base = _monthly_base_wage(employee, param)
+    if param.severance_includes_fixed_allowances:
+        if employee.wage_type == Employee.WAGE_LABOUR:
+            base += param.housing_monthly_rial + param.bon_monthly_rial
+            if employee.is_married:
+                base += param.married_monthly_rial
+            if employee.seniority_eligible:
+                base += param.seniority_monthly_rial
+        base += employee.extra_allowances_monthly_rial
+    return base
+
+
+def severance_amount(employee: Employee, param: PayrollParameter, *,
+                     years_milli: int) -> int:
+    """End-of-service severance: severance_days_per_year of daily base wage
+    per year of service, pro-rated (arts. 24/31, digest 3.1.5)."""
+    if years_milli < 0:
+        raise ValidationError("سابقهٔ سنوات نمی‌تواند منفی باشد.")
+    if param.severance_requires_one_year and years_milli < 1000:
+        return 0
+    daily = Decimal(severance_monthly_base(employee, param)) / 30
+    return _round(daily * param.severance_days_per_year * Decimal(years_milli) / 1000)
+
+
+def leave_balance_days_milli(employee: Employee) -> int:
+    """Unused paid-leave balance: opening + accrual from posted monthly
+    runs − paid leave taken in posted runs − posted buyouts. Reversed runs
+    drop out automatically; nothing is mutated on the employee."""
+    monthly = Payslip.objects.filter(
+        employee=employee, run__kind=PayrollRun.KIND_MONTHLY,
+        run__status=PayrollRun.STATUS_POSTED,
+    ).aggregate(accrual=Sum("leave_accrual_days_milli"), taken=Sum("paid_leave_days"))
+    bought = Payslip.objects.filter(
+        employee=employee, run__kind=PayrollRun.KIND_LEAVE_BUYOUT,
+        run__status=PayrollRun.STATUS_POSTED,
+    ).aggregate(t=Sum("leave_buyout_days_milli"))["t"] or 0
+    return (employee.opening_leave_balance_days_milli
+            + int(monthly["accrual"] or 0)
+            - int(monthly["taken"] or 0) * 1000
+            - int(bought))
+
+
 def eid_annual_amount(employee: Employee, param: PayrollParameter, *, months_worked: int = 12) -> int:
     """Eid per 1370 law (digest-payroll 3.1.4): eid_days of last wage,
     pro-rated by months worked, capped at eid_cap_days of minimum wage
@@ -103,6 +170,7 @@ def calculate_payslip(
     employee: Employee, param: PayrollParameter, *, days_worked: int, days_in_month: int,
     overtime_hours_milli: int = 0, night_hours_milli: int = 0, holiday_days: int = 0,
     paid_leave_days: int = 0, sick_leave_days: int = 0, unpaid_leave_days: int = 0,
+    shift_type: str = Payslip.SHIFT_NONE,
 ) -> dict:
     if days_worked < 0 or days_worked > days_in_month:
         raise ValidationError("روزهای کارکرد نمی‌تواند بیشتر از روزهای ماه باشد.")
@@ -111,6 +179,11 @@ def calculate_payslip(
         raise ValidationError("کارکرد و مرخصی نمی‌تواند منفی باشد.")
     if days_worked + paid_leave_days + sick_leave_days + unpaid_leave_days > days_in_month:
         raise ValidationError("جمع کارکرد و مرخصی‌ها از روزهای ماه بیشتر است.")
+    percent_shift = shift_percent(param, shift_type)
+    if shift_type != Payslip.SHIFT_NONE and night_hours_milli:
+        # The 35% night premium is for non-shift workers only (art. 58);
+        # shift workers get the shift premium instead (digest 3.1.2).
+        raise ValidationError("شب‌کاری ۳۵٪ برای کارگر نوبتی اضافه نمی‌شود؛ نوبت‌کاری را ثبت کنید.")
     # Paid leave is paid like a worked day (art. 64); sick days are paid only
     # at the explicit parameter percent (default zero, uncertain); unpaid
     # leave is not paid. Premiums below are insurable and taxable.
@@ -155,10 +228,23 @@ def calculate_payslip(
                    * Decimal(night_hours_milli) / 1000)
     holiday = _round(Decimal(_daily_wage(employee, param)) * param.holiday_percent / 100
                      * holiday_days)
+    # Shift premium: percent of base wage, pro-rated by paid days;
+    # insurable and taxable like the other premiums (digest 3.2.2).
+    shift = _round(Decimal(monthly_wage) * percent_shift / 100
+                   * paid_days / days_in_month) if paid_days else 0
     gross = (base + seniority + housing + bon + consumable + married + child + extra
-             + overtime + night + holiday)
+             + overtime + night + holiday + shift)
     eid_accrual = _round(Decimal(eid_annual_amount(employee, param)) / 12
                          * paid_days / days_in_month) if paid_days else 0
+    # Monthly severance reserve: one twelfth of a year's entitlement.
+    severance_accrual = _round(
+        Decimal(severance_amount(employee, param, years_milli=1000)) / 12
+        * paid_days / days_in_month
+    ) if paid_days else 0
+    # Paid-leave accrual: annual entitlement spread over twelve months.
+    leave_accrual_milli = _round(
+        Decimal(param.annual_paid_leave_days * 1000) / 12 * paid_days / days_in_month
+    ) if paid_days else 0
 
     insurance_base = employee_insurance = employer_insurance = unemployment = 0
     if employee.is_insured and paid_days:
@@ -213,6 +299,10 @@ def calculate_payslip(
         "holiday_rial": holiday,
         "eid_accrual_rial": eid_accrual,
         "eid_rial": 0,
+        "shift_type": shift_type,
+        "shift_rial": shift,
+        "severance_accrual_rial": severance_accrual,
+        "leave_accrual_days_milli": leave_accrual_milli,
     }
 
 
@@ -284,6 +374,9 @@ def run_totals(run: PayrollRun) -> dict[str, int]:
         net=Sum("net_rial"),
         eid_accrual=Sum("eid_accrual_rial"),
         eid=Sum("eid_rial"),
+        severance_accrual=Sum("severance_accrual_rial"),
+        severance=Sum("severance_rial"),
+        leave_buyout=Sum("leave_buyout_rial"),
     )
     return {k: int(v or 0) for k, v in agg.items()}
 
@@ -353,10 +446,14 @@ def post_run(*, run: PayrollRun, actor: User) -> JournalEntry:
         run.posted_at = timezone.now()
         run.save(update_fields=["status", "journal_entry", "posted_at"])
         return entry
+    if run.kind in (PayrollRun.KIND_SEVERANCE, PayrollRun.KIND_LEAVE_BUYOUT):
+        return _post_settlement_run(run, actor, totals, employer_share, insurance_total)
     lines = [
         JournalLineInput("6101", debit=totals["gross"], description="حقوق و دستمزد ماهانه", rule_code=RULE_CODE),
         JournalLineInput("6110", debit=totals["eid_accrual"], description="ذخیرهٔ ماهانهٔ عیدی", rule_code=RULE_CODE),
         JournalLineInput("2110", credit=totals["eid_accrual"], description="ذخیرهٔ عیدی پرداختنی", rule_code=RULE_CODE),
+        JournalLineInput("6111", debit=totals["severance_accrual"], description="ذخیرهٔ ماهانهٔ سنوات پایان کار", rule_code=RULE_CODE),
+        JournalLineInput("2111", credit=totals["severance_accrual"], description="ذخیرهٔ سنوات پایان کار", rule_code=RULE_CODE),
         JournalLineInput("6109", debit=employer_share, description="بیمهٔ سهم کارفرما و بیکاری", rule_code=RULE_CODE),
         JournalLineInput("2107", credit=totals["net"], description="خالص حقوق پرداختنی", rule_code=RULE_CODE),
         JournalLineInput("2108", credit=insurance_total, description="حق بیمهٔ پرداختنی", rule_code=RULE_CODE),
@@ -381,6 +478,168 @@ def post_run(*, run: PayrollRun, actor: User) -> JournalEntry:
     run.posted_at = timezone.now()
     run.save(update_fields=["status", "journal_entry", "posted_at"])
     return entry
+
+
+def _post_settlement_run(run, actor, totals, employer_share, insurance_total):
+    """Severance / leave-buyout settlement posting. Severance draws the
+    monthly reserve (2111) first and expenses the rest (6111); leave
+    buyout is expensed in full (6112) — no money reserve is kept for it."""
+    if run.kind == PayrollRun.KIND_SEVERANCE:
+        amount = totals["severance"]
+        accrued = int(Payslip.objects.filter(
+            run__business=run.business, run__kind=PayrollRun.KIND_MONTHLY,
+            run__status=PayrollRun.STATUS_POSTED,
+        ).aggregate(t=Sum("severance_accrual_rial"))["t"] or 0)
+        already_paid = int(Payslip.objects.filter(
+            run__business=run.business, run__kind=PayrollRun.KIND_SEVERANCE,
+            run__status=PayrollRun.STATUS_POSTED,
+        ).aggregate(t=Sum("severance_rial"))["t"] or 0)
+        reserve_draw = max(min(accrued - already_paid, amount), 0)
+        debit_lines = [
+            JournalLineInput("2111", debit=reserve_draw, description="برداشت از ذخیرهٔ سنوات", rule_code=RULE_CODE),
+            JournalLineInput("6111", debit=amount - reserve_draw, description="سنوات پایان کار", rule_code=RULE_CODE),
+        ]
+        description = f"تسویهٔ سنوات پایان کار {run.year}/{run.month}"
+    else:
+        amount = totals["leave_buyout"]
+        debit_lines = [
+            JournalLineInput("6112", debit=amount, description="بازخرید مرخصی استفاده‌نشده", rule_code=RULE_CODE),
+        ]
+        description = f"بازخرید مرخصی {run.year}/{run.month}"
+    lines = debit_lines + [
+        JournalLineInput("6109", debit=employer_share, description="بیمهٔ سهم کارفرما", rule_code=RULE_CODE),
+        JournalLineInput("2107", credit=totals["net"], description="خالص پرداختنی", rule_code=RULE_CODE),
+        JournalLineInput("2108", credit=insurance_total, description="حق بیمهٔ پرداختنی", rule_code=RULE_CODE),
+        JournalLineInput("2109", credit=totals["tax"], description="مالیات پرداختنی", rule_code=RULE_CODE),
+        JournalLineInput("2102", credit=totals["other"], description="سایر کسور", rule_code=RULE_CODE),
+    ]
+    lines = [line for line in lines if line.debit or line.credit]
+    entry = post_journal_entry(
+        business=run.business, effective_date=run.effective_date,
+        description=description, lines=lines, actor=actor,
+        source_type="payroll_run", source_id=run.pk, rule_code=RULE_CODE,
+        is_manual=False, idempotency_key=f"payroll-run-{run.pk}",
+    )
+    run.status = PayrollRun.STATUS_POSTED
+    run.journal_entry = entry
+    run.posted_at = timezone.now()
+    run.save(update_fields=["status", "journal_entry", "posted_at"])
+    return entry
+
+
+def _settlement_slip(employee, param, amount, *, tax_exempt, insurable, **fields):
+    insurance_base = amount if (employee.is_insured and insurable) else 0
+    emp_ins = _percent(insurance_base, param.employee_insurance_percent)
+    er_ins = unemp = 0
+    if insurance_base and not param.employer_insurance_exempt:
+        er_ins = _percent(insurance_base, param.employer_insurance_percent)
+        unemp = _percent(insurance_base, param.unemployment_percent)
+    tax_base = 0 if tax_exempt else max(amount - emp_ins, 0)
+    tax = tax_for(tax_base, param.tax_brackets or DEFAULT_TAX_BRACKETS) \
+        if (tax_base and employee.tax_applies) else 0
+    return Payslip(
+        employee=employee, days_worked=0, gross_rial=amount,
+        insurance_base_rial=insurance_base, employee_insurance_rial=emp_ins,
+        employer_insurance_rial=er_ins, unemployment_rial=unemp,
+        tax_base_rial=tax_base, tax_rial=tax, net_rial=amount - emp_ins - tax,
+        **fields,
+    )
+
+
+def _build_settlement_run(*, business, actor, kind, year, month, effective_date,
+                          slips_by_employee):
+    existing = (PayrollRun.objects.filter(business=business, year=year, month=month,
+                                          kind=kind)
+                .exclude(status=PayrollRun.STATUS_REVERSED).first())
+    if existing and existing.status == PayrollRun.STATUS_POSTED:
+        raise ValidationError("لیست تسویهٔ این ماه ثبت قطعی شده است.")
+    param = get_or_create_parameter(business, year)
+    run = existing or PayrollRun(business=business, parameter=param, year=year,
+                                 month=month, kind=kind, created_by=actor)
+    run.parameter = param
+    run.days_in_month = 30
+    run.effective_date = effective_date
+    run.status = PayrollRun.STATUS_DRAFT
+    run.save()
+    run.payslips.all().delete()
+    slips = slips_by_employee(param)
+    for slip in slips:
+        slip.run = run
+    Payslip.objects.bulk_create(slips)
+    return run
+
+
+@transaction.atomic
+def build_severance_run(*, business: Business, actor: User, year: int, month: int,
+                        effective_date: datetime.date,
+                        years_milli_by_employee: dict[int, int]) -> PayrollRun:
+    """End-of-service severance settlement for the named employees."""
+    require_business_permission(
+        actor, business, PERM_PAYROLL, resource_type="PayrollRun",
+        action_label="build_severance_run",
+    )
+    if not years_milli_by_employee:
+        raise ValidationError("برای تسویهٔ سنوات دست‌کم یک کارمند با سابقه لازم است.")
+
+    def slips(param):
+        result = []
+        for employee_id, years_milli in years_milli_by_employee.items():
+            employee = Employee.objects.filter(business=business, pk=employee_id).first()
+            if employee is None:
+                raise ValidationError("کارمند تسویه در این کسب‌وکار نیست.")
+            amount = severance_amount(employee, param, years_milli=years_milli)
+            result.append(_settlement_slip(
+                employee, param, amount,
+                tax_exempt=param.severance_tax_exempt,
+                insurable=param.severance_insurable,
+                severance_years_milli=years_milli, severance_rial=amount,
+            ))
+        return result
+
+    return _build_settlement_run(
+        business=business, actor=actor, kind=PayrollRun.KIND_SEVERANCE,
+        year=year, month=month, effective_date=effective_date, slips_by_employee=slips,
+    )
+
+
+@transaction.atomic
+def build_leave_buyout_run(*, business: Business, actor: User, year: int, month: int,
+                           effective_date: datetime.date,
+                           days_milli_by_employee: dict[int, int]) -> PayrollRun:
+    """Buyout of unused paid leave (art. 71): balance × daily wage, capped
+    at the employee's actual leave balance."""
+    require_business_permission(
+        actor, business, PERM_PAYROLL, resource_type="PayrollRun",
+        action_label="build_leave_buyout_run",
+    )
+    if not days_milli_by_employee:
+        raise ValidationError("برای بازخرید مرخصی دست‌کم یک کارمند لازم است.")
+
+    def slips(param):
+        result = []
+        for employee_id, days_milli in days_milli_by_employee.items():
+            employee = Employee.objects.filter(business=business, pk=employee_id).first()
+            if employee is None:
+                raise ValidationError("کارمند بازخرید در این کسب‌وکار نیست.")
+            if days_milli <= 0:
+                raise ValidationError("روزهای بازخرید باید مثبت باشد.")
+            if days_milli > leave_balance_days_milli(employee):
+                raise ValidationError(
+                    f"بازخرید از ماندهٔ مرخصی {employee.full_name} بیشتر است.")
+            amount = _round(Decimal(_daily_wage(employee, param))
+                            * Decimal(days_milli) / 1000)
+            result.append(_settlement_slip(
+                employee, param, amount,
+                tax_exempt=param.leave_buyout_tax_exempt,
+                insurable=param.leave_buyout_insurable,
+                leave_buyout_days_milli=days_milli, leave_buyout_rial=amount,
+            ))
+        return result
+
+    return _build_settlement_run(
+        business=business, actor=actor, kind=PayrollRun.KIND_LEAVE_BUYOUT,
+        year=year, month=month, effective_date=effective_date, slips_by_employee=slips,
+    )
 
 
 @transaction.atomic
