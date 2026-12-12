@@ -35,6 +35,8 @@ EDITABLE_BUSINESS_SETTINGS: tuple[str, ...] = (
     "simple_mode",
     "auto_settle",
     "vat_enabled",
+    "modian_enabled",
+    "modian_certificate_declared",
     "modules",
 )
 
@@ -52,6 +54,8 @@ SETTING_LABELS: dict[str, str] = {
     "simple_mode": "حالت ساده",
     "auto_settle": "تسویهٔ خودکار",
     "vat_enabled": "مالیات بر ارزش افزوده",
+    "modian_enabled": "آماده‌سازی سامانهٔ مؤدیان",
+    "modian_certificate_declared": "اعلام داشتن گواهی مؤدیان",
     "modules": "ماژول‌ها",
     "logo": "لوگوی کسب‌وکار",
 }

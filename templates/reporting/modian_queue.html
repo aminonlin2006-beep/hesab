@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}صف سامانهٔ مؤدیان — حساب{% endblock %}
+{% block desktop_page_title %}{{ section.label }}{% endblock %}
+{% block mobile_header %}{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
+  {% include "components/page_header.html" with title="صف سامانهٔ مؤدیان" subtitle="آماده‌سازی فاکتورهای فروش برای ارسال بعدی؛ ارسال واقعی انجام نمی‌شود" dark_bg=section.dark %}
+
+  {% if not business.modian_enabled %}
+  <div role="alert" class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-[13.5px] font-bold text-[#92400E]">
+    آماده‌سازی سامانهٔ مؤدیان در تنظیمات خاموش است؛ فاکتور تازه‌ای در صف قرار نمی‌گیرد و فروش مثل قبل ادامه دارد. برای روشن‌کردن، در تنظیمات کسب‌وکار آن را فعال کنید.
+  </div>
+  {% elif not business.modian_certificate_declared %}
+  <div role="alert" class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-[13.5px] font-bold text-[#92400E]">
+    گواهی سامانهٔ مؤدیان اعلام نشده است؛ فاکتورها در صف می‌مانند تا بعداً ارسال شوند یا به حسابدار تحویل داده شوند. فروش بدون گواهی هم ادامه دارد.
+  </div>
+  {% endif %}
+
+  <section class="report-box">
+    <div class="flex flex-wrap items-center gap-2">
+      {% for label, count in counts %}
+      <span class="rounded-field border border-line bg-surface px-3 py-2 text-[13px] font-bold text-ink">{{ label }}: {{ count }}</span>
+      {% endfor %}
+      <form method="post" class="ms-auto">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="sync">
+        <button type="submit" class="min-h-[44px] px-4 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[13.5px] font-bold">به‌روزرسانی صف</button>
+      </form>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="export">
+        <button type="submit" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[13.5px] font-bold text-ink">دریافت فایل داده ({{ export_label }})</button>
+      </form>
+    </div>
+    <p class="mt-2 text-[12.5px] text-ink-muted">فایل داده برای ارسال بعدی یا تحویل به حسابدار است و قالب رسمی ارسال نیست. دکمه‌های آزمایشی فقط چرخهٔ وضعیت را با درگاه ساختگی تمرین می‌کنند و چیزی به سامانهٔ واقعی فرستاده نمی‌شود.</p>
+  </section>
+
+  <section class="report-box">
+    <div class="overflow-x-auto -mx-1 px-1">
+      <table class="report-table">
+        <thead><tr>
+          <th class="px-3 py-2 text-right">فاکتور</th>
+          <th class="px-3 py-2 text-right">تاریخ</th>
+          <th class="px-3 py-2 text-right">مشتری</th>
+          <th class="px-3 py-2 text-right">جمع فاکتور</th>
+          <th class="px-3 py-2 text-right">مالیات</th>
+          <th class="px-3 py-2 text-right">وضعیت</th>
+          <th class="px-3 py-2 text-right">دورهٔ مالیاتی</th>
+          <th class="px-3 py-2 text-right">تلاش آزمایشی</th>
+          <th class="px-3 py-2 text-right">کار</th>
+        </tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td class="px-3 py-2 font-bold text-ink">{{ r.entry.invoice.get_invoice_type_display }} {{ r.invoice_number_fa }}</td>
+            <td class="px-3 py-2 whitespace-nowrap">{{ r.date_fa }}</td>
+            <td class="px-3 py-2">{{ r.entry.invoice.party.name }}</td>
+            <td class="px-3 py-2 whitespace-nowrap font-bold">{{ r.net_fa }}</td>
+            <td class="px-3 py-2 whitespace-nowrap">{{ r.tax_fa }}</td>
+            <td class="px-3 py-2 whitespace-nowrap">{{ r.entry.get_status_display }}</td>
+            <td class="px-3 py-2 whitespace-nowrap">{{ r.period_fa }}</td>
+            <td class="px-3 py-2 whitespace-nowrap">{{ r.attempts_fa }}</td>
+            <td class="px-3 py-2">
+              <div class="flex flex-wrap gap-1">
+                {% if r.entry.status == "rejected" %}
+                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry"><input type="hidden" name="entry_id" value="{{ r.entry.pk }}">
+                  <button type="submit" class="min-h-[44px] px-3 rounded-field border border-line bg-surface text-[12.5px] font-bold text-ink">تلاش دوباره</button></form>
+                {% elif r.entry.status == "ready" or r.entry.status == "awaiting_certificate" %}
+                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="send_test"><input type="hidden" name="entry_id" value="{{ r.entry.pk }}">
+                  <button type="submit" class="min-h-[44px] px-3 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[12.5px] font-bold">ارسال آزمایشی</button></form>
+                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reject_test"><input type="hidden" name="entry_id" value="{{ r.entry.pk }}">
+                  <button type="submit" class="min-h-[44px] px-3 rounded-field border border-line bg-surface text-[12.5px] font-bold text-ink">شبیه‌سازی رد</button></form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          <tr><td colspan="9" class="px-3 py-1 text-[12px] text-ink-muted">شناسهٔ داخلی صف: {{ r.internal_short }}… (شناسهٔ یکتای مالیاتی رسمی نیست){% if r.entry.last_message %} — {{ r.entry.last_message }}{% endif %}</td></tr>
+          {% for w in r.entry.buyer_warnings %}
+          <tr><td colspan="9" class="px-3 py-1 text-[12px] font-bold text-[#92400E]">هشدار: {{ w }}</td></tr>
+          {% endfor %}
+          {% empty %}
+          <tr><td colspan="9" class="px-3 py-4 text-[13.5px] text-ink-muted">هنوز فاکتوری در صف نیست.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

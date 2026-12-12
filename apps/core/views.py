@@ -477,6 +477,8 @@ def business_mode_view(request: HttpRequest) -> HttpResponse:
         "simple_mode": request.POST.get("simple_mode") == "on",
         "auto_settle": request.POST.get("auto_settle") == "on",
         "vat_enabled": request.POST.get("vat_enabled") == "on",
+        "modian_enabled": request.POST.get("modian_enabled") == "on",
+        "modian_certificate_declared": request.POST.get("modian_certificate_declared") == "on",
         "modules": modules,
     }
     try:

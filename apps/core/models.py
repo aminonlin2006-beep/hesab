@@ -145,6 +145,19 @@ class Business(models.Model):
     vat_enabled = models.BooleanField(
         "مالیات بر ارزش افزوده روشن است", default=False
     )
+    # Phase 14: سامانهٔ مؤدیان preparation only. Off (default) = no queue.
+    # On = posted sales invoices are queued for a later submission; selling
+    # is never blocked, with or without a certificate. Real submission is
+    # not built: it needs a certificate, the official format and a verified
+    # sample (docs/modian-prep-decision.md).
+    modian_enabled = models.BooleanField(
+        "آماده‌سازی سامانهٔ مؤدیان روشن است", default=False
+    )
+    # Declaration only: the user says they hold a certificate. No certificate
+    # file/key is stored and nothing is sent anywhere in this phase.
+    modian_certificate_declared = models.BooleanField(
+        "گواهی سامانهٔ مؤدیان دارم (فقط اعلام)", default=False
+    )
     auto_settle = models.BooleanField(
         "تسویهٔ خودکار دریافت و پرداخت با قدیمی‌ترین فاکتور", default=False
     )
