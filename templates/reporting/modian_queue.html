@@ -7,6 +7,7 @@
 {% block content %}
 <div class="max-w-5xl mx-auto flex flex-col gap-3 pb-4">
   {% include "components/page_header.html" with title="صف سامانهٔ مؤدیان" subtitle="آماده‌سازی فاکتورهای فروش برای ارسال بعدی؛ ارسال واقعی انجام نمی‌شود" dark_bg=section.dark %}
+  {% include "components/print_button.html" %}
 
   {% if not business.modian_enabled %}
   <div role="alert" class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-[13.5px] font-bold text-[#92400E]">
@@ -23,12 +24,12 @@
       {% for label, count in counts %}
       <span class="rounded-field border border-line bg-surface px-3 py-2 text-[13px] font-bold text-ink">{{ label }}: {{ count }}</span>
       {% endfor %}
-      <form method="post" class="ms-auto">
+      <form method="post" class="ms-auto print:hidden">
         {% csrf_token %}
         <input type="hidden" name="action" value="sync">
         <button type="submit" class="min-h-[44px] px-4 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[13.5px] font-bold">به‌روزرسانی صف</button>
       </form>
-      <form method="post">
+      <form method="post" class="print:hidden">
         {% csrf_token %}
         <input type="hidden" name="action" value="export">
         <button type="submit" class="min-h-[44px] px-4 rounded-field border border-line bg-surface text-[13.5px] font-bold text-ink">دریافت فایل داده ({{ export_label }})</button>
@@ -65,12 +66,12 @@
             <td class="px-3 py-2">
               <div class="flex flex-wrap gap-1">
                 {% if r.entry.status == "rejected" %}
-                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry"><input type="hidden" name="entry_id" value="{{ r.entry.pk }}">
+                <form method="post" class="print:hidden">{% csrf_token %}<input type="hidden" name="action" value="retry"><input type="hidden" name="entry_id" value="{{ r.entry.pk }}">
                   <button type="submit" class="min-h-[44px] px-3 rounded-field border border-line bg-surface text-[12.5px] font-bold text-ink">تلاش دوباره</button></form>
                 {% elif r.entry.status == "ready" or r.entry.status == "awaiting_certificate" %}
-                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="send_test"><input type="hidden" name="entry_id" value="{{ r.entry.pk }}">
+                <form method="post" class="print:hidden">{% csrf_token %}<input type="hidden" name="action" value="send_test"><input type="hidden" name="entry_id" value="{{ r.entry.pk }}">
                   <button type="submit" class="min-h-[44px] px-3 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[12.5px] font-bold">ارسال آزمایشی</button></form>
-                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reject_test"><input type="hidden" name="entry_id" value="{{ r.entry.pk }}">
+                <form method="post" class="print:hidden">{% csrf_token %}<input type="hidden" name="action" value="reject_test"><input type="hidden" name="entry_id" value="{{ r.entry.pk }}">
                   <button type="submit" class="min-h-[44px] px-3 rounded-field border border-line bg-surface text-[12.5px] font-bold text-ink">شبیه‌سازی رد</button></form>
                 {% endif %}
               </div>

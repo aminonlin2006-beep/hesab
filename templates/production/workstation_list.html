@@ -4,7 +4,8 @@
 {% block content %}
 <h1 class="sr-only">ایستگاه‌های کاری</h1>
 <div class="space-y-5">
-  <form method="post" class="bg-surface rounded-card border border-line p-4 grid grid-cols-1 lg:grid-cols-4 gap-3">
+  {% include "components/print_button.html" %}
+  <form method="post" class="bg-surface rounded-card border border-line p-4 grid grid-cols-1 lg:grid-cols-4 gap-3 print:hidden">
     {% csrf_token %}
     <label class="text-[13px]">نام ایستگاه<input name="name" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
     <label class="text-[13px]">ظرفیت معمول دوره<input name="normal_capacity" inputmode="decimal" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>

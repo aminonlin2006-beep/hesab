@@ -234,3 +234,10 @@
   .invoice-print-table th:nth-child(6),
   .invoice-print-table td:nth-child(6) { width: 23%; }
 }
+
+@media print {
+  /* Phase 18 print audit: action buttons never belong on paper. */
+  button {
+    display: none !important;
+  }
+}
