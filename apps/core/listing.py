@@ -45,6 +45,21 @@ def persian_letters_expr(field: str):
     return Func(F(field), Value("\u064a\u0643"), Value("\u06cc\u06a9"), function="translate")
 
 
+def persian_search_expr(field: str):
+    """Database expression matching normalize_search_text (B-03).
+
+    PostgreSQL translate(): characters in the FROM string beyond the
+    length of TO are deleted, so ZWNJ/ZWJ/tatweel/space vanish and the
+    rest fold exactly like the Python normaliser. Lower-casing for Latin
+    text is left to icontains on the annotated value.
+    """
+    from django.db.models import F, Func, Value
+
+    from_chars = "يكىةؤإأ" + "۰۱۲۳۴۵۶۷۸۹" + "٠١٢٣٤٥٦٧٨٩" + "\u200c\u200d\u0640 \t"
+    to_chars = "یکیهو" + "اا" + "0123456789" + "0123456789"
+    return Func(F(field), Value(from_chars), Value(to_chars), function="translate")
+
+
 def parse_sort(request, allowed: dict[str, tuple], default: str) -> tuple[str, tuple]:
     """Pick the ?sort= value for a list page.
 
