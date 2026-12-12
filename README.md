@@ -1,6 +1,6 @@
 # Hesabb — General Ledger & Accounting Platform
 
-**Status:** v1 – Stages 0‑8 complete; 65 PostgreSQL tests passing (T‑01 through T‑25).  
+**Status:** v1 – Stages 0‑8 complete and extended since (cheques, multi-warehouse, attachments, Excel/history import, simple mode, UI rounds). Test suite on `main`: 580 collected, 576 passed, 4 skipped (verified 2026-12-12, PostgreSQL 16).  
 **Branch:** `main` (all changes committed to `/workspace`).
 
 ## Tech Stack
@@ -33,9 +33,13 @@ python3 -m venv .venv && source .venv/bin/activate
 # 2. Install deps
 pip install -r requirements.txt
 
-# 3. Apply migrations (DO THIS BEFORE any test run or seed)
+# 3. Prerequisites: PostgreSQL 16 with the btree_gist extension available
+#    (CREATE EXTENSION btree_gist in the target DB / template1), then
+#    apply migrations (DO THIS BEFORE any test run or seed) and collect
+#    static files (some tests render pages that resolve static assets)
 python manage.py makemigrations --noinput
 python manage.py migrate --noinput
+python manage.py collectstatic --noinput
 
 # 4. Run the full test suite (creates a fresh test DB)
 CI=1 python -m pytest -q
@@ -67,14 +71,14 @@ python manage.py seed_demo_data
 | `README.md` | You are here – overview, stack, invariants, setup, deployment, this table. |
 | `AGENTS.md` | AI‑agent rules, cold‑start reading order, safe‑change policies. |
 | `CLAUDE.md` | Concise pointer: read `AGENTS.md` then `docs/CODEBASE_MAP.md`. |
-| `docs/CODEBASE_MAP.md` | Full annotated directory tree, app‑by‑app breakdown, posting‑rule map, trigger map, URL/permission map, 65‑test map, ops/runbook. |
+| `docs/CODEBASE_MAP.md` | Full annotated directory tree, app‑by‑app breakdown, posting‑rule map, trigger map, URL/permission map, test-suite map, ops/runbook. |
 | `docs/hesabb-accounting-architecture-v4.md` | Authoritative spec (P‑01 … P‑25, T‑01 … T‑25). |
 
 ## Running the Test Suite (with trigger changes)
 When you add or modify the migration `apps/ledger/migrations/0002_postgresql_integrity_triggers.py`:
 1. `python manage.py migrate ledger 0001` (roll back)
 2. `python manage.py migrate ledger 0002` (re‑apply)
-3. `CI=1 python -m pytest -q` – all 65 tests must pass.
+3. `CI=1 python -m pytest -q` – the full suite must pass (576 passed, 4 skipped on `main` as of 2026-12-12).
 4. If a test that deletes a draft `JournalEntry` fails, the trigger now permits it; if a test that deletes a posted entry fails, the trigger correctly blocks it.
 
 ## Seed Data
