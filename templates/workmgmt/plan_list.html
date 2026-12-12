@@ -4,6 +4,7 @@
 {% block content %}
 <h1 class="sr-only">کارهای امروز</h1>
 <div class="space-y-4">
+  {% include "components/print_button.html" %}
   <div class="flex flex-wrap gap-2">
     {% if can_manage %}<a href="{% url 'workmgmt:plan_create' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">برنامهٔ کار جدید</a>
     <a href="{% url 'workmgmt:cost_report' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">گزارش هزینهٔ دستمزد</a>{% endif %}

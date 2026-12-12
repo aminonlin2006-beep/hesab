@@ -4,6 +4,7 @@
 {% block content %}
 <h1 class="sr-only">گزارش هزینهٔ دستمزد</h1>
 <div class="space-y-4">
+  {% include "components/print_button.html" %}
   <section class="bg-surface rounded-card border border-line p-4">
     <div class="font-extrabold">هزینهٔ دستمزد به تفکیک محل</div>
     {% for row in report.by_location %}

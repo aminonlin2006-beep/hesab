@@ -121,8 +121,23 @@
       try { sessionStorage.clear(); } catch (_) {}
     });
   });
+  var deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstall = event;
+    document.querySelectorAll('[data-hesabb-install]').forEach((btn) => { btn.hidden = false; });
+  });
+  document.querySelectorAll('[data-hesabb-install]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!deferredInstall) return;
+      deferredInstall.prompt();
+      await deferredInstall.userChoice.catch(() => {});
+      deferredInstall = null;
+      btn.hidden = true;
+    });
+  });
   if ('serviceWorker' in navigator) {
-    var swUrl = (document.body && document.body.getAttribute('data-sw-url')) || '/static/sw.js';
+    var swUrl = (document.body && document.body.getAttribute('data-sw-url')) || '/sw.js';
     window.addEventListener('load', () => navigator.serviceWorker.register(swUrl).catch(() => {}));
   }
 })();

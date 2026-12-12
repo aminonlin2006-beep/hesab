@@ -9,6 +9,8 @@ app_name = "core"
 
 urlpatterns = [
     path("", views.dashboard_view, name="dashboard"),
+    path("sw.js", views.service_worker_view, name="service_worker"),
+    path("offline/", views.offline_view, name="offline"),
     path("login/", views.login_view, name="login"),
     # Phase 3 (B-21): forgot password (email link, 3h validity).
     path("password-reset/", auth_views.PasswordResetView.as_view(

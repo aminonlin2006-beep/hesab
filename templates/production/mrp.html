@@ -4,7 +4,8 @@
 {% block content %}
 <h1 class="sr-only">برنامه‌ریزی مواد و پیشنهاد خرید</h1>
 <div class="space-y-5">
-  <form method="get" class="bg-surface rounded-card border border-line p-4 grid grid-cols-1 lg:grid-cols-4 gap-3">
+  {% include "components/print_button.html" %}
+  <form method="get" class="bg-surface rounded-card border border-line p-4 grid grid-cols-1 lg:grid-cols-4 gap-3 print:hidden">
     <label class="text-[13px]">فرمول ساخت
       <select name="bom" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3">
         {% for bom in boms %}<option value="{{ bom.pk }}">{{ bom }} — {{ bom.product.name }}</option>{% endfor %}
@@ -37,7 +38,7 @@
       </tbody>
     </table>
   </div>
-  <form method="post" class="flex gap-2">
+  <form method="post" class="flex gap-2 print:hidden">
     {% csrf_token %}
     <input type="hidden" name="bom" value="{{ request.GET.bom }}">
     <input type="hidden" name="warehouse" value="{{ request.GET.warehouse }}">

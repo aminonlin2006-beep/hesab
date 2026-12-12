@@ -13,7 +13,8 @@ from apps.core.auth_security import (
     login_is_locked,
     revoke_user_sessions,
 )
-from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest
+from django.contrib.staticfiles import finders
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -281,6 +282,29 @@ def _top_debtors(business, limit: int = 5) -> list[dict]:
     bal = party_balances(business, list(parties))
     rows = sorted(((v, pid) for pid, v in bal.items() if v > 0), reverse=True)[:limit]
     return [{"id": pid, "name": parties[pid].name, "amount": fa_money(v, business.display_currency)} for v, pid in rows]
+
+
+@require_GET
+def service_worker_view(request: HttpRequest) -> HttpResponse:
+    """Serve the service worker from the root so its scope covers the app.
+
+    A worker under /static/ can only control /static/ pages, which made
+    the old registration useless for the app shell. The worker itself
+    caches static assets only (see static/sw.js).
+    """
+    path = finders.find("sw.js")
+    if not path:
+        raise Http404
+    response = FileResponse(open(path, "rb"), content_type="application/javascript")
+    response["Service-Worker-Allowed"] = "/"
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
+@require_GET
+def offline_view(request: HttpRequest) -> HttpResponse:
+    """Static offline fallback precached by the service worker (no user data)."""
+    return render(request, "offline.html")
 
 
 @login_required

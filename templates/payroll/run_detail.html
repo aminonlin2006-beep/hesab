@@ -4,9 +4,10 @@
 {% block content %}
 <h1 class="sr-only">لیست حقوق ماهانه</h1>
 <div class="space-y-5">
+  {% include "components/print_button.html" %}
   <div class="flex flex-wrap items-center justify-between gap-3">
     <p class="text-ink-soft">وضعیت: {{ run.get_status_display }} · جمع خالص: {{ totals.net|fa_money }}</p>
-    <form method="post" class="flex gap-2">
+    <form method="post" class="flex gap-2 print:hidden">
       {% csrf_token %}
       {% if run.status == "draft" %}
         <button name="action" value="post" class="min-h-[44px] px-4 rounded-cta bg-brand-600 text-white font-bold">ثبت قطعی و سند حسابداری</button>
@@ -50,7 +51,7 @@
   </div>
 
   {% if run.status == "draft" and run.kind == "monthly" %}
-  <form method="post" class="bg-surface rounded-card border border-line p-4 space-y-3">
+  <form method="post" class="bg-surface rounded-card border border-line p-4 space-y-3 print:hidden">
     {% csrf_token %}
     <p class="font-bold">کارکرد و مرخصی و فوق‌العاده‌ها</p>
     <p class="text-ink-soft text-[13px]">مرخصی استحقاقی با مزد است؛ استعلاجی فقط با درصد پارامتر سال پرداخت می‌شود (پیش‌فرض صفر و نامطمئن) و مرخصی بدون حقوق مزد ندارد. ذخیرهٔ عیدی و سنوات ماهانه خودکار در سند می‌نشیند. فوق‌العادهٔ شب‌کاری برای کارگر نوبتی اضافه نمی‌شود.</p>
@@ -79,7 +80,7 @@
   <div class="bg-surface rounded-card border border-line p-4 space-y-3">
     <p class="font-bold">پرداخت از صندوق و بانک و بستن پرداختنی‌ها</p>
     <p class="text-ink-soft text-[13px]">ماندهٔ خالص: {{ remaining.net|fa_money }} · بیمه: {{ remaining.insurance|fa_money }} · مالیات: {{ remaining.tax|fa_money }}</p>
-    <form method="post" class="flex flex-wrap gap-2">
+    <form method="post" class="flex flex-wrap gap-2 print:hidden">
       {% csrf_token %}
       <select name="kind" class="min-h-[44px] rounded-field border border-line px-3">
         <option value="net">پرداخت خالص حقوق</option>
@@ -92,7 +93,7 @@
       <button name="action" value="pay" class="min-h-[44px] px-4 rounded-cta bg-brand-600 text-white font-bold">ثبت پرداخت کامل مانده</button>
     </form>
     {% for payment in payments %}
-    <form method="post" class="flex items-center gap-2 text-[13px]">
+    <form method="post" class="flex items-center gap-2 text-[13px] print:hidden">
       {% csrf_token %}
       <span>{{ payment.get_kind_display }} — {{ payment.amount_rial|fa_money }} — {{ payment.financial_account }} — {{ payment.status }}</span>
       {% if payment.status == "posted" %}<button name="action" value="reverse_payment" class="min-h-[44px] px-3 rounded-cta border border-line font-bold">برگشت پرداخت</button><input type="hidden" name="payment" value="{{ payment.pk }}">{% endif %}
@@ -103,7 +104,7 @@
     <p class="font-bold">پیوند دستمزد کارت تولید به فیش حقوق</p>
     {% for warning in labor_warnings %}<p class="text-[13px]">{{ warning }}</p>{% endfor %}
     {% for link in labor_links %}<p class="text-[13px]">کارت تولید {{ link.production_order_id }} ← فیش {{ link.payslip.employee.full_name }}: {{ link.amount_rial|fa_money }}</p>{% endfor %}
-    <form method="post" class="flex flex-wrap gap-2">
+    <form method="post" class="flex flex-wrap gap-2 print:hidden">
       {% csrf_token %}
       <select name="production_order" class="min-h-[44px] rounded-field border border-line px-3">
         {% for order in production_orders %}<option value="{{ order.pk }}">کارت {{ order.pk }} — دستمزد دستی {{ order.labor_rial|fa_money }}</option>{% endfor %}

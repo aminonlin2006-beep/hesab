@@ -4,13 +4,14 @@
 {% block content %}
 <h1 class="sr-only">برنامهٔ کار</h1>
 <div class="space-y-4">
+  {% include "components/print_button.html" %}
   <section class="bg-surface rounded-card border border-line p-4">
     <div class="font-extrabold text-[17px]">{{ plan.title|default:plan.work_type.name }}</div>
     <div class="text-ink-soft text-[13px] mt-1">{{ jalali|fa_digits }} · {{ plan.location.name }} · {{ plan.work_type.name }} · سرکارگر: {{ plan.supervisor }} · {{ plan.get_status_display }}{% if plan.is_confirmed %} · کارکرد تأییدشده{% endif %}</div>
     {% if plan.note %}<p class="mt-2 text-[14px]">{{ plan.note }}</p>{% endif %}
   </section>
   {% if not plan.is_confirmed %}
-  <form method="post" class="bg-surface rounded-card border border-line p-4 space-y-3">
+  <form method="post" class="bg-surface rounded-card border border-line p-4 space-y-3 print:hidden">
     {% csrf_token %}
     <fieldset><legend class="text-[13px] font-bold mb-2">حاضران (ثبت گروهی)</legend>
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
@@ -27,7 +28,7 @@
     </div>
   </form>
   {% if can_manage and plan.status != 'planned' %}
-  <form method="post">{% csrf_token %}
+  <form method="post" class="print:hidden">{% csrf_token %}
     <button name="action" value="confirm" class="min-h-[44px] px-4 rounded-cta bg-brand-600 text-white font-bold">تأیید کارکرد برای حقوق</button>
   </form>
   {% endif %}

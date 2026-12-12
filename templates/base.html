@@ -6,6 +6,12 @@
   <meta name="htmx-config" content='{"timeout": 30000, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
   <title>{% block title %}حساب — سامانه حسابداری{% endblock %}</title>
   <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
+  <meta name="theme-color" content="#1e1b4b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="حساب">
+  <link rel="apple-touch-icon" href="{% static 'icons/apple-touch-icon.png' %}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{% static 'icons/icon-192.png' %}">
   <link rel="preload" href="{% static 'fonts/vazirmatn/Vazirmatn-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{% static 'fonts/vazirmatn/Vazirmatn-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
@@ -24,7 +30,7 @@
     @media (min-width:1024px){#hesabb-toast-root{bottom:24px;}}
   </style>
 </head>
-<body class="min-h-screen bg-bg text-ink antialiased" data-sw-url="{% static 'sw.js' %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' x-data="hesabbShell()">
+<body class="min-h-screen bg-bg text-ink antialiased" data-sw-url="{% url 'core:service_worker' %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' x-data="hesabbShell()">
   {% if not public_view %}<a href="#main" class="hesabb-skip">پرش به محتوا</a>{% endif %}
   {% if request.user.is_authenticated and not public_view %}
     {{ nav_sections|json_script:"hesabb-nav-sections" }}

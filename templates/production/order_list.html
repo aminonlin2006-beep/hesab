@@ -4,6 +4,7 @@
 {% block content %}
 <h1 class="sr-only">کارت‌های تولید</h1>
 <div class="space-y-5">
+  {% include "components/print_button.html" %}
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'production:order_create' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">کارت تولید جدید</a>
     <a href="{% url 'production:bom_list' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta border border-line font-bold">فرمول‌های ساخت</a>

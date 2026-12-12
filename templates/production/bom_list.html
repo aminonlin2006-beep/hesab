@@ -4,6 +4,7 @@
 {% block content %}
 <h1 class="sr-only">فرمول‌های ساخت</h1>
 <div class="space-y-5">
+  {% include "components/print_button.html" %}
   <a href="{% url 'production:bom_create' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">فرمول ساخت جدید</a>
   <div class="bg-surface rounded-card border border-line divide-y divide-line">
     {% for bom in boms %}

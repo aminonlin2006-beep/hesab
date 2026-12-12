@@ -4,7 +4,8 @@
 {% block content %}
 <h1 class="sr-only">لیست حقوق ماهانه</h1>
 <div class="space-y-5">
-  <form method="post" class="bg-surface rounded-card border border-line p-4 grid grid-cols-2 lg:grid-cols-5 gap-3">
+  {% include "components/print_button.html" %}
+  <form method="post" class="bg-surface rounded-card border border-line p-4 grid grid-cols-2 lg:grid-cols-5 gap-3 print:hidden">
     {% csrf_token %}
     <label class="text-[13px]">سال شمسی<input name="year" inputmode="numeric" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
     <label class="text-[13px]">ماه<input name="month" inputmode="numeric" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>

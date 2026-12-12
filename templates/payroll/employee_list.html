@@ -4,6 +4,7 @@
 {% block content %}
 <h1 class="sr-only">کارمندان</h1>
 <div class="space-y-5">
+  {% include "components/print_button.html" %}
   <a href="{% url 'payroll:employee_create' %}" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">+ کارمند جدید</a>
   <div class="bg-surface rounded-card border border-line divide-y divide-line">
     {% for row in rows %}
