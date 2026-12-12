@@ -1,4 +1,4 @@
-"""Assistant UI (phase 19): draft only, posting stays with the user."""
+"""Assistant UI (phases 19-20): draft only, posting stays with the user."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from apps.assistant.services import (
     AiUnavailable,
     confirm_draft,
     create_draft,
+    create_draft_from_image,
     discard_draft,
     provider_configured,
 )
@@ -22,6 +23,8 @@ from apps.commerce.models import Party
 from apps.core.context_processors import get_request_business
 from apps.core.modules import module_disabled_response
 from apps.inventory.models import Item
+from apps.ledger.models import Account
+from apps.treasury.models import FinancialAccount
 
 
 def _business(request: HttpRequest):
@@ -39,13 +42,26 @@ def draft_create_view(request: HttpRequest) -> HttpResponse:
     if closed is not None:
         return closed
     if request.method == "POST":
+        kind = request.POST.get("kind", AiDraft.KIND_SALES)
+        consent = request.POST.get("consent") == "on"
         try:
-            draft = create_draft(
-                business=business,
-                actor=request.user,
-                text=request.POST.get("text", ""),
-                consent=request.POST.get("consent") == "on",
-            )
+            if request.FILES.get("image"):
+                draft = create_draft_from_image(
+                    business=business,
+                    actor=request.user,
+                    upload=request.FILES["image"],
+                    consent=consent,
+                    kind=kind,
+                    keep_image=request.POST.get("keep_image") == "on",
+                )
+            else:
+                draft = create_draft(
+                    business=business,
+                    actor=request.user,
+                    text=request.POST.get("text", ""),
+                    consent=consent,
+                    kind=kind,
+                )
         except (ValidationError, AiUnavailable, AiProviderError) as exc:
             messages.error(request, str(exc))
             return redirect("assistant:draft_create")
@@ -87,6 +103,23 @@ def draft_detail_view(request: HttpRequest, draft_id: int) -> HttpResponse:
                 discard_draft(draft=draft, actor=request.user)
                 messages.success(request, "پیش‌نویس کنار گذاشته شد.")
                 return redirect("assistant:draft_list")
+            if draft.kind == AiDraft.KIND_EXPENSE:
+                tx = confirm_draft(
+                    draft=draft,
+                    actor=request.user,
+                    party_id=int(request.POST.get("party_id") or 0),
+                    amount_rial=int(request.POST.get("amount_rial") or 0),
+                    account_id=int(request.POST.get("account_id") or 0),
+                    financial_account_id=int(
+                        request.POST.get("financial_account_id") or 0
+                    ),
+                    description=request.POST.get("description", ""),
+                )
+                messages.success(
+                    request,
+                    "سند هزینهٔ پیش‌نویس ساخته شد؛ ثبت قطعی آن با خودتان است.",
+                )
+                return redirect("treasury:tx_detail", tx_id=tx.pk)
             lines = []
             for index in range(len(draft.parsed.get("lines", []))):
                 qty = request.POST.get(f"qty_{index}", "0")
@@ -114,6 +147,13 @@ def draft_detail_view(request: HttpRequest, draft_id: int) -> HttpResponse:
         return redirect("commerce:invoice_detail", invoice_id=invoice.pk)
     parties = Party.objects.filter(business=business, is_active=True).order_by("name")
     items = Item.objects.filter(business=business, is_active=True).order_by("name")
+    accounts = Account.objects.filter(
+        business=business, is_postable=True, is_active=True,
+        code__startswith="61",
+    ).order_by("code")
+    financial_accounts = FinancialAccount.objects.filter(
+        business=business, is_active=True
+    ).order_by("name")
     rows = [
         {**line, "qty": (line.get("qty_milli") or 0) / 1000}
         for line in draft.parsed.get("lines", [])
@@ -121,5 +161,8 @@ def draft_detail_view(request: HttpRequest, draft_id: int) -> HttpResponse:
     return render(
         request,
         "assistant/draft_detail.html",
-        {"draft": draft, "rows": rows, "parties": parties, "items": items},
+        {
+            "draft": draft, "rows": rows, "parties": parties, "items": items,
+            "accounts": accounts, "financial_accounts": financial_accounts,
+        },
     )

@@ -1,20 +1,31 @@
 {% extends "base.html" %}
-{% block title %}پیش‌فاکتور از متن{% endblock %}
+{% block title %}پیش‌نویس دستیار{% endblock %}
 {% block content %}
 <div class="space-y-4">
   {% include "components/print_button.html" %}
-  <h1 class="text-lg font-bold">پیش‌فاکتور فروش از متن</h1>
+  <h1 class="text-lg font-bold">پیش‌نویس از متن یا تصویر</h1>
   <p class="text-ink-soft text-[14px]">دستیار فقط پیش‌نویس می‌سازد؛ هیچ سندی بدون تأیید و ثبت خودتان قطعی نمی‌شود.</p>
   {% if not configured %}
   <p class="bg-surface rounded-card border border-line p-4 text-[14px]">کلید API دستیار تنظیم نشده است؛ مدیر سرور باید آن را در محیط سرور بگذارد. فروش و ثبت دستی بدون تغییر ادامه دارد.</p>
   {% endif %}
-  <form method="post" class="bg-surface rounded-card border border-line p-4 space-y-4">
+  <form method="post" enctype="multipart/form-data" class="bg-surface rounded-card border border-line p-4 space-y-4">
     {% csrf_token %}
-    <label class="block text-[14px] font-bold">متن پیش‌فاکتور
-      <textarea name="text" rows="4" class="mt-2 w-full rounded-cta border border-line p-3" placeholder="مثلاً: فروش به آقای احمدی، نهال گلدانی ۱۰ عدد هر عدد ۱۲۰۰۰۰ تومان"></textarea>
+    <label class="block text-[14px] font-bold">نوع پیش‌نویس
+      <select name="kind" class="mt-2 w-full min-h-[44px] rounded-cta border border-line p-2">
+        <option value="sales">پیش‌فاکتور فروش</option>
+        <option value="purchase">پیش‌فاکتور خرید</option>
+        <option value="expense">پیش‌نویس هزینه</option>
+      </select>
     </label>
-    <p class="text-ink-soft text-[13px]">چه چیزی فرستاده می‌شود: فقط همین متن و نام اشخاص و کالاهای این کسب‌وکار، به ارائه‌دهنده‌ای که کلیدش را خودتان گذاشته‌اید. مانده‌ها، سندها و دادهٔ مالی دیگر فرستاده نمی‌شود.</p>
-    <label class="flex items-start gap-2 min-h-[44px] text-[14px]"><input type="checkbox" name="consent" class="w-5 h-5 mt-0.5"><span>رضایت می‌دهم متن بالا و نام اشخاص و کالاها برای ساخت پیش‌نویس به ارائه‌دهندهٔ هوش مصنوعی فرستاده شود.</span></label>
+    <label class="block text-[14px] font-bold">متن
+      <textarea name="text" rows="4" class="mt-2 w-full rounded-cta border border-line p-3" placeholder="مثلاً: خرید از آقای احمدی، نهال گلدانی ۱۰ عدد هر عدد ۱۲۰۰۰۰"></textarea>
+    </label>
+    <label class="block text-[14px] font-bold">یا تصویر فاکتور (JPEG/PNG/WebP، حداکثر ۵ مگابایت)
+      <input type="file" name="image" accept="image/jpeg,image/png,image/webp" class="mt-2 w-full min-h-[44px] rounded-cta border border-line p-2">
+    </label>
+    <label class="flex items-start gap-2 min-h-[44px] text-[14px]"><input type="checkbox" name="keep_image" class="w-5 h-5 mt-0.5"><span>تصویر را نگه دار؛ در غیر این صورت پس از پردازش حذف می‌شود و ذخیره نمی‌شود.</span></label>
+    <p class="text-ink-soft text-[13px]">چه چیزی فرستاده می‌شود: فقط همین متن یا تصویر و نام اشخاص و کالاها و حساب‌های هزینهٔ این کسب‌وکار، به ارائه‌دهنده‌ای که کلیدش را خودتان گذاشته‌اید. مانده‌ها، سندها و دادهٔ مالی دیگر فرستاده نمی‌شود.</p>
+    <label class="flex items-start gap-2 min-h-[44px] text-[14px]"><input type="checkbox" name="consent" class="w-5 h-5 mt-0.5"><span>رضایت می‌دهم متن یا تصویر بالا و نام اشخاص و کالاها و حساب‌های هزینه برای ساخت پیش‌نویس به ارائه‌دهندهٔ هوش مصنوعی فرستاده شود.</span></label>
     <button type="submit" class="inline-flex min-h-[44px] items-center px-4 rounded-cta bg-brand-600 text-white font-bold">ساخت پیش‌نویس</button>
   </form>
 </div>
