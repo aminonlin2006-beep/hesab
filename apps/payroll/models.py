@@ -61,8 +61,9 @@ class PayrollParameter(models.Model):
     employer_insurance_exempt = models.BooleanField(
         "معافیت سهم کارفرما (فقط پس از استعلام شعبه)", default=False
     )
-    # Phase 10 parameters. Sources/uncertainty: docs/payroll-decision.md
-    # (labour-law text as summarised in the next digest, secondary tier).
+    # Phase 10 parameters. Sources: docs/payroll-decision.md (official
+    # labour-law and Eid-law text; insurance inclusion per circular 4195).
+    # Open items keep their uncertain labels below.
     overtime_percent = models.PositiveIntegerField("فوق‌العادهٔ اضافه‌کاری ٪ (مادهٔ ۵۹)", default=40)
     night_percent = models.PositiveIntegerField("فوق‌العادهٔ شب‌کاری غیرنوبتی ٪ (مادهٔ ۵۸)", default=35)
     holiday_percent = models.PositiveIntegerField("فوق‌العادهٔ تعطیل/جمعه‌کاری ٪ (مادهٔ ۶۲)", default=40)
@@ -87,9 +88,9 @@ class PayrollParameter(models.Model):
         help_text="در منابع موجود قاعدهٔ قطعی پرداخت کارفرما در استعلاجی نیست؛ "
         "پیش‌فرض صفر یعنی روز استعلاجی مزد ندارد تا پارامتر صریح شود.",
     )
-    # Phase 12 parameters. Sources/uncertainty: docs/payroll-decision.md
-    # (labour-law arts. 55/56/24/31/66/71 and tax art. 91(5) as summarised
-    # in the next digest, secondary tier; not independently confirmed).
+    # Phase 12 parameters. Sources: docs/payroll-decision.md (official
+    # labour-law arts. 55/56/24/31/66 and tax art. 91(5); insurance
+    # inclusion per circular 4195). Open items keep uncertain labels.
     shift_morning_evening_percent = models.DecimalField(
         "نوبت‌کاری صبح و عصر ٪ مزد مبنا (مادهٔ ۵۶)", max_digits=5, decimal_places=2,
         default="10.00",
@@ -123,7 +124,7 @@ class PayrollParameter(models.Model):
         "سنوات پایان کار معاف از مالیات است (مادهٔ ۹۱ بند ۵)", default=True
     )
     severance_insurable = models.BooleanField(
-        "سنوات پایان کار مشمول بیمه است (پیش‌فرض غیرمشمول)", default=False
+        "سنوات پایان کار مشمول بیمه است (بخشنامهٔ ۴۱۹۵: غیرمشمول)", default=False
     )
     leave_carryover_max_days = models.PositiveIntegerField(
         "سقف ذخیرهٔ مرخصی سالانه (روز، مادهٔ ۶۶)", default=9,
@@ -133,7 +134,7 @@ class PayrollParameter(models.Model):
         "بازخرید مرخصی معاف از مالیات است (مادهٔ ۹۱ بند ۵)", default=True
     )
     leave_buyout_insurable = models.BooleanField(
-        "بازخرید مرخصی مشمول بیمه است (پیش‌فرض غیرمشمول)", default=False
+        "بازخرید مرخصی مشمول بیمه است (بخشنامهٔ ۴۱۹۵: غیرمشمول)", default=False
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
