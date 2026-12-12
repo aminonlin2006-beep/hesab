@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}برنامهٔ کار جدید{% endblock %}
+{% block content %}
+<h1 class="sr-only">برنامهٔ کار جدید</h1>
+<form method="post" class="bg-surface rounded-card border border-line p-4 grid grid-cols-1 lg:grid-cols-3 gap-3">
+  {% csrf_token %}
+  <label class="text-[13px]">تاریخ کار (شمسی)<input name="date" placeholder="1405/09/22" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">محل کار<input name="location" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">نوع کار<input name="work_type" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">عنوان<input name="title" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">سرکارگر<select name="supervisor" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3">
+    {% for m in supervisors %}<option value="{{ m.user_id }}">{{ m.user }}</option>{% endfor %}
+  </select></label>
+  <label class="text-[13px]">توضیح<input name="note" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <fieldset class="lg:col-span-3"><legend class="text-[13px] font-bold mb-2">کارگران</legend>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+    {% for employee in employees %}
+      <label class="flex items-center gap-2 min-h-[44px] text-[14px]"><input type="checkbox" name="employees" value="{{ employee.pk }}" class="w-5 h-5">{{ employee.full_name }}</label>
+    {% empty %}<p class="text-ink-soft">کارمند فعالی نیست؛ اول در بخش حقوق کارمند بسازید.</p>{% endfor %}
+    </div>
+  </fieldset>
+  <button class="min-h-[44px] rounded-cta bg-brand-600 text-white font-bold">ساخت برنامه</button>
+</form>
+{% endblock %}

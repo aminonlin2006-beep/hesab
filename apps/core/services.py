@@ -39,6 +39,7 @@ EDITABLE_BUSINESS_SETTINGS: tuple[str, ...] = (
     "modian_certificate_declared",
     "payroll_enabled",
     "production_enabled",
+    "work_management_enabled",
     "modules",
 )
 
@@ -60,6 +61,7 @@ SETTING_LABELS: dict[str, str] = {
     "modian_certificate_declared": "اعلام داشتن گواهی مؤدیان",
     "payroll_enabled": "حقوق و دستمزد",
     "production_enabled": "تولید و بهای تمام‌شده",
+    "work_management_enabled": "مدیریت کار و کارگر",
     "modules": "ماژول‌ها",
     "logo": "لوگوی کسب‌وکار",
 }

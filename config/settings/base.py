@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "apps.reporting",
     "apps.payroll",
     "apps.production",
+    "apps.workmgmt",
 ]
 
 MIDDLEWARE = [

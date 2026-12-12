@@ -168,6 +168,12 @@ class Business(models.Model):
     production_enabled = models.BooleanField(
         "تولید و بهای تمام‌شده روشن است", default=True
     )
+    # Phase 17: work management master switch, default OFF (new module).
+    # Off hides the section and closes its pages; plans and confirmed
+    # attendance already linked to payroll stay untouched.
+    work_management_enabled = models.BooleanField(
+        "مدیریت کار و کارگر روشن است", default=False
+    )
     auto_settle = models.BooleanField(
         "تسویهٔ خودکار دریافت و پرداخت با قدیمی‌ترین فاکتور", default=False
     )

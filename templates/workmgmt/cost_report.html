@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load hesabb_tags %}
+{% block title %}گزارش هزینهٔ دستمزد{% endblock %}
+{% block content %}
+<h1 class="sr-only">گزارش هزینهٔ دستمزد</h1>
+<div class="space-y-4">
+  <section class="bg-surface rounded-card border border-line p-4">
+    <div class="font-extrabold">هزینهٔ دستمزد به تفکیک محل</div>
+    {% for row in report.by_location %}
+      <div class="flex items-center justify-between min-h-[44px] border-b border-line last:border-0"><span class="font-bold">{{ row.plan__location__name }}</span><span>{{ row.cost_rial|fa_digits }} ریال</span></div>
+    {% empty %}<p class="text-ink-soft mt-2">هنوز کارکرد تأییدشده‌ای به لیست حقوق وصل نشده است.</p>{% endfor %}
+  </section>
+  <section class="bg-surface rounded-card border border-line p-4">
+    <div class="font-extrabold">هزینهٔ دستمزد به تفکیک نوع کار</div>
+    {% for row in report.by_type %}
+      <div class="flex items-center justify-between min-h-[44px] border-b border-line last:border-0"><span class="font-bold">{{ row.plan__work_type__name }}</span><span>{{ row.cost_rial|fa_digits }} ریال</span></div>
+    {% empty %}<p class="text-ink-soft mt-2">داده‌ای نیست.</p>{% endfor %}
+    <div class="flex items-center justify-between min-h-[44px] font-extrabold"><span>جمع</span><span>{{ report.total_rial|fa_digits }} ریال</span></div>
+  </section>
+</div>
+{% endblock %}
