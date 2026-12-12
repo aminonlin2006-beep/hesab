@@ -160,8 +160,13 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
         kind = ""
     query = (request.GET.get("q") or "").strip()[:150]
     if query:
+        from apps.core.listing import persian_search_expr
+        from apps.core.types import normalize_search_text
+
         code = normalize_digits(query)
-        items = items.filter(Q(name__icontains=query) | Q(code__icontains=code) | Q(barcode=code))
+        items = items.annotate(_norm_name=persian_search_expr("name")).filter(
+            Q(_norm_name__icontains=normalize_search_text(query)) | Q(code__icontains=code) | Q(barcode=code)
+        )
     from apps.core.listing import paginate_list
 
     page_obj, pagination = paginate_list(request, items)
