@@ -15,15 +15,28 @@ from apps.core.form_inputs import parse_form_date
 from apps.core.services import extract_client_ip, require_business_permission
 from apps.core.types import gregorian_to_jalali, today_tehran
 from apps.payroll.exports import build_dsk_export, build_tax_report_csv, dsk_problems, insured_slips
-from apps.payroll.models import Employee, PayrollParameter, PayrollRun, WorkshopProfile
+from apps.payroll.models import (
+    Employee,
+    PayrollParameter,
+    PayrollPayment,
+    PayrollRun,
+    WorkshopProfile,
+)
 from apps.payroll.services import (
     PERM_PAYROLL,
+    build_eid_run,
     build_run,
     get_or_create_parameter,
-    post_run,
+    link_production_labor,
+    pay_run_obligation,
+    production_labor_warning,
+    reverse_payment,
     reverse_run,
+    run_remaining,
     run_totals,
 )
+from apps.production.models import ProductionOrder
+from apps.treasury.models import FinancialAccount
 
 
 class EmployeeForm(forms.ModelForm):
@@ -82,7 +95,19 @@ def run_list_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
-    if request.method == "POST":
+    if request.method == "POST" and request.POST.get("action") == "eid":
+        try:
+            run = build_eid_run(
+                business=business, actor=request.user,
+                year=int(request.POST.get("year") or 0),
+                effective_date=parse_form_date(request.POST.get("effective_date"), label="تاریخ سند"),
+            )
+        except (ValueError, ValidationError) as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "لیست عیدی و پاداش پایان سال ساخته شد.")
+            return redirect("payroll:run_detail", run_id=run.pk)
+    elif request.method == "POST":
         try:
             run = build_run(
                 business=business,
@@ -117,6 +142,48 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
             if action == "post":
                 post_run(run=run, actor=request.user)
                 messages.success(request, "لیست حقوق ثبت قطعی شد و سند حسابداری آن ساخته شد.")
+            elif action == "pay":
+                account = get_object_or_404(
+                    FinancialAccount, pk=request.POST.get("financial_account"), business=business
+                )
+                pay_run_obligation(
+                    run=run, actor=request.user, kind=request.POST.get("kind") or "",
+                    financial_account=account, effective_date=today_tehran(),
+                )
+                messages.success(request, "پرداخت ثبت شد و ماندهٔ پرداختنی بسته شد.")
+            elif action == "reverse_payment":
+                payment = get_object_or_404(PayrollPayment, pk=request.POST.get("payment"), run=run)
+                reverse_payment(payment=payment, actor=request.user,
+                                effective_date=today_tehran(), reason="برگشت پرداخت حقوق")
+                messages.success(request, "پرداخت برگشت خورد.")
+            elif action == "link_labor":
+                order = get_object_or_404(
+                    ProductionOrder, pk=request.POST.get("production_order"), business=business
+                )
+                slip = get_object_or_404(run.payslips, pk=request.POST.get("payslip"))
+                link_production_labor(
+                    production_order=order, payslip=slip, actor=request.user,
+                    amount_rial=int(request.POST.get("amount_rial") or 0),
+                )
+                messages.success(request, "دستمزد کارت تولید به فیش پیوند خورد.")
+            elif action == "rebuild":
+                attendance = {}
+                for slip in run.payslips.select_related("employee"):
+                    eid = slip.employee_id
+                    attendance[eid] = {
+                        "days_worked": int(request.POST.get(f"att_{eid}_days") or run.days_in_month),
+                        "overtime_hours_milli": int(float(request.POST.get(f"att_{eid}_overtime") or 0) * 1000),
+                        "night_hours_milli": int(float(request.POST.get(f"att_{eid}_night") or 0) * 1000),
+                        "holiday_days": int(request.POST.get(f"att_{eid}_holiday") or 0),
+                        "paid_leave_days": int(request.POST.get(f"att_{eid}_paid_leave") or 0),
+                        "sick_leave_days": int(request.POST.get(f"att_{eid}_sick") or 0),
+                        "unpaid_leave_days": int(request.POST.get(f"att_{eid}_unpaid") or 0),
+                    }
+                build_run(business=business, actor=request.user, year=run.year,
+                          month=run.month, days_in_month=run.days_in_month,
+                          effective_date=run.effective_date,
+                          attendance_by_employee=attendance)
+                messages.success(request, "کارکرد و فوق‌العاده‌ها اعمال و لیست بازسازی شد.")
             elif action == "reverse":
                 reverse_run(
                     run=run, actor=request.user, effective_date=today_tehran(),
@@ -134,6 +201,14 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
             "payslips": run.payslips.select_related("employee"),
             "totals": run_totals(run),
             "dsk_problems": dsk_problems(run, profile, insured_slips(run)),
+            "financial_accounts": FinancialAccount.objects.filter(business=business, is_active=True),
+            "payments": run.payments.select_related("financial_account"),
+            "remaining": {k: run_remaining(run, k) for k in ("net", "insurance", "tax")},
+            "production_orders": ProductionOrder.objects.filter(business=business).order_by("-id")[:50],
+            "labor_links": [link for slip in run.payslips.all()
+                            for link in slip.production_labor_links.select_related("production_order")],
+            "labor_warnings": [w for order in ProductionOrder.objects.filter(business=business)
+                               if (w := production_labor_warning(order))],
         },
     )
 
@@ -178,6 +253,10 @@ class PayrollParameterForm(forms.ModelForm):
             "child_monthly_rial", "employee_insurance_percent",
             "employer_insurance_percent", "unemployment_percent",
             "insurance_cap_multiple", "employer_insurance_exempt",
+            "overtime_percent", "night_percent", "holiday_percent",
+            "monthly_hours_divisor", "eid_days", "eid_cap_days",
+            "eid_tax_exempt_rial", "eid_excess_insurable",
+            "annual_paid_leave_days", "sick_paid_percent",
         ]
 
 

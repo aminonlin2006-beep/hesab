@@ -61,6 +61,32 @@ class PayrollParameter(models.Model):
     employer_insurance_exempt = models.BooleanField(
         "معافیت سهم کارفرما (فقط پس از استعلام شعبه)", default=False
     )
+    # Phase 10 parameters. Sources/uncertainty: docs/payroll-decision.md
+    # (labour-law text as summarised in the next digest, secondary tier).
+    overtime_percent = models.PositiveIntegerField("فوق‌العادهٔ اضافه‌کاری ٪ (مادهٔ ۵۹)", default=40)
+    night_percent = models.PositiveIntegerField("فوق‌العادهٔ شب‌کاری غیرنوبتی ٪ (مادهٔ ۵۸)", default=35)
+    holiday_percent = models.PositiveIntegerField("فوق‌العادهٔ تعطیل/جمعه‌کاری ٪ (مادهٔ ۶۲)", default=40)
+    monthly_hours_divisor = models.PositiveIntegerField(
+        "مبنای ساعات ماهانهٔ مزد ساعتی (نامطمئن؛ از مثال پژوهش ۲۲۰)", default=220,
+        help_text="مزد ساعتی = مزد ماهانه ÷ این عدد. در منابع رسمی قطعی نشده و قابل‌ویرایش است.",
+    )
+    eid_days = models.PositiveIntegerField("عیدی: روزهای آخرین مزد (قانون ۱۳۷۰)", default=60)
+    eid_cap_days = models.PositiveIntegerField("عیدی: سقف روزهای حداقل مزد", default=90)
+    eid_tax_exempt_rial = models.BigIntegerField(
+        "معافیت مالیاتی عیدی (۱/۱۲ معافیت مادهٔ ۸۴)", default=400_000_000
+    )
+    eid_excess_insurable = models.BooleanField(
+        "مازاد عیدی بر سقف مشمول بیمه است (مورد اختلاف منابع؛ نامطمئن)", default=False,
+        help_text="عیدی تا سقف قانونی غیرمشمول است؛ شمول مازاد در منابع ثانویه مورد اختلاف است.",
+    )
+    annual_paid_leave_days = models.PositiveIntegerField(
+        "مرخصی استحقاقی سالانه (روز کاری، مادهٔ ۶۴)", default=26
+    )
+    sick_paid_percent = models.PositiveIntegerField(
+        "درصد پرداخت کارفرما در مرخصی استعلاجی (نامطمئن؛ پیش‌فرض صفر)", default=0,
+        help_text="در منابع موجود قاعدهٔ قطعی پرداخت کارفرما در استعلاجی نیست؛ "
+        "پیش‌فرض صفر یعنی روز استعلاجی مزد ندارد تا پارامتر صریح شود.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -174,7 +200,12 @@ class PayrollRun(models.Model):
         (STATUS_REVERSED, "برگشت‌خورده"),
     ]
 
+    KIND_MONTHLY = "monthly"
+    KIND_EID = "eid"
+    KIND_CHOICES = [(KIND_MONTHLY, "ماهانه"), (KIND_EID, "عیدی و پاداش پایان سال")]
+
     business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="payroll_runs")
+    kind = models.CharField("نوع لیست", max_length=10, choices=KIND_CHOICES, default=KIND_MONTHLY)
     parameter = models.ForeignKey(PayrollParameter, on_delete=models.PROTECT, related_name="runs")
     year = models.PositiveIntegerField("سال")
     month = models.PositiveIntegerField("ماه")
@@ -192,7 +223,7 @@ class PayrollRun(models.Model):
         ordering = ["-year", "-month"]
         constraints = [
             models.UniqueConstraint(
-                fields=["business", "year", "month"],
+                fields=["business", "year", "month", "kind"],
                 condition=~Q(status="reversed"),
                 name="payroll_run_business_period_uniq",
             ),
@@ -232,6 +263,20 @@ class Payslip(models.Model):
     tax_rial = models.BigIntegerField(default=0)
     other_deductions_rial = models.BigIntegerField(default=0)
     net_rial = models.BigIntegerField(default=0)
+    # Phase 10 attendance + premiums snapshot (hours in milli-hours).
+    overtime_hours_milli = models.BigIntegerField(default=0)
+    night_hours_milli = models.BigIntegerField(default=0)
+    holiday_days = models.PositiveIntegerField(default=0)
+    paid_leave_days = models.PositiveIntegerField(default=0)
+    sick_leave_days = models.PositiveIntegerField(default=0)
+    unpaid_leave_days = models.PositiveIntegerField(default=0)
+    overtime_rial = models.BigIntegerField(default=0)
+    night_rial = models.BigIntegerField(default=0)
+    holiday_rial = models.BigIntegerField(default=0)
+    # Monthly Eid reserve accrued this month (not paid, not in gross/net).
+    eid_accrual_rial = models.BigIntegerField(default=0)
+    # Eid run only: Eid amount paid in this slip.
+    eid_rial = models.BigIntegerField(default=0)
 
     class Meta:
         ordering = ["employee__last_name", "employee__first_name"]
@@ -242,3 +287,63 @@ class Payslip(models.Model):
     @property
     def employer_cost_rial(self) -> int:
         return self.gross_rial + self.employer_insurance_rial + self.unemployment_rial
+
+
+class PayrollPayment(models.Model):
+    """Treasury payment closing a posted run obligation (2107/2108/2109)."""
+
+    KIND_NET = "net"
+    KIND_INSURANCE = "insurance"
+    KIND_TAX = "tax"
+    KIND_CHOICES = [
+        (KIND_NET, "پرداخت خالص حقوق"),
+        (KIND_INSURANCE, "واریز حق بیمه"),
+        (KIND_TAX, "واریز مالیات حقوق"),
+    ]
+    STATUS_POSTED = "posted"
+    STATUS_REVERSED = "reversed"
+
+    run = models.ForeignKey(PayrollRun, on_delete=models.PROTECT, related_name="payments")
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    financial_account = models.ForeignKey(
+        "treasury.FinancialAccount", on_delete=models.PROTECT, related_name="payroll_payments"
+    )
+    amount_rial = models.BigIntegerField("مبلغ (ریال)")
+    effective_date = models.DateField("تاریخ پرداخت")
+    status = models.CharField(max_length=10, default=STATUS_POSTED)
+    journal_entry = models.ForeignKey(
+        JournalEntry, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="payroll_payments",
+    )
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="payroll_payments")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-effective_date", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount_rial__gt=0), name="payroll_payment_positive"),
+        ]
+
+
+class ProductionLaborLink(models.Model):
+    """Recorded link between a production card's manual direct labour and a
+    payroll payslip, so the same labour is not counted twice unnoticed."""
+
+    production_order = models.ForeignKey(
+        "production.ProductionOrder", on_delete=models.PROTECT,
+        related_name="payroll_labor_links",
+    )
+    payslip = models.ForeignKey(Payslip, on_delete=models.PROTECT, related_name="production_labor_links")
+    amount_rial = models.BigIntegerField("مبلغ دستمزد پیوندخورده (ریال)")
+    note = models.CharField(max_length=200, blank=True, default="")
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="production_labor_links")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount_rial__gt=0), name="prod_labor_link_positive"),
+            models.UniqueConstraint(
+                fields=["production_order", "payslip"], name="prod_labor_link_order_slip_uniq"
+            ),
+        ]

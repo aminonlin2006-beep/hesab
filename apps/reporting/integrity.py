@@ -34,6 +34,8 @@ def _canonical_source(source_type: str, source_id: int) -> tuple[str, int]:
         return "stock_count", source_id
     if source_type == "production_order_reversal":
         return "production_order", source_id
+    if source_type == "payroll_payment_reversal":
+        return "payroll_payment", source_id
     if source_type == "cheque_event_reversal":
         return "cheque_event", source_id
     if source_type in ("cash_tx", "cash_tx_reversal") or source_type.startswith("cash_tx_"):

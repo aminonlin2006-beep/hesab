@@ -246,6 +246,8 @@ def dsk_problems(run: PayrollRun, profile: WorkshopProfile | None,
     problems: list[str] = []
     if run.status == PayrollRun.STATUS_REVERSED:
         problems.append("لیست برگشت‌خورده خروجی قانونی ندارد.")
+    if run.kind != PayrollRun.KIND_MONTHLY:
+        problems.append("خروجی قانونی بیمه فقط برای لیست ماهانه است، نه عیدی.")
     if profile is None:
         problems.append("پروفایل کارگاه ثبت نشده است.")
         return problems
