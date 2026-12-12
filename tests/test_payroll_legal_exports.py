@@ -200,3 +200,22 @@ def test_export_downloads_and_workshop_page(client, export_run, manager_user):
     detail = client.get(reverse("payroll:run_detail", args=[export_run.pk]))
     assert "تأییدنشده" in detail.content.decode()
     assert client.get(reverse("payroll:workshop_profile")).status_code == 200
+
+
+def test_list_number_defaults_to_01_per_official_guide(export_run):
+    profile = WorkshopProfile.objects.get(business=export_run.business)
+    profile.list_number = ""
+    profile.save(update_fields=["list_number"])
+    export = build_dsk_export(export_run)
+    _fields, kar_records = _parse_dbf(export.kar_bytes)
+    _fields, wor_records = _parse_dbf(export.wor_bytes)
+    assert kar_records[0]["DSK_LISTNO"] == "01"
+    assert all(r["DSW_LISTNO"] == "01" for r in wor_records)
+
+
+def test_insurance_number_must_be_eight_digits(export_run):
+    emp = Employee.objects.filter(business=export_run.business, is_insured=True).first()
+    emp.insurance_number = "0012345678"  # 10 digits incl. leading zeros
+    emp.save(update_fields=["insurance_number"])
+    with pytest.raises(ValidationError, match="۸ رقم"):
+        build_dsk_export(export_run)
