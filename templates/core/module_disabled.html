@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ module_label }} — حساب{% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto flex flex-col gap-3 pb-4">
+  <div role="alert" class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-[13.5px] font-bold text-[#92400E]">
+    بخش {{ module_label }} در تنظیمات کسب‌وکار خاموش است و صفحه‌هایش بسته‌اند.
+    داده‌ها و سندهای قبلی دست‌نخورده مانده‌اند و گزارش‌های مالی گذشته سالم‌اند.
+    برای روشن‌کردن، در تنظیمات کسب‌وکار کلید آن را فعال کنید.
+  </div>
+  <a href="{% url 'core:settings' %}" class="self-start min-h-[44px] px-5 py-2.5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">رفتن به تنظیمات کسب‌وکار</a>
+</div>
+{% endblock %}

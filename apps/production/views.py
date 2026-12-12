@@ -11,6 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
 from apps.core.context_processors import get_request_business
+from apps.core.modules import module_disabled_response
 from apps.core.form_inputs import parse_form_date, parse_form_qty
 from apps.core.services import extract_client_ip, require_business_permission
 from apps.core.types import normalize_digits, today_tehran
@@ -52,6 +53,9 @@ def order_list_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "production")
+    if closed is not None:
+        return closed
     orders = ProductionOrder.objects.filter(business=business).select_related(
         "bom__product", "warehouse"
     )
@@ -64,6 +68,9 @@ def order_create_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "production")
+    if closed is not None:
+        return closed
     boms = BillOfMaterials.objects.filter(business=business, is_active=True).select_related("product")
     warehouses = Warehouse.objects.filter(business=business, is_active=True)
     workstations = WorkStation.objects.filter(business=business, is_active=True)
@@ -125,6 +132,9 @@ def order_detail_view(request: HttpRequest, order_id: int) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "production")
+    if closed is not None:
+        return closed
     order = get_object_or_404(
         ProductionOrder.objects.select_related("bom__product", "warehouse"),
         pk=order_id, business=business,
@@ -161,6 +171,9 @@ def bom_list_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "production")
+    if closed is not None:
+        return closed
     boms = BillOfMaterials.objects.filter(business=business).select_related("product")
     return render(request, "production/bom_list.html", {"boms": boms})
 
@@ -171,6 +184,9 @@ def bom_create_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "production")
+    if closed is not None:
+        return closed
     items = Item.objects.filter(
         business=business, item_type=Item.TYPE_GOODS, is_active=True
     )
@@ -226,6 +242,9 @@ def workstation_list_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "production")
+    if closed is not None:
+        return closed
     if request.method == "POST":
         try:
             WorkStation.objects.create(
@@ -254,6 +273,9 @@ def mrp_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "production")
+    if closed is not None:
+        return closed
     boms = BillOfMaterials.objects.filter(
         business=business, is_active=True
     ).select_related("product")

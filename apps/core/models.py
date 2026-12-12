@@ -158,6 +158,16 @@ class Business(models.Model):
     modian_certificate_declared = models.BooleanField(
         "گواهی سامانهٔ مؤدیان دارم (فقط اعلام)", default=False
     )
+    # Phase 16: payroll/production master switches, same pattern as VAT and
+    # modian but default ON so current behaviour does not change. Off hides
+    # the section from the menu and closes its pages with a clear message;
+    # past data, documents and financial reports stay untouched.
+    payroll_enabled = models.BooleanField(
+        "حقوق و دستمزد روشن است", default=True
+    )
+    production_enabled = models.BooleanField(
+        "تولید و بهای تمام‌شده روشن است", default=True
+    )
     auto_settle = models.BooleanField(
         "تسویهٔ خودکار دریافت و پرداخت با قدیمی‌ترین فاکتور", default=False
     )

@@ -69,8 +69,33 @@ def module_enabled(business: Any, module_id: str) -> bool:
     spec = _REGISTRY.get(module_id)
     if spec is not None and not spec.can_disable:
         return True
+    # Phase 16: payroll/production have explicit Business fields (the
+    # VAT/modian pattern); they win over the legacy modules JSON.
+    field = f"{module_id}_enabled"
+    if hasattr(business, field):
+        return bool(getattr(business, field))
     return bool(_conf(business, module_id).get("enabled", True))
 
 
 def module_section(business: Any, module_id: str, default: str) -> str:
     return str(_conf(business, module_id).get("section") or default) if business is not None else default
+
+
+def module_disabled_response(request: Any, business: Any, module_id: str):
+    """Closed-page response when a module switch is off (phase 16).
+
+    Returns None while the module is on, so views do:
+    ``closed = module_disabled_response(...); if closed: return closed``.
+    Past data and documents are not touched; only the pages close.
+    """
+    if module_enabled(business, module_id):
+        return None
+    from django.shortcuts import render
+
+    spec = _REGISTRY.get(module_id)
+    label = spec.label if spec is not None else module_id
+    return render(
+        request,
+        "core/module_disabled.html",
+        {"business": business, "module_label": label},
+    )

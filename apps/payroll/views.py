@@ -11,6 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
 from apps.core.context_processors import get_request_business
+from apps.core.modules import module_disabled_response
 from apps.core.form_inputs import parse_form_date
 from apps.core.services import extract_client_ip, require_business_permission
 from apps.core.types import gregorian_to_jalali, today_tehran
@@ -74,6 +75,9 @@ def employee_list_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "payroll")
+    if closed is not None:
+        return closed
     employees = Employee.objects.filter(business=business)
     rows = [
         {"employee": employee,
@@ -90,6 +94,9 @@ def employee_create_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "payroll")
+    if closed is not None:
+        return closed
     form = EmployeeForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         employee = form.save(commit=False)
@@ -106,6 +113,9 @@ def run_list_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "payroll")
+    if closed is not None:
+        return closed
     if request.method == "POST" and request.POST.get("action") in ("severance", "leave_buyout"):
         action = request.POST.get("action")
         try:
@@ -167,6 +177,9 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "payroll")
+    if closed is not None:
+        return closed
     run = get_object_or_404(PayrollRun, pk=run_id, business=business)
     if request.method == "POST":
         action = request.POST.get("action")
@@ -262,6 +275,9 @@ def workshop_profile_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "payroll")
+    if closed is not None:
+        return closed
     profile = WorkshopProfile.objects.filter(business=business).first()
     form = WorkshopProfileForm(request.POST or None, instance=profile)
     if request.method == "POST" and form.is_valid():
@@ -305,6 +321,9 @@ def parameter_view(request: HttpRequest) -> HttpResponse:
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "payroll")
+    if closed is not None:
+        return closed
     try:
         year = int(request.POST.get("year") or request.GET.get("year") or 0)
     except ValueError:
@@ -327,6 +346,9 @@ def run_export_view(request: HttpRequest, run_id: int, kind: str) -> HttpRespons
     business = _business(request)
     if business is None:
         return redirect("core:business_select")
+    closed = module_disabled_response(request, business, "payroll")
+    if closed is not None:
+        return closed
     run = get_object_or_404(PayrollRun, pk=run_id, business=business)
     try:
         if kind in ("dsk-kar", "dsk-wor"):
