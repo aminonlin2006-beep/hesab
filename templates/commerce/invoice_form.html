@@ -10,7 +10,7 @@
 {{ item_meta|json_script:"invoice-item-meta" }}
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
 <form method="post" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4" x-ref="form"
-      @input.debounce.300ms="refresh()" @change.debounce.300ms="refresh()"
+      @input.debounce.150ms="refresh()" @change.debounce.150ms="refresh()"
       x-data="hesabbInvoiceForm({
         isPurchase: {% if form_values.invoice_type == 'purchase' %}true{% else %}false{% endif %},
         lockPrice: {% if form_values.invoice_type == 'sales' and not can_change_price %}true{% else %}false{% endif %},
@@ -24,6 +24,7 @@
         lastPriceUrl: '{% url "commerce:item_last_price" %}',
         quickPartyUrl: '{% if can_add_party %}{% url "commerce:party_quick_create" %}{% endif %}',
         businessId: {{ active_business.id }},
+        unitLabel: '{{ unit_label|escapejs }}',
         quickItemUrl: '{% if can_add_party %}{% url "commerce:item_quick_create" %}{% endif %}'
       })">
   {% csrf_token %}
@@ -53,7 +54,7 @@
       <span>شخص</span>
       <div class="relative" @click.outside="party.open = false">
         <input type="hidden" name="party_id" :value="party.id" value="{{ form_values.party_id }}">
-        <input type="text" x-model="party.q" @input.debounce.250ms="searchParty()" @focus="searchParty()"
+        <input type="text" x-model="party.q" @input.debounce.150ms="searchParty()" @focus="searchParty()"
                @keydown.down.prevent="move(party, 1)" @keydown.up.prevent="move(party, -1)"
                @keydown.enter.prevent="pickParty(party.results[party.active])" @keydown.escape="party.open = false"
                role="combobox" :aria-expanded="party.open" aria-autocomplete="list" autocomplete="off"
@@ -143,7 +144,7 @@
           <div class="flex-1 min-w-0 flex flex-col gap-1">
             <div class="relative" @click.outside="row.open = false">
               <input type="hidden" name="line_item" :value="row.item">
-              <input type="text" x-model="row.q" @input.debounce.250ms="searchItem(row)" @focus="searchItem(row)"
+              <input type="text" x-model="row.q" @input.debounce.150ms="searchItem(row)" @focus="searchItem(row)"
                      @keydown.down.prevent="move(row, 1)" @keydown.up.prevent="move(row, -1)"
                      @keydown.enter.prevent="pickItem(row, row.results[row.active])" @keydown.escape="row.open = false"
                      role="combobox" :aria-expanded="row.open" aria-autocomplete="list" autocomplete="off"
@@ -206,7 +207,7 @@
         <div class="bg-[#F8FAFC] rounded-[10px] px-2.5 py-1.5 flex flex-col gap-2">
           <div class="flex items-center justify-between gap-2">
             <button type="button" @click="row.more = !row.more" class="min-h-[36px] text-[13px] font-bold text-brand-600" x-text="row.more ? '− بستن تخفیف' : '+ تخفیف این قلم'"></button>
-            <span class="text-[14px] font-extrabold text-ink" x-show="preview.lines[idx] && preview.lines[idx].net" x-text="preview.lines[idx] ? preview.lines[idx].net : ''"></span>
+            <span class="text-[14px] font-extrabold text-ink" x-show="rowNet(row) || (preview.lines[idx] && preview.lines[idx].net)" x-text="rowNet(row) || (preview.lines[idx] ? preview.lines[idx].net : '')"></span>
           </div>
           <span class="text-[12px] font-medium text-[#B91C1C]" x-show="preview.lines[idx] && preview.lines[idx].error" x-text="preview.lines[idx] ? preview.lines[idx].error : ''"></span>
           <div x-show="row.more" class="grid grid-cols-2 gap-2.5 pb-1">

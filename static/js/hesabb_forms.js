@@ -777,7 +777,11 @@
         }
       },
       async lookup(url, state, extra) {
-        var mine = ++this.searchSeq;
+        // B-02: sequence per combobox, not one shared counter — a party
+        // search and an item search in flight together used to cancel
+        // each other, so typed text intermittently produced no filtering
+        // until an extra keystroke.
+        var mine = state._seq = (state._seq || 0) + 1;
         this.loading = true;
         state.searching = true;
         // Open the dropdown now: the «در حال جست‌وجو…» empty state lives
@@ -788,10 +792,10 @@
         try {
           var json = await hesabbGetJson(url, state.q, extra);
           if (!json) {
-            if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
+            if (mine === state._seq) window.hesabbToast(NET_ERROR_MSG, 'error');
             return;
           }
-          if (mine !== this.searchSeq) return;
+          if (mine !== state._seq) return;
           state.results = json.results || [];
           // Phase 4: the picker returns the total match count; the
           // templates show «…و N مورد دیگر» instead of silently capping.
@@ -803,9 +807,9 @@
         } catch (e) {
           // Keep the previous results: a failed search is not "nothing
           // found", and the toast already reports the connection failure.
-          if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
+          if (mine === state._seq) window.hesabbToast(NET_ERROR_MSG, 'error');
         } finally {
-          if (mine === this.searchSeq) { this.loading = false; state.searching = false; }
+          if (mine === state._seq) { this.loading = false; state.searching = false; }
         }
       },
       move(state, delta) {
@@ -957,6 +961,19 @@
         var self = this;
         this.$nextTick(function () { self.refresh(); });
       },
+      // B-01: line net computed locally on input so the row total never
+      // waits for blur/debounce/server round-trip; the server preview
+      // remains authoritative for invoice totals and errors.
+      rowNet(row) {
+        function num(v) {
+          var s = ascii(v).replace(/[٬,\s]/g, '');
+          return /^\d+(\.\d{1,3})?$/.test(s) ? Number(s) : null;
+        }
+        var qty = num(row.qty), price = num(row.price), disc = num(row.discount) || 0;
+        if (qty === null || price === null || (!row.item && !row.expense)) return '';
+        var net = Math.round(qty * price) - disc;
+        return fa(net.toLocaleString('en-US')).replace(/,/g, '٬') + ' ' + (cfg.unitLabel || '');
+      },
       count() { return fa(this.rows.length); },
       fa: fa
     };
@@ -1011,9 +1028,9 @@
           state.remainingResults = Math.max(0, (json.total || 0) - state.results.length);
         } catch (e) {
           state.results = [];
-          if (mine === this.searchSeq) window.hesabbToast(NET_ERROR_MSG, 'error');
+          if (mine === state._seq) window.hesabbToast(NET_ERROR_MSG, 'error');
         } finally {
-          if (mine === this.searchSeq) { this.loading = false; state.searching = false; }
+          if (mine === state._seq) { this.loading = false; state.searching = false; }
         }
       },
       move(delta) {

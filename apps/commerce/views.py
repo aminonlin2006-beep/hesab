@@ -156,7 +156,12 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
         bal_filter = ""
     query = (request.GET.get("q") or "").strip()[:150]
     if query:
-        parties = parties.filter(Q(name__icontains=query) | Q(phone__icontains=normalize_digits(query)))
+        from apps.core.listing import persian_search_expr
+        from apps.core.types import normalize_search_text
+
+        parties = parties.annotate(_norm_name=persian_search_expr("name")).filter(
+            Q(_norm_name__icontains=normalize_search_text(query)) | Q(phone__icontains=normalize_digits(query))
+        )
     parties = list(parties)
     balances = party_balances(business, [p.id for p in parties])
     if bal_filter == "debtor":
