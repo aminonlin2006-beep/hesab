@@ -67,6 +67,8 @@ class Item(models.Model):
     base_unit = models.CharField("واحد پایه", max_length=32, default="عدد")
     is_integer_only = models.BooleanField("تعداد فقط صحیح", default=True)
     default_sale_price = models.BigIntegerField("قیمت فروش پیش‌فرض (ریال)", default=0)
+    # Phase 3 (B-12): default purchase price, prefilled on purchase invoice lines.
+    default_purchase_price = models.BigIntegerField("قیمت خرید پیش‌فرض (ریال)", default=0)
     # Batch 5-C: «نقطهٔ سفارش» — warn on the dashboard when stock falls to this (0 = off).
     reorder_point_milli = models.BigIntegerField("نقطهٔ سفارش (هزارم واحد)", default=0)
     revenue_account = models.ForeignKey(
@@ -97,6 +99,10 @@ class Item(models.Model):
                 condition=Q(default_sale_price__gte=0),
                 name="ck_item_default_sale_price_nonneg",
             ),
+            models.CheckConstraint(
+                condition=Q(default_purchase_price__gte=0),
+                name="ck_item_default_purchase_price_nonneg",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -110,6 +116,8 @@ class Item(models.Model):
     def clean(self) -> None:
         if self.default_sale_price is not None and self.default_sale_price < 0:
             raise ValidationError("قیمت فروش پیش‌فرض نمی‌تواند منفی باشد.")
+        if self.default_purchase_price is not None and self.default_purchase_price < 0:
+            raise ValidationError("قیمت خرید پیش‌فرض نمی‌تواند منفی باشد.")
         if self.revenue_account_id is not None:
             acc = self.revenue_account
             if acc.business_id != self.business_id:

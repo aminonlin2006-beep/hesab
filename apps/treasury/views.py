@@ -497,7 +497,7 @@ TX_FILTER_TYPES = {
     "payment": {CashTransaction.TX_PAYMENT, CashTransaction.TX_CUSTOMER_REFUND},
     "expense": {CashTransaction.TX_EXPENSE_CASH, CashTransaction.TX_EXPENSE_ACCRUED},
     "transfer": {CashTransaction.TX_TRANSFER, CashTransaction.TX_POS_SETTLEMENT},
-    "other": {CashTransaction.TX_OWNER_DRAW, CashTransaction.TX_OWNER_CONTRIBUTION, CashTransaction.TX_FREE_CASH_ENTRY},
+    "other": {CashTransaction.TX_OWNER_DRAW, CashTransaction.TX_OWNER_CONTRIBUTION, CashTransaction.TX_FREE_CASH_ENTRY, CashTransaction.TX_OTHER_INCOME},
 }
 
 

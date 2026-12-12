@@ -52,6 +52,7 @@ GROUPS: dict[str, dict] = {
         "types": [(T.TX_CUSTOMER_REFUND, "به مشتری"), (T.TX_VENDOR_REFUND, "از تأمین‌کننده")],
         "section": "treasury",
     },
+    "other_income": {"title": "درآمد متفرقه", "types": [(T.TX_OTHER_INCOME, "درآمد متفرقه")], "section": "treasury"},
     "free": {"title": "سایر دریافت و پرداخت", "types": [(T.TX_FREE_CASH_ENTRY, "سند آزاد")], "section": "treasury"},
     "pos": {"title": "واریز کارت‌خوان", "types": [(T.TX_POS_SETTLEMENT, "واریز")], "section": "bank"},
 }
@@ -65,7 +66,7 @@ PARTY_ROLE = {
     T.TX_VENDOR_REFUND: "vendor",
 }
 PARTY_REQUIRED = {T.TX_RECEIPT, T.TX_PAYMENT, T.TX_CUSTOMER_REFUND, T.TX_VENDOR_REFUND}
-INFLOW = {T.TX_RECEIPT, T.TX_OWNER_CONTRIBUTION, T.TX_VENDOR_REFUND, T.TX_POS_SETTLEMENT}
+INFLOW = {T.TX_RECEIPT, T.TX_OWNER_CONTRIBUTION, T.TX_VENDOR_REFUND, T.TX_POS_SETTLEMENT, T.TX_OTHER_INCOME}
 OUTFLOW = {T.TX_PAYMENT, T.TX_EXPENSE_CASH, T.TX_OWNER_DRAW, T.TX_CUSTOMER_REFUND}
 METHODS = ((T.METHOD_CASH, "نقد"), (T.METHOD_POS, "کارت‌خوان"), (T.METHOD_BANK_TRANSFER, "انتقال بانکی"))
 
@@ -137,7 +138,7 @@ def _service_params(business, fv: dict[str, str], unit: str) -> dict:
         "destination_financial_account": _int_or_none(fv["destination_financial_account_id"]) if tx_type == T.TX_TRANSFER else None,
         "party": party if tx_type in PARTY_ROLE else None,
         "contra_account": (fv["contra_account_code"] or None)
-        if tx_type in (T.TX_EXPENSE_CASH, T.TX_EXPENSE_ACCRUED, T.TX_FREE_CASH_ENTRY)
+        if tx_type in (T.TX_EXPENSE_CASH, T.TX_EXPENSE_ACCRUED, T.TX_FREE_CASH_ENTRY, T.TX_OTHER_INCOME)
         else None,
     }
 
@@ -146,6 +147,8 @@ def _contra_accounts(business, tx_type: str):
     qs = Account.objects.filter(business=business, is_postable=True, is_active=True)
     if tx_type in (T.TX_EXPENSE_CASH, T.TX_EXPENSE_ACCRUED):
         return qs.filter(code__startswith="61").order_by("code")
+    if tx_type == T.TX_OTHER_INCOME:
+        return qs.filter(code__startswith="42").order_by("code")
     return (
         qs.filter(control_dimension_type=Account.DIM_NONE)
         .exclude(code__in=CONTROL_ACCOUNT_CODES | CLOSING_ONLY_ACCOUNT_CODES)
@@ -343,7 +346,7 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
             "error_message": error_message,
             "financial_accounts": accounts,
             "destination_accounts": dest_accounts,
-            "contra_accounts": _contra_accounts(business, tx_type) if group_key in ("expense", "free") else [],
+            "contra_accounts": _contra_accounts(business, tx_type) if group_key in ("expense", "free", "other_income") else [],
             "party_role": party_role,
             "selected_party": selected_party,
             "methods": METHODS,

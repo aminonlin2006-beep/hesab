@@ -39,6 +39,52 @@ from apps.inventory.services import (
 from apps.ledger.models import Account
 
 
+def _create_item_with_opening(*, opening_qty_milli: int = 0, **kwargs):
+    """Phase 3 (B-12): create an item and, when an opening quantity is given,
+    post it through the existing P-18 opening-balance service in the same
+    transaction (so a rejected opening leaves no half-created item).
+    Opening stock is only possible before the business's opening batch is
+    posted; afterwards the service rejects it with a clear message."""
+    from django.db import transaction
+
+    with transaction.atomic():
+        item = create_item(**kwargs)
+        if opening_qty_milli:
+            if item.item_type != Item.TYPE_GOODS:
+                raise ValidationError("موجودی اول دوره فقط برای کالا ثبت می‌شود، نه خدمت.")
+            unit_cost = kwargs.get("default_purchase_price") or 0
+            if unit_cost <= 0:
+                raise ValidationError("برای موجودی اول دوره، قیمت خرید (بهای واحد) را هم وارد کنید.")
+            # Local import: treasury sits above inventory in the app graph.
+            from apps.ledger.models import FiscalYear
+            from apps.treasury.models import OpeningBatchLine
+            from apps.treasury.services import OpeningLineInput, post_opening_balance
+
+            business = kwargs["business"]
+            today = today_tehran()
+            fy = FiscalYear.objects.filter(
+                business=business, start_date__lte=today, end_date__gte=today,
+                status=FiscalYear.STATUS_OPEN,
+            ).first()
+            amount = (opening_qty_milli * unit_cost + 500) // 1000
+            post_opening_balance(
+                business=business,
+                effective_date=fy.start_date if fy else today,
+                lines=[OpeningLineInput(
+                    line_kind=OpeningBatchLine.KIND_INVENTORY,
+                    direction=OpeningBatchLine.DIR_DEBIT,
+                    amount_rial=amount,
+                    item=item,
+                    warehouse=ensure_default_warehouse(business),
+                    qty_milli=opening_qty_milli,
+                    description=f"موجودی اول دورهٔ {item.name}",
+                )],
+                actor=kwargs["actor"],
+                description="موجودی اول دورهٔ کالا",
+                ip_address=kwargs.get("ip_address"),
+            )
+        return item
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def item_list_view(request: HttpRequest) -> HttpResponse:
@@ -90,6 +136,9 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                 item.default_sale_price = parse_form_amount(
                     request.POST.get("default_sale_price"), business.display_currency, label="قیمت فروش"
                 )
+                item.default_purchase_price = parse_form_amount(
+                    request.POST.get("default_purchase_price"), business.display_currency, label="قیمت خرید"
+                )
                 item.is_active = request.POST.get("is_active", "on") == "on"
                 raw_reorder = (request.POST.get("reorder_point") or "").strip()
                 item.reorder_point_milli = parse_form_qty(raw_reorder, label="نقطهٔ سفارش") if raw_reorder else 0
@@ -99,6 +148,11 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                 sale_price = parse_form_amount(
                     request.POST.get("default_sale_price"), business.display_currency, label="قیمت فروش"
                 )
+                purchase_price = parse_form_amount(
+                    request.POST.get("default_purchase_price"), business.display_currency, label="قیمت خرید"
+                )
+                opening_qty_raw = (request.POST.get("opening_qty") or "").strip()
+                opening_qty_milli = parse_form_qty(opening_qty_raw, label="موجودی اول دوره") if opening_qty_raw else 0
                 rev_code = (request.POST.get("revenue_account_code") or "").strip() or None
                 unit_name = (request.POST.get("alt_unit_name") or "").strip()
                 alt_factor_raw = (request.POST.get("alt_unit_factor") or "").strip()
@@ -106,7 +160,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                 if unit_name and alt_factor_raw:
                     conversions.append((unit_name, parse_qty_milli(alt_factor_raw)))
 
-                item = create_item(
+                item = _create_item_with_opening(
                     business=business,
                     item_type=request.POST.get("item_type", Item.TYPE_GOODS),
                     code=(request.POST.get("code") or "").strip() or next_item_code(business),
@@ -115,6 +169,8 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
                     base_unit=request.POST.get("base_unit", "عدد"),
                     is_integer_only=request.POST.get("is_integer_only") == "on",
                     default_sale_price=sale_price,
+                    default_purchase_price=purchase_price,
+                    opening_qty_milli=opening_qty_milli,
                     revenue_account=rev_code,
                     negative_stock_policy=request.POST.get("negative_stock_policy", Item.NEG_INHERIT),
                     unit_conversions=conversions,
@@ -229,6 +285,7 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
             "query": query,
             "editing": editing,
             "editing_price": amount_input_text(editing.default_sale_price, unit) if editing and editing.default_sale_price else "",
+            "editing_purchase_price": amount_input_text(editing.default_purchase_price, unit) if editing and editing.default_purchase_price else "",
             "can_edit": can_edit,
             "can_policy": can_policy,
             "pagination": pagination,
