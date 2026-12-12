@@ -54,6 +54,7 @@ jobs:
       - name: Protected files guard (Gemini rules, GEMINI.md section 3)
         if: github.ref != 'refs/heads/main'
         run: |
+          set -o pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             BASE="origin/${{ github.base_ref }}"
           else
