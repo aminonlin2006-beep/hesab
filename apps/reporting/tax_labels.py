@@ -1,14 +1,22 @@
-"""Phase 11: VAT by frozen line label + period net (output tax − input credit).
+"""Phase 11/15: VAT by frozen line label + period net.
 
 Nothing is filed to سامانه مؤدیان. Amounts are the posted line net amounts
 and their frozen tax; returns net against their side, reversed and draft
 invoices are excluded, and the label/rate read are the ones frozen on the
 line at posting time, never the item's current label or today's rate.
+
+Input-credit allocation (تبصره‌های ۲ و ۳ مادهٔ ۸ قانون مالیات بر ارزش
+افزوده): a purely exempt seller may not offset or reclaim purchase credit,
+and a mixed seller may deduct only the input credit of taxable output.
+The report allocates by the period ratio taxable sales ÷ total sales —
+a transparent calculation method, labelled as such; direct inputs still
+need accountant review before filing.
 """
 
 from __future__ import annotations
 
 import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from django.contrib.auth.decorators import login_required
@@ -86,17 +94,37 @@ def tax_label_report(
             for label in _LABELS
         ]
 
+    sales_total = sum(r["net_rial"] for r in _rows("sales"))
+    taxable_sales = sides["sales"][Item.TAX_TAXABLE]["net_rial"]
+    output_tax = sum(r["tax_rial"] for r in _rows("sales"))
+    input_credit = sum(r["tax_rial"] for r in _rows("purchase"))
+    # Share of taxable output in the period, clamped to [0, 1]: returns can
+    # push a bucket negative or above the total, and no sales at all means
+    # no deductible share is established for the period.
+    if sales_total > 0:
+        share = min(max(Decimal(taxable_sales) / Decimal(sales_total), Decimal(0)), Decimal(1))
+    else:
+        share = Decimal(0)
+    deductible_credit = int(
+        (Decimal(abs(input_credit)) * share).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    )
+    if input_credit < 0:
+        deductible_credit = -deductible_credit
     meta = _report_meta(fiscal_year, date_from=start, date_to=end, status_scope=STATUS_SCOPE_POSTED)
     return {
         **meta,
         "sales_rows": _rows("sales"),
         "purchase_rows": _rows("purchase"),
-        "sales_total_rial": sum(r["net_rial"] for r in _rows("sales")),
+        "sales_total_rial": sales_total,
         "purchase_total_rial": sum(r["net_rial"] for r in _rows("purchase")),
-        "output_tax_rial": sum(r["tax_rial"] for r in _rows("sales")),
-        "input_credit_rial": sum(r["tax_rial"] for r in _rows("purchase")),
-        "net_payable_rial": sum(r["tax_rial"] for r in _rows("sales"))
-        - sum(r["tax_rial"] for r in _rows("purchase")),
+        "output_tax_rial": output_tax,
+        "input_credit_rial": input_credit,
+        "taxable_sales_share_bp": int(
+            (share * 10_000).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+        ),
+        "deductible_input_credit_rial": deductible_credit,
+        "nondeductible_input_credit_rial": input_credit - deductible_credit,
+        "net_payable_rial": output_tax - deductible_credit,
         "unknown_items": sorted(unknown_items.values(), key=lambda r: r["code"]),
         "unknown_active_items": list(
             Item.objects.filter(business=business, is_active=True, tax_label=Item.TAX_UNKNOWN)
@@ -154,6 +182,16 @@ def tax_label_report_view(request: HttpRequest) -> HttpResponse:
         report["purchase_total_fa"] = fa_money(report["purchase_total_rial"], unit)
         report["output_tax_fa"] = fa_money(report["output_tax_rial"], unit)
         report["input_credit_fa"] = fa_money(report["input_credit_rial"], unit)
+        report["deductible_input_credit_fa"] = fa_money(
+            report["deductible_input_credit_rial"], unit
+        )
+        report["nondeductible_input_credit_fa"] = fa_money(
+            report["nondeductible_input_credit_rial"], unit
+        )
+        share_bp = report["taxable_sales_share_bp"]
+        report["taxable_sales_share_fa"] = fa_number(
+            f"{share_bp // 100}.{share_bp % 100:02d}".rstrip("0").rstrip(".")
+        )
         report["net_payable_fa"] = fa_money(report["net_payable_rial"], unit)
         for row in report["unknown_items"]:
             row["net_fa"] = fa_money(row["net_rial"], unit)
