@@ -827,8 +827,24 @@
       // chrome) cannot show a useful list and there is more room above.
       place(state, el) {
         if (!el || !el.getBoundingClientRect) { state.up = false; return; }
+        var phone = window.innerWidth < 1024;
+        // Review 2026-12-13: on a phone, bring the field near the top first so
+        // the list has room to open downward instead of over the card title.
+        if (phone && el.scrollIntoView && el.getBoundingClientRect().top > window.innerHeight * 0.45) {
+          el.scrollIntoView({ block: 'start' });
+          window.scrollBy(0, -12);
+        }
         var rect = el.getBoundingClientRect();
-        var chrome = window.innerWidth < 1024 ? 168 : 16;
+        // Measure what really covers the bottom (sticky action bar, and the
+        // bottom nav where it is still shown) instead of a fixed guess.
+        var chrome = 16;
+        if (phone) {
+          var covers = document.querySelectorAll('.sticky.bottom-\\[76px\\], nav[aria-label="منوی اصلی"]');
+          for (var i = 0; i < covers.length; i++) {
+            var r = covers[i].getBoundingClientRect();
+            if (r.height && getComputedStyle(covers[i]).display !== 'none') chrome = Math.max(chrome, window.innerHeight - r.top + 8);
+          }
+        }
         var below = window.innerHeight - rect.bottom - chrome;
         var above = rect.top - 12;
         state.up = below < 240 && above > below;

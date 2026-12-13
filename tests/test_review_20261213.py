@@ -104,3 +104,14 @@ def test_journal_form_enter_defaults_to_review(client, manager_user):
     form_start = html.index('hesabbJournalForm()')
     first_submit = html.index('type="submit"', form_start)
     assert 'value="review"' in html[first_submit:first_submit + 80]
+
+
+@pytest.mark.django_db
+def test_desktop_tiles_show_four_options_and_a_more_button(client, manager_user):
+    _invoice_env(manager_user)
+    client.force_login(manager_user)
+    html = client.get(reverse("core:dashboard")).content.decode()
+    start = html.index('id="section-sales"')
+    tile = html[start:html.index('id="section-', start + 10)]
+    assert tile.count('x-show="all"') >= 1
+    assert "همه (" in tile

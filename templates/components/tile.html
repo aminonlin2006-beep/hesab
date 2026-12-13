@@ -35,7 +35,8 @@
     <span class="text-[11px] text-ink-muted">{{ section.item_count|fa_digits }} گزینه</span>
   </button>
 </div>
-<div class="hidden lg:flex bg-surface rounded-tile p-4 flex-col gap-2.5 shadow-[0_2px_8px_rgba(30,27,75,0.05)]" id="section-{{ section.id }}">
+{% comment %}Review 2026-12-13 (owner decision): the desktop tile shows the first four options; «همه (N)» opens the rest, so the dashboard no longer repeats the whole side menu.{% endcomment %}
+<div class="hidden lg:flex bg-surface rounded-tile p-4 flex-col gap-2.5 shadow-[0_2px_8px_rgba(30,27,75,0.05)]" id="section-{{ section.id }}" x-data="{ all: false }">
   <div class="flex items-center gap-2.5">
     <span class="w-[42px] h-[42px] rounded-[13px] text-white flex items-center justify-center shrink-0" style="background-color: {{ section.color }}">
       {% include "components/icon.html" with name=section.icon size="22" %}
@@ -44,8 +45,11 @@
   </div>
   <div class="flex flex-wrap gap-1.5">
     {% for item in section.items %}
-      <a href="{{ item.url }}" class="text-[13px] font-medium text-[#1E293B] px-2.5 py-2 rounded-[9px] min-h-[44px] inline-flex items-center hover:opacity-90 transition-opacity" style="background-color: {{ section.tint }}">{{ item.label }}</a>
+      <a href="{{ item.url }}"{% if forloop.counter > 4 %} x-show="all" x-cloak{% endif %} class="text-[13px] font-medium text-[#1E293B] px-2.5 py-2 rounded-[9px] min-h-[44px] inline-flex items-center hover:opacity-90 transition-opacity" style="background-color: {{ section.tint }}">{{ item.label }}</a>
     {% endfor %}
+    {% if section.item_count > 4 %}
+      <button type="button" @click="all = !all" :aria-expanded="all" class="text-[13px] font-bold text-brand-600 px-2.5 py-2 rounded-[9px] min-h-[44px] inline-flex items-center hover:bg-bg" x-text="all ? 'کمتر' : 'همه ({{ section.item_count|fa_digits }})'">همه ({{ section.item_count|fa_digits }})</button>
+    {% endif %}
   </div>
 </div>
 {% endif %}
