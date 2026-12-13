@@ -491,7 +491,7 @@ def business_settings_view(request: HttpRequest) -> HttpResponse:
 @login_required
 @require_POST
 def business_mode_view(request: HttpRequest) -> HttpResponse:
-    """Batch 3: «حالت ساده», «تسویهٔ خودکار» and module switches, recorded like other settings."""
+    """«تسویهٔ خودکار», VAT/modian and module switches, recorded like other settings."""
     business, _ = get_request_business(request)
     if business is None:
         return redirect("core:business_select")
@@ -503,7 +503,6 @@ def business_mode_view(request: HttpRequest) -> HttpResponse:
             conf = modules.get(m.id) if isinstance(modules.get(m.id), dict) else {}
             modules[m.id] = {**conf, "enabled": request.POST.get(f"module_{m.id}") == "on"}
     updates = {
-        "simple_mode": request.POST.get("simple_mode") == "on",
         "auto_settle": request.POST.get("auto_settle") == "on",
         "vat_enabled": request.POST.get("vat_enabled") == "on",
         "modian_enabled": request.POST.get("modian_enabled") == "on",

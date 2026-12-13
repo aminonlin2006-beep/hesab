@@ -23,7 +23,6 @@ from apps.core.form_inputs import FormInputError, form_error_message, parse_form
 from apps.core.navigation import NAV_SECTIONS
 from apps.core.permissions import PERM_MANUAL_JOURNAL, PERM_OWNER_EQUITY, PERM_POST_DOCUMENT
 from apps.core.services import extract_client_ip, require_business_permission
-from apps.core.simple_mode import simple_mode_lock_redirect
 from apps.core.types import to_persian_digits, amount_in_words, format_jalali, today_tehran
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 from apps.ledger.models import Account
@@ -246,11 +245,6 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
     extra_perm = {"owner": PERM_OWNER_EQUITY, "free": PERM_MANUAL_JOURNAL}.get(group_key)
     if extra_perm:
         require_business_permission(request.user, business, extra_perm, resource_type="CashTransaction", ip_address=ip_addr)
-    if group_key == "free":
-        # «سایر دریافت و پرداخت» is an advanced nav item: locked in simple mode.
-        locked = simple_mode_lock_redirect(request, business)
-        if locked is not None:
-            return locked
     section = _section(group["section"])
     unit = business.display_currency
     fv = _form_values(request, tx_type)
@@ -298,6 +292,18 @@ def cash_tx_create_view(request: HttpRequest) -> HttpResponse:
             if action == "review":
                 ctx = _review_context(business, fv, params, unit)
                 ctx.update({"business": business, "form_values": fv, "group": group, "section": section, "unit": unit})
+                # Review 2026-12-13 (M-H86): say it before posting when a
+                # payment/receipt is turned into a refund by itself.
+                if params["tx_type"] == T.TX_CUSTOMER_REFUND and fv["tx_type"] == T.TX_PAYMENT:
+                    ctx["routed_note"] = (
+                        "این پرداخت «استرداد وجه» ثبت می‌شود: این شخص پیش‌تر بیشتر از بدهی‌اش پرداخت کرده "
+                        "و مبلغ از همان طلب او کم می‌شود."
+                    )
+                elif params["tx_type"] == T.TX_VENDOR_REFUND and fv["tx_type"] == T.TX_RECEIPT:
+                    ctx["routed_note"] = (
+                        "این دریافت «دریافت استرداد» ثبت می‌شود: پیش‌تر بیشتر از بدهی‌مان به این شخص پرداخته‌ایم "
+                        "و مبلغ از همان پیش‌پرداخت کم می‌شود."
+                    )
                 return render(request, "treasury/tx_review.html", ctx)
             if action == "preview_print":
                 # UI redesign phase 2 (§4.2): «چاپ پیش‌نمایش» on the form —

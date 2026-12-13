@@ -43,7 +43,6 @@ def create_business(*, actor, name: str, ip_address: str | None = None) -> Busin
             name=clean_name,
             code=_unique_code(clean_name),
             is_active=True,
-            simple_mode=True,
             auto_settle=True,
         )
         roles = Role.ensure_defaults()

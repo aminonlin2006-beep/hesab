@@ -180,7 +180,7 @@
             <button type="button" x-show="isPurchase && !row.expense && !row.showExp && !row.item" @click="row.showExp = true" class="self-start min-h-[44px] text-[12.5px] font-bold text-ink-soft">⋯ هزینه یا دارایی به‌جای کالا</button>
             <select name="line_expense_account" x-model="row.expense" x-show="isPurchase && (row.expense || row.showExp)" :disabled="!isPurchase" aria-label="یا حساب هزینه" class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[13.5px] text-ink bg-surface">
               <option value="">یا حساب هزینه / دارایی (بدون کالا)</option>
-              {% for acc in expense_accounts %}<option value="{{ acc.code }}">{% if active_business.simple_mode %}{{ acc.name }}{% else %}{{ acc.code|fa_digits }} — {{ acc.name }}{% endif %}</option>{% endfor %}
+              {% for acc in expense_accounts %}<option value="{{ acc.code }}">{{ acc.name }}</option>{% endfor %}
             </select>
             <input type="hidden" name="line_expense_account" value="" :disabled="isPurchase">
             <input type="hidden" name="line_unit" :value="row.item ? row.unit : ''">

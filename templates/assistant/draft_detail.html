@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load hesabb_tags %}
 {% block title %}پیش‌نویس دستیار{% endblock %}
 {% block content %}
 <div class="space-y-4">
@@ -27,8 +28,8 @@
         {% endfor %}
       </select>
     </label>
-    <label class="block text-[14px] font-bold">مبلغ (ریال)
-      <input name="amount_rial" type="number" min="0" value="{{ draft.parsed.amount_rial }}" class="mt-2 w-full min-h-[44px] rounded-cta border border-line p-2">
+    <label class="block text-[14px] font-bold">مبلغ ({% if active_business.display_currency == "rial" %}ریال{% else %}تومان{% endif %})
+      <input name="amount_rial" inputmode="decimal" dir="ltr" value="{{ draft.parsed.amount_rial|money_input:active_business.display_currency }}" class="mt-2 w-full min-h-[44px] rounded-cta border border-line p-2">
     </label>
     <label class="block text-[14px] font-bold">صندوق یا حساب بانکی (خالی یعنی هزینهٔ پرداخت‌نشده)
       <select name="financial_account_id" class="mt-2 w-full min-h-[44px] rounded-cta border border-line p-2">
@@ -51,7 +52,7 @@
         {% endfor %}
       </select>
       <input name="qty_{{ forloop.counter0 }}" type="number" step="any" min="0" value="{{ row.qty }}" class="min-h-[44px] rounded-cta border border-line p-2" aria-label="تعداد">
-      <input name="price_{{ forloop.counter0 }}" type="number" min="0" value="{{ row.unit_price_rial }}" class="min-h-[44px] rounded-cta border border-line p-2" aria-label="قیمت واحد ریال">
+      <input name="price_{{ forloop.counter0 }}" inputmode="decimal" dir="ltr" value="{{ row.unit_price_rial|money_input:active_business.display_currency }}" class="min-h-[44px] rounded-cta border border-line p-2" aria-label="قیمت واحد">
     </div>
     {% empty %}
     <p class="text-ink-soft text-[14px]">ردیفی استخراج نشد؛ متن یا تصویر را دقیق‌تر کنید یا سند را دستی بسازید.</p>

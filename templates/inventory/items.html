@@ -53,7 +53,7 @@
       </form>
       {% endif %}
       {% endif %}
-      {% if can_policy and editing.item_type == "goods" and not active_business.simple_mode %}
+      {% if can_policy and editing.item_type == "goods" %}
       <form method="post" class="flex flex-col gap-2.5 border-t border-line pt-3">
         {% csrf_token %}
         <input type="hidden" name="action" value="policy">

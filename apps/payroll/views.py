@@ -10,6 +10,8 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
+from apps.core.form_inputs import parse_form_amount
+from apps.core.model_forms import HesabbModelForm
 from apps.core.context_processors import get_request_business
 from apps.core.modules import module_disabled_response
 from apps.core.form_inputs import parse_form_date
@@ -44,7 +46,7 @@ from apps.production.models import ProductionOrder
 from apps.treasury.models import FinancialAccount
 
 
-class EmployeeForm(forms.ModelForm):
+class EmployeeForm(HesabbModelForm):
     class Meta:
         model = Employee
         fields = [
@@ -97,7 +99,7 @@ def employee_create_view(request: HttpRequest) -> HttpResponse:
     closed = module_disabled_response(request, business, "payroll")
     if closed is not None:
         return closed
-    form = EmployeeForm(request.POST or None)
+    form = EmployeeForm(request.POST or None, unit=business.display_currency)
     if request.method == "POST" and form.is_valid():
         employee = form.save(commit=False)
         employee.business = business
@@ -209,7 +211,9 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
                 slip = get_object_or_404(run.payslips, pk=request.POST.get("payslip"))
                 link_production_labor(
                     production_order=order, payslip=slip, actor=request.user,
-                    amount_rial=int(request.POST.get("amount_rial") or 0),
+                    amount_rial=parse_form_amount(
+                        request.POST.get("amount_rial"), business.display_currency, label="مبلغ"
+                    ),
                 )
                 messages.success(request, "دستمزد کارت تولید به فیش پیوند خورد.")
             elif action == "rebuild":
@@ -262,7 +266,7 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
     )
 
 
-class WorkshopProfileForm(forms.ModelForm):
+class WorkshopProfileForm(HesabbModelForm):
     class Meta:
         model = WorkshopProfile
         fields = [
@@ -282,7 +286,7 @@ def workshop_profile_view(request: HttpRequest) -> HttpResponse:
     if closed is not None:
         return closed
     profile = WorkshopProfile.objects.filter(business=business).first()
-    form = WorkshopProfileForm(request.POST or None, instance=profile)
+    form = WorkshopProfileForm(request.POST or None, instance=profile, unit=business.display_currency)
     if request.method == "POST" and form.is_valid():
         profile = form.save(commit=False)
         profile.business = business
@@ -292,7 +296,7 @@ def workshop_profile_view(request: HttpRequest) -> HttpResponse:
     return render(request, "payroll/workshop_profile.html", {"form": form})
 
 
-class PayrollParameterForm(forms.ModelForm):
+class PayrollParameterForm(HesabbModelForm):
     class Meta:
         model = PayrollParameter
         # tax_brackets stays out of the form: it is the annual budget-law
@@ -351,7 +355,7 @@ def parameter_view(request: HttpRequest) -> HttpResponse:
             f"عددهای این فرم، عددهای مصوب سال {DEFAULTS_YEAR} است؛ پیش از ساخت لیست حقوق سال {year} "
             "آن‌ها را با مصوبهٔ همان سال جایگزین و ذخیره کنید.",
         )
-    form = PayrollParameterForm(request.POST or None, instance=param)
+    form = PayrollParameterForm(request.POST or None, instance=param, unit=business.display_currency)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, f"پارامترهای حقوق سال {year} ذخیره شد.")

@@ -387,3 +387,76 @@ def test_return_with_discount_sent_twice_returns_the_same_document(manager_user)
     again = post_invoice(**kw)
     assert again.pk == first.pk
     assert Invoice.objects.filter(business=biz, invoice_type="sales_return").count() == 1
+
+
+# --------------------------------------------------------------------------- batch 5 (owner decisions 2026-12-13)
+
+
+def test_money_not_a_whole_toman_shows_rounded_toman_and_exact_rial():
+    from apps.core.templatetags.hesabb_tags import fa_amount_main, fa_money, fa_rial_exact
+
+    assert fa_money(9_916_667) == "۹۹۱٬۶۶۷ تومان (۹٬۹۱۶٬۶۶۷ ریال)"
+    assert fa_money(9_916_664) == "۹۹۱٬۶۶۶ تومان (۹٬۹۱۶٬۶۶۴ ریال)"
+    assert fa_money(1_000) == "۱۰۰ تومان"
+    assert fa_amount_main(9_916_667) == "۹۹۱٬۶۶۷"
+    assert fa_rial_exact(9_916_667) == "۹٬۹۱۶٬۶۶۷ ریال"
+    assert fa_rial_exact(1_000) == "" and fa_rial_exact(9_916_667, "rial") == ""
+
+
+@pytest.mark.django_db
+def test_simple_mode_is_gone(client, manager_user):
+    from apps.core.models import Business
+
+    assert "simple_mode" not in {f.name for f in Business._meta.get_fields()}
+    _invoice_env(manager_user)
+    client.force_login(manager_user)
+    assert "حالت ساده" not in client.get(reverse("core:settings")).content.decode()
+
+
+@pytest.mark.django_db
+def test_payroll_forms_take_toman_and_store_rial(payroll_business, manager_user):  # noqa: F811
+    from apps.payroll.views import EmployeeForm
+
+    form = EmployeeForm(
+        data={"first_name": "مینا", "last_name": "کاری", "wage_type": "agreed", "nationality": "ایرانی",
+              "sex": "زن", "agreed_monthly_rial": "۱۲٬۰۰۰٬۰۰۰", "extra_allowances_monthly_rial": "۰",
+              "other_deductions_monthly_rial": "", "eligible_children": "0",
+              "opening_leave_balance_days_milli": "0", "is_active": "on", "tax_applies": "on"},
+        unit="toman",
+    )
+    form.is_valid()
+    assert form.cleaned_data.get("agreed_monthly_rial") == 120_000_000, form.errors
+    assert "تومان" in str(form.fields["agreed_monthly_rial"].label)
+    assert "rounded-field" in form.fields["first_name"].widget.attrs["class"]
+
+
+@pytest.mark.django_db
+def test_manual_entry_uses_a_searchable_account_box(client, manager_user):
+    _invoice_env(manager_user)
+    client.force_login(manager_user)
+    html = client.get(reverse("ledger:entry_create")).content.decode()
+    assert 'id="journal-accounts"' in html and 'role="combobox"' in html
+    assert '<select name="line_account"' not in html
+
+
+@pytest.mark.django_db
+def test_calendar_days_are_out_of_the_tab_order(client, manager_user):
+    _invoice_env(manager_user)
+    client.force_login(manager_user)
+    html = client.get(reverse("ledger:entry_create")).content.decode()
+    assert 'tabindex="-1" @click="c.day && pick(c.day)"' in html and '@focusout="leave($event)"' in html
+
+
+@pytest.mark.django_db
+def test_payment_review_says_it_becomes_a_refund(client, manager_user):
+    from tests.test_batch3 import _cash_env as _b3_cash_env
+    from tests.test_batch3 import _receipt
+
+    biz, customer, _service, cash, _bank = _b3_cash_env(manager_user)
+    _receipt(biz, customer, cash, manager_user, "1405/09/01", 1_000_000)
+    client.force_login(manager_user)
+    html = client.post(reverse("treasury:tx_create"), {
+        "tx_type": "payment", "effective_date_jalali": "1405/09/02", "amount": "۵۰٬۰۰۰", "method": "cash",
+        "financial_account_id": str(cash.id), "party_id": str(customer.id), "description": "", "action": "review",
+    }).content.decode()
+    assert "«استرداد وجه» ثبت می‌شود" in html

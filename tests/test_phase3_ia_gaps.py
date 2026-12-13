@@ -51,10 +51,8 @@ def test_other_income_posts_to_4201(client, manager_user):
 
 
 @pytest.mark.django_db
-def test_other_income_form_open_in_simple_mode(client, manager_user):
+def test_other_income_form_open(client, manager_user):
     biz, _c, _s, _cash, _bank = _cash_env(manager_user)
-    biz.simple_mode = True
-    biz.save(update_fields=["simple_mode"])
     _login(client, manager_user, biz)
     resp = client.get(reverse("treasury:tx_create"), {"tx_type": "other_income"})
     assert resp.status_code == 200
@@ -71,7 +69,7 @@ def test_create_business_from_ui(client, manager_user):
     resp = client.post(reverse("core:business_select"), {"action": "create", "name": "فروشگاه تازه"})
     assert resp.status_code == 302
     biz = Business.objects.get(name="فروشگاه تازه")
-    assert biz.simple_mode and biz.auto_settle
+    assert biz.auto_settle
     assert BusinessMembership.objects.filter(business=biz, user=manager_user, is_active=True).exists()
     assert Account.objects.filter(business=biz, code="4201").exists()
     assert FiscalYear.objects.filter(business=biz, status=FiscalYear.STATUS_OPEN).exists()

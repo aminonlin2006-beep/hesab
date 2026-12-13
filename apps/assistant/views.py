@@ -9,6 +9,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
+from apps.core.form_inputs import parse_form_amount
 from apps.core.types import loose_milli
 from apps.assistant.models import AiDraft
 from apps.assistant.services import (
@@ -118,7 +119,7 @@ def draft_detail_view(request: HttpRequest, draft_id: int) -> HttpResponse:
                     draft=draft,
                     actor=request.user,
                     party_id=int(request.POST.get("party_id") or 0),
-                    amount_rial=int(request.POST.get("amount_rial") or 0),
+                    amount_rial=parse_form_amount(request.POST.get("amount_rial"), business.display_currency, label="مبلغ"),
                     account_id=int(request.POST.get("account_id") or 0),
                     financial_account_id=int(
                         request.POST.get("financial_account_id") or 0
@@ -138,7 +139,7 @@ def draft_detail_view(request: HttpRequest, draft_id: int) -> HttpResponse:
                     {
                         "item_id": request.POST.get(f"item_{index}", ""),
                         "qty_milli": loose_milli(qty),
-                        "unit_price_rial": int(price or 0),
+                        "unit_price_rial": parse_form_amount(price, business.display_currency, label="قیمت واحد"),
                     }
                 )
             invoice = confirm_draft(

@@ -17,8 +17,8 @@
   <label class="text-[13px]">مقدار برنامه‌ای<input name="planned_qty" inputmode="decimal" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
   <label class="text-[13px]">مقدار تولید سالم<input name="produced_qty" inputmode="decimal" required class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
   <label class="text-[13px]">ضایعات غیرعادی<input name="waste_qty" inputmode="decimal" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
-  <label class="text-[13px]">دستمزد مستقیم دستی (ریال)<input name="labor_rial" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
-  <label class="text-[13px]">سربار دستی (ریال)<input name="overhead_rial" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">دستمزد مستقیم دستی ({% if active_business.display_currency == "rial" %}ریال{% else %}تومان{% endif %})<input name="labor_rial" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">سربار دستی ({% if active_business.display_currency == "rial" %}ریال{% else %}تومان{% endif %})<input name="overhead_rial" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
   <label class="text-[13px]">ایستگاه کاری
     <select name="workstation" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3">
       <option value="">—</option>
@@ -28,7 +28,7 @@
   <label class="text-[13px]">رد کنترل کیفیت<input name="qc_rejected_qty" inputmode="decimal" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
   <label class="text-[13px]">نیمه‌تمام پایان دوره<input name="wip_qty" inputmode="decimal" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
   <label class="text-[13px]">درصد تکمیل نیمه‌تمام<input name="wip_completion_percent" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
-  <label class="text-[13px]">دستمزد استاندارد (ریال)<input name="standard_labor_rial" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
+  <label class="text-[13px]">دستمزد استاندارد ({% if active_business.display_currency == "rial" %}ریال{% else %}تومان{% endif %})<input name="standard_labor_rial" inputmode="numeric" value="0" class="mt-1 w-full min-h-[44px] rounded-field border border-line px-3"></label>
   <button class="min-h-[44px] self-end rounded-cta bg-brand-600 text-white font-bold">ساخت کارت تولید</button>
   <p class="text-ink-soft text-[13px] lg:col-span-3">مصرف مواد از فرمول ساخت و میانگین متحرک انبار محاسبه می‌شود. دستمزد و سربار دستی در هزینه‌های پرداختنی می‌نشینند تا پرداختشان ثبت شود.</p>
 </form>

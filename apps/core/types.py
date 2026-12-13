@@ -245,7 +245,10 @@ def format_money(
         if rem == 0:
             text = f"{sign}{tomans:,} تومان"
         else:
-            text = f"{sign}{tomans:,}.{rem} تومان"
+            # Owner decision 2026-12-13: no «٫۷ تومان». Show the whole toman
+            # (half up) and, beside it, the exact amount in rial.
+            shown = tomans + (1 if rem >= 5 else 0)
+            text = f"{sign}{shown:,} تومان ({sign}{abs_rials:,} ریال)"
     else:
         raise ValueError(f"Unsupported display_unit: {display_unit!r}")
 

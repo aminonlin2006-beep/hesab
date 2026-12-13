@@ -679,6 +679,13 @@
       },
       syncView() { var p = this.parsed() || todayJalali(); this.viewY = p.jy; this.viewM = p.jm; },
       toggle() { if (!this.open) this.syncView(); this.open = !this.open; },
+      // Review 2026-12-13 (M-H67): the 30 day buttons are out of the Tab
+      // order (the date is typed; days are for the mouse/finger) and the
+      // calendar closes as soon as the keyboard leaves the date field.
+      leave(e) {
+        var next = e && e.relatedTarget;
+        if (!next || !this.$root.contains(next)) this.open = false;
+      },
       shift(delta) {
         var m = this.viewM + delta, y = this.viewY;
         if (m < 1) { m = 12; y -= 1; } if (m > 12) { m = 1; y += 1; }
@@ -1251,10 +1258,49 @@
   // x-data literal used JSON.parse(document...) plus shorthand methods —
   // both unparseable in the CSP build — so it is a factory now).
   window.hesabbJournalForm = function () {
+    var accounts = (readJson('journal-accounts') || []).map(function (a) {
+      return { code: a.code, name: a.name, label: fa(a.code) + ' — ' + a.name, key: ascii(a.code) + ' ' + a.name };
+    });
+    function labelOf(code) {
+      for (var i = 0; i < accounts.length; i += 1) if (accounts[i].code === code) return accounts[i].label;
+      return code || '';
+    }
+    function prep(r) {
+      r.q = r.q !== undefined ? r.q : labelOf(r.account); r.res = []; r.act = 0; r.open = false; return r;
+    }
     return {
-      rows: readJson('journal-rows') || [],
-      add() { this.rows.push({ account: '', debit: '', credit: '', description: '' }); },
-      remove(i) { if (this.rows.length > 2) this.rows.splice(i, 1); }
+      rows: (readJson('journal-rows') || []).map(prep),
+      add() { this.rows.push(prep({ account: '', debit: '', credit: '', description: '' })); },
+      remove(i) { if (this.rows.length > 2) this.rows.splice(i, 1); },
+      // Review 2026-12-13 (M-H70): searchable account box.
+      accSearch(row) {
+        var q = ascii(row.q || '').trim();
+        if (row.account && row.q === labelOf(row.account)) q = '';
+        if (row.account && q && row.q !== labelOf(row.account)) row.account = '';
+        var out = [];
+        for (var i = 0; i < accounts.length && out.length < 30; i += 1) {
+          var a = accounts[i];
+          if (!q || a.key.indexOf(q) !== -1 || a.code.indexOf(q) === 0) out.push(a);
+        }
+        row.res = out; row.act = 0; row.open = true;
+      },
+      accMove(row, d) {
+        if (!row.open) { this.accSearch(row); return; }
+        var n = row.res.length; if (!n) return;
+        row.act = (row.act + d + n) % n;
+      },
+      accPick(row, a) { row.account = a.code; row.q = a.label; row.open = false; },
+      accEnter(row, e) {
+        if (e && (e.ctrlKey || e.metaKey)) return;
+        var a = row.res[row.act]; if (row.open && a) this.accPick(row, a);
+      },
+      accBlur(row) {
+        var self = this;
+        setTimeout(function () {
+          row.open = false;
+          if (!row.account) { var exact = accounts.filter(function (a) { return a.code === ascii(row.q || '').trim(); })[0]; if (exact) self.accPick(row, exact); }
+        }, 150);
+      }
     };
   };
 

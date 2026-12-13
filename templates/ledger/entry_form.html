@@ -7,6 +7,7 @@
 {% block content %}
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
 {{ rows|json_script:"journal-rows" }}
+<script type="application/json" id="journal-accounts">[{% for acc in accounts %}{"code": "{{ acc.code|escapejs }}", "name": "{{ acc.name|escapejs }}"}{% if not forloop.last %}, {% endif %}{% endfor %}]</script>
 <form method="post" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4"
       x-data="hesabbJournalForm()">
   {% csrf_token %}
@@ -35,10 +36,23 @@
           <span class="text-[13px] font-bold text-ink-soft" x-text="'ردیف ' + (idx + 1).toLocaleString('fa-IR')"></span>
           <button type="button" @click="remove(idx)" x-show="rows.length > 2" class="min-h-[40px] px-3 text-[13px] font-bold text-[#B91C1C]">حذف</button>
         </div>
-        <select name="line_account" x-model="row.account" aria-label="حساب" class="h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-2 text-[14.5px] text-ink bg-surface">
-          <option value="">انتخاب حساب…</option>
-          {% for acc in accounts %}<option value="{{ acc.code }}">{{ acc.code|fa_digits }} — {{ acc.name }}</option>{% endfor %}
-        </select>
+        {% comment %}Review 2026-12-13 (M-H70): a searchable account box instead of a long native list where typing «۵» jumped to the wrong account. Code or name, keyboard: ↓ ↑ Enter Esc.{% endcomment %}
+        <div class="relative">
+          <input type="hidden" name="line_account" :value="row.account">
+          <input type="text" role="combobox" aria-autocomplete="list" :aria-expanded="row.open ? 'true' : 'false'"
+                 :aria-label="'حساب ردیف ' + (idx + 1).toLocaleString('fa-IR')" x-model="row.q" autocomplete="off"
+                 @input="accSearch(row)" @focus="accSearch(row)" @blur="accBlur(row)"
+                 @keydown.down.prevent="accMove(row, 1)" @keydown.up.prevent="accMove(row, -1)"
+                 @keydown.enter.prevent="accEnter(row, $event)" @keydown.escape="row.open = false"
+                 placeholder="کد یا نام حساب را بنویسید"
+                 class="w-full h-12 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14.5px] text-ink bg-surface">
+          <ul x-show="row.open && row.res.length" x-cloak role="listbox" class="absolute z-30 inset-x-0 mt-1 max-h-64 overflow-y-auto bg-surface border border-line rounded-field shadow-xl">
+            <template x-for="(a, i) in row.res" :key="a.code">
+              <li role="option" :aria-selected="i === row.act ? 'true' : 'false'" @mousedown.prevent="accPick(row, a)"
+                  :class="i === row.act ? 'bg-[#EEF2FF]' : ''" class="px-3 min-h-[44px] flex items-center cursor-pointer text-[14px] text-ink" x-text="a.label"></li>
+            </template>
+          </ul>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <label class="flex flex-col gap-1 text-[12px] font-bold text-[#334155]"><span>بدهکار ({{ unit_label }})</span>
             <input type="text" inputmode="decimal" name="line_debit" x-model="row.debit" placeholder="۰" class="h-11 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[15px] font-bold text-ink bg-surface"></label>

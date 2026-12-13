@@ -227,7 +227,7 @@ def test_stage0_csp_forms_in_real_chromium(client, manager_user):
                       wait_until="networkidle")
             page.wait_for_timeout(500)
             diag_entry = {"rows": page.evaluate(
-                "document.querySelectorAll('select[name=\"line_account\"]').length")}
+                "document.querySelectorAll('input[type=hidden][name=\"line_account\"]').length")}
             page.goto(BASE_URL + "/treasury/opening/",
                       wait_until="networkidle")
             page.wait_for_timeout(500)

@@ -64,15 +64,12 @@ def test_invoice_number_not_rendered_with_trailing_hash():
 
 
 @pytest.mark.django_db
-def test_entry_list_simple_mode_note_and_no_create_button(client, manager_user):
+def test_entry_list_has_create_button_and_no_simple_mode_note(client, manager_user):
     biz, _c, _s, _cash, _bank = _cash_env(manager_user)
-    biz.simple_mode = True
-    biz.save(update_fields=["simple_mode"])
     _login(client, manager_user, biz)
     html = client.get(reverse("ledger:entry_list")).content.decode()
-    assert "حالت ساده روشن است" in html
-    assert reverse("core:settings") in html
-    assert "+ سند دستی" not in html
+    assert "حالت ساده" not in html
+    assert "+ سند دستی" in html
 
 
 @pytest.mark.django_db

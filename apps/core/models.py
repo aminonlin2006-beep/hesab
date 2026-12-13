@@ -134,12 +134,8 @@ class Business(models.Model):
     operator_discount_cap_pct = models.PositiveSmallIntegerField(
         "سقف تخفیف اپراتور (درصد)", default=10, null=True, blank=True
     )
-    # Batch 3: plain-looking app with the accounting machinery behind the scenes.
-    # Model defaults stay off (old tests/businesses created in code); migration 0007 and the
-    # settings page turn them on for real businesses.
-    simple_mode = models.BooleanField(
-        "حالت ساده (منوی حسابداری و گزینه‌های فنی پنهان)", default=False
-    )
+    # simple_mode was removed on 2026-12-13 (owner decision): it only locked
+    # the accounting menu and a few options; the app itself is the simple view.
     # Phase 11: VAT master switch. Off (default) = no VAT calculation or
     # tax journal lines on new invoices; past invoices keep their snapshot.
     vat_enabled = models.BooleanField(

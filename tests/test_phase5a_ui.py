@@ -163,10 +163,10 @@ def test_display_separators_do_not_change_format_money():
     from apps.core.templatetags.hesabb_tags import fa_amount, fa_money, fa_qty
     from apps.core.types import format_money
 
-    assert fa_amount(-15_150_004) == "−۱٬۵۱۵٬۰۰۰٫۴"  # U+2212, phase 5 RTL sign fix
-    assert fa_money(15_150_004) == "۱٬۵۱۵٬۰۰۰٫۴ تومان"
+    assert fa_amount(-15_150_004) == "−۱٬۵۱۵٬۰۰۰ (−۱۵٬۱۵۰٬۰۰۴ ریال)"  # U+2212; not a whole toman (2026-12-13)
+    assert fa_money(15_150_004) == "۱٬۵۱۵٬۰۰۰ تومان (۱۵٬۱۵۰٬۰۰۴ ریال)"
     assert fa_qty(1_234_567) == "۱٬۲۳۴٫۵۶۷"
-    assert format_money(15_150_004) == "۱,۵۱۵,۰۰۰.۴ تومان"
+    assert format_money(15_150_004) == "۱,۵۱۵,۰۰۰ تومان (۱۵,۱۵۰,۰۰۴ ریال)"
 
 
 def test_dashboard_invoice_link_uses_named_url():

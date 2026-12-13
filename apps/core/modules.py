@@ -11,7 +11,7 @@ AppConfig.ready() and declares:
   * doc_types   – [(source_type prefix, Persian label, detail url_name)] so reports link to and
                   name the module's documents (apps.core.doclinks).
 Per business, Business.modules = {"crm": {"enabled": true, "section": "people"}} switches a module
-off or moves its menu. Business.simple_mode hides items marked "advanced".
+off or moves its menu. (The old Business.simple_mode was removed on 2026-12-13.)
 """
 from __future__ import annotations
 

@@ -113,7 +113,7 @@
       <select name="payslip" class="min-h-[44px] rounded-field border border-line px-3">
         {% for slip in payslips %}<option value="{{ slip.pk }}">{{ slip.employee.full_name }}</option>{% endfor %}
       </select>
-      <input name="amount_rial" type="number" min="1" placeholder="مبلغ (ریال)" class="min-h-[44px] rounded-field border border-line px-3">
+      <input name="amount_rial" inputmode="decimal" dir="ltr" placeholder="مبلغ ({% if active_business.display_currency == "rial" %}ریال{% else %}تومان{% endif %})" class="min-h-[44px] rounded-field border border-line px-3">
       <button name="action" value="link_labor" class="min-h-[44px] px-4 rounded-cta bg-brand-600 text-white font-bold">ثبت پیوند</button>
     </form>
   </div>

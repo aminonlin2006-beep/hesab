@@ -20,7 +20,6 @@ from apps.core.permissions import (
     PERM_VIEW_REPORTS,
 )
 from apps.core.services import extract_client_ip, require_business_permission
-from apps.core.simple_mode import simple_mode_lock_redirect
 from apps.core.types import format_jalali, jalali_to_gregorian, today_tehran
 from apps.ledger.coa import CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 from apps.ledger.forms import (
@@ -289,9 +288,6 @@ def journal_entry_create_view(request: HttpRequest) -> HttpResponse:
         ip_address=ip_addr,
         action_label="manual_journal_entry_form",
     )
-    locked = simple_mode_lock_redirect(request, business)
-    if locked is not None:
-        return locked
 
     manual_accounts = list(
         Account.objects.filter(
@@ -519,9 +515,6 @@ def journal_entry_post_draft_view(request: HttpRequest, entry_id: int) -> HttpRe
         ip_address=ip_addr,
         action_label="post_journal_entry",
     )
-    locked = simple_mode_lock_redirect(request, business)
-    if locked is not None:
-        return locked
     draft_lines = [
         JournalLineInput(
             account=line.account,
@@ -574,9 +567,6 @@ def journal_entry_reverse_view(request: HttpRequest, entry_id: int) -> HttpRespo
         resource_id=str(entry.pk),
         ip_address=ip_addr,
     )
-    locked = simple_mode_lock_redirect(request, business)
-    if locked is not None:
-        return locked
     form = ReverseEntryForm(request.POST)
     if not form.is_valid():
         messages.error(request, "لطفاً تاریخ معتبر و دلیل معکوس‌کردن را وارد کنید.")

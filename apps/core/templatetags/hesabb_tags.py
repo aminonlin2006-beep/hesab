@@ -58,7 +58,38 @@ def fa_amount(rials, unit: str = "toman") -> str:
     if rials is None:
         return "—"
     formatted = format_money(int(rials), display_unit=unit or "toman", persian_digits=True)
+    if " (" in formatted:  # not a whole toman: «۹۹۱٬۶۶۷ (۹٬۹۱۶٬۶۶۷ ریال)»
+        main, exact = formatted.split(" (", 1)
+        return f"{main.rsplit(' ', 1)[0]} ({exact}".translate(_FA_SEPARATORS)
     return formatted.rsplit(" ", 1)[0].translate(_FA_SEPARATORS)
+
+
+@register.filter
+def money_input(rials, unit: str = "toman") -> str:
+    """Rial -> text for an amount input in the display unit (same as the invoice form)."""
+    if rials in (None, ""):
+        return ""
+    from apps.commerce.previews import amount_input_text
+
+    try:
+        return amount_input_text(int(rials), unit or "toman")
+    except (TypeError, ValueError):
+        return ""
+
+
+@register.filter
+def fa_amount_main(rials, unit: str = "toman") -> str:
+    """The big number only (whole toman when the amount is not a whole toman)."""
+    text = fa_amount(rials, unit)
+    return text.split(" (", 1)[0]
+
+
+@register.filter
+def fa_rial_exact(rials, unit: str = "toman") -> str:
+    """«۹٬۹۱۶٬۶۶۷ ریال» when a toman amount is not whole, else "" (owner decision 2026-12-13)."""
+    if rials is None or (unit or "toman") != "toman" or int(rials) % 10 == 0:
+        return ""
+    return format_money(int(rials), display_unit="rial", persian_digits=True).translate(_FA_SEPARATORS)
 
 
 @register.filter

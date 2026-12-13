@@ -13,7 +13,7 @@
       </label>
     {% endfor %}
   </div>
-  <p class="text-ink-soft text-[13px]">مبالغ به ریال است. مزد توافقی فقط برای نوع مزد توافقی به کار می‌رود.</p>
+  <p class="text-ink-soft text-[13px]">مبالغ به {% if active_business.display_currency == "rial" %}ریال{% else %}تومان{% endif %} است. مزد توافقی فقط برای نوع مزد توافقی به کار می‌رود.</p>
   <button class="min-h-[44px] px-5 rounded-cta bg-brand-600 text-white font-bold">ثبت کارمند</button>
 </form>
 {% endblock %}

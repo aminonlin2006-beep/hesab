@@ -99,32 +99,7 @@ def test_return_items_renamed_to_picker_labels():
     assert "برگشت از فروش (انتخاب فاکتور)" in [q["label"] for q in QUICK_SHEET_ACTIONS]
 
 
-# --- Locked accounting section in simple mode ---------------------------------
-
-def _simple_ctx(manager_user):
-    biz, _customer, _service, _cash, _bank = _cash_env(manager_user)
-    biz.simple_mode = True
-    biz.save(update_fields=["simple_mode"])
-    return biz, build_navigation_context(set(ALL_PERMISSIONS), business=biz)
-
-
-@pytest.mark.django_db
-def test_accounting_section_readonly_in_simple_mode(manager_user):
-    # Phase 5: ledgers readable in simple mode; only «سند دستی» stays locked.
-    biz, ctx = _simple_ctx(manager_user)
-    sec = {s["id"]: s for s in ctx["nav_sections"]}["accounting"]
-    assert "locked" not in sec
-    assert [i["label"] for i in sec["items"]] == [
-        "اسناد حسابداری", "سند دستی", "دفتر روزنامه",
-        "دفتر کل", "تراز آزمایشی", "جدول حساب‌ها",
-    ]
-    by_label = {i["label"]: i for i in sec["items"]}
-    assert by_label["سند دستی"]["locked"] is True
-    assert by_label["سند دستی"]["url"] == reverse("core:settings")
-    assert "حالت ساده" in by_label["سند دستی"]["lock_note"]
-    for label in ["اسناد حسابداری", "دفتر روزنامه", "دفتر کل", "تراز آزمایشی", "جدول حساب‌ها"]:
-        assert not by_label[label].get("locked"), label
-        assert by_label[label]["url"] != reverse("core:settings"), label
+# --- simple_mode removed (2026-12-13): the accounting section is always open
 
 
 @pytest.mark.django_db
@@ -134,16 +109,7 @@ def test_accounting_section_is_normal_when_simple_mode_is_off(manager_user):
     sec = {s["id"]: s for s in ctx["nav_sections"]}["accounting"]
     assert "locked" not in sec
     assert sec["items"][0]["url"] == reverse("ledger:entry_list")
-
-
-@pytest.mark.django_db
-def test_dashboard_shows_locked_accounting_with_note_in_simple_mode(client, manager_user):
-    biz, _ctx = _simple_ctx(manager_user)
-    _login(client, manager_user, biz)
-    html = client.get(reverse("core:dashboard")).content.decode()
-    assert "حسابداری" in html
-    assert "با خاموش‌کردن حالت ساده در تنظیمات فعال می‌شود" in html
-    assert reverse("core:settings") in html
+    assert not any(i.get("locked") for i in sec["items"])
 
 
 @pytest.mark.django_db

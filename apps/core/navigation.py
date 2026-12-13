@@ -232,8 +232,6 @@ def _allowed(entry: dict[str, Any], user_permissions: Any) -> bool:
 def _visible(entry: dict[str, Any], business: Any) -> bool:
     if business is None:
         return True
-    if entry.get("advanced") and getattr(business, "simple_mode", False):
-        return False
     cond = entry.get("when")
     return not cond or _WHEN.get(cond, lambda b: True)(business)
 
@@ -288,48 +286,12 @@ def build_navigation_context(
     best: tuple[int, str, str] = (-1, "", "")  # (score, section id, item label)
     fallback_section_id = ""
     all_sections = assembled_sections(business)
-    settings_url = reverse("core:settings")
-    lock_note = "با خاموش‌کردن حالت ساده در تنظیمات فعال می‌شود"
     for sec in all_sections:
         if not _visible(sec, business):
-            # Phase 3 (UI redesign §1.3): in simple mode an advanced
-            # section stays visible greyed/locked (with its items, also
-            # greyed) instead of vanishing without a trace; clicking
-            # any of it goes to Settings, not nowhere. Permission
-            # filtering still applies — a user without the permission
-            # never sees the item, locked or not.
-            is_locked = bool(
-                business is not None
-                and getattr(business, "simple_mode", False)
-                and sec.get("advanced")
-            )
-            if not is_locked:
-                continue
-            locked_items = [
-                {**item, "url": settings_url, "locked": True}
-                for item in sec["items"]
-                if _allowed(item, user_permissions)
-            ]
-            if locked_items:
-                sections.append(
-                    {
-                        **sec,
-                        "items": locked_items,
-                        "item_count": len(locked_items),
-                        "locked": True,
-                        "lock_note": lock_note,
-                        "lock_url": settings_url,
-                    }
-                )
             continue
         visible_items: list[dict[str, Any]] = []
         for item in sec["items"]:
-            if _allowed(item, user_permissions) and item.get("advanced") and business is not None and getattr(business, "simple_mode", False):
-                # Phase 5: advanced write actions stay visible greyed/locked
-                # (clicking explains via Settings) instead of vanishing;
-                # read-only ledger pages are not advanced and open normally.
-                visible_items.append({**item, "url": settings_url, "locked": True, "lock_note": lock_note})
-            elif _allowed(item, user_permissions) and _visible(item, business):
+            if _allowed(item, user_permissions) and _visible(item, business):
                 resolved = {**item, "url": _resolve_item_url(item)}
                 visible_items.append(resolved)
                 if current_view_name and item["url_name"] == current_view_name and not fallback_section_id:
@@ -338,10 +300,7 @@ def build_navigation_context(
                 if score > best[0]:
                     best = (score, sec["id"], item["label"])
         if visible_items:
-            entry = {**sec, "items": visible_items, "item_count": len(visible_items)}
-            if any(i.get("locked") for i in visible_items):
-                entry["lock_note"] = lock_note
-            sections.append(entry)
+            sections.append({**sec, "items": visible_items, "item_count": len(visible_items)})
     active_section_id = best[1] or fallback_section_id
 
     row_actions, sheet_actions = assembled_quick_actions(business)

@@ -35,6 +35,17 @@ def _business(request: HttpRequest):
     return business
 
 
+def _money(raw: str | None, label: str, business) -> int:
+    """An amount typed in the business display unit (toman by default) -> rial.
+
+    Review 2026-12-13 (M-H73): these inputs used to take rial while the rest
+    of the app takes toman.
+    """
+    from apps.core.form_inputs import parse_form_amount
+
+    return parse_form_amount(raw, business.display_currency, label=label)
+
+
 def _int(raw: str | None, label: str) -> int:
     text = normalize_digits((raw or "").strip()).replace(",", "").replace("٬", "")
     if not text:
@@ -96,8 +107,8 @@ def order_create_view(request: HttpRequest) -> HttpResponse:
                 waste_qty_milli=parse_form_qty(
                     request.POST.get("waste_qty") or "0", label="ضایعات غیرعادی"
                 ),
-                labor_rial=_int(request.POST.get("labor_rial"), "دستمزد مستقیم"),
-                overhead_rial=_int(request.POST.get("overhead_rial"), "سربار"),
+                labor_rial=_money(request.POST.get("labor_rial"), "دستمزد مستقیم", business),
+                overhead_rial=_money(request.POST.get("overhead_rial"), "سربار", business),
                 batch_code=(request.POST.get("batch_code") or "").strip(),
                 qc_rejected_qty_milli=parse_form_qty(
                     request.POST.get("qc_rejected_qty") or "0", label="رد کنترل کیفیت"
@@ -108,8 +119,8 @@ def order_create_view(request: HttpRequest) -> HttpResponse:
                 wip_completion_percent=_int(
                     request.POST.get("wip_completion_percent"), "درصد تکمیل نیمه‌تمام"
                 ),
-                standard_labor_rial=_int(
-                    request.POST.get("standard_labor_rial"), "دستمزد استاندارد"
+                standard_labor_rial=_money(
+                    request.POST.get("standard_labor_rial"), "دستمزد استاندارد", business
                 ),
                 workstation_id=(
                     _int(request.POST.get("workstation"), "ایستگاه کاری") or None
@@ -254,8 +265,8 @@ def workstation_list_view(request: HttpRequest) -> HttpResponse:
                     request.POST.get("normal_capacity") or "0",
                     label="ظرفیت معمول",
                 ),
-                fixed_overhead_pool_rial=_int(
-                    request.POST.get("fixed_overhead_pool"), "سربار ثابت دوره"
+                fixed_overhead_pool_rial=_money(
+                    request.POST.get("fixed_overhead_pool"), "سربار ثابت دوره", business
                 ),
             )
         except ValidationError as exc:
