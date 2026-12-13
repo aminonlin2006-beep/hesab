@@ -20,7 +20,7 @@ class AssistantConfig(AppConfig):
                         "color": "#4F46E5",
                         "tint": "#E0E7FF",
                         "dark": "#4338CA",
-                        "icon": "doc",
+                        "icon": "sparkle",
                         "items": [
                             {"label": "پیش‌فاکتور از متن", "url_name": "assistant:draft_create", "query": "", "perm": "post_document", "icon": "doc"},
                             {"label": "پیش‌نویس‌ها", "url_name": "assistant:draft_list", "query": "", "perm": "post_document", "icon": "list"},

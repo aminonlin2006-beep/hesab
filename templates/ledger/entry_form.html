@@ -10,6 +10,8 @@
 <form method="post" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4"
       x-data="hesabbJournalForm()">
   {% csrf_token %}
+  {% comment %}Enter in a field submits with the form's first submit button; this keeps it «review», never «draft».{% endcomment %}
+  <button type="submit" name="action" value="review" tabindex="-1" aria-hidden="true" class="hidden"></button>
   <input type="hidden" name="idempotency_key" value="{{ form_values.idempotency_key }}">
   {% include "components/page_header.html" with title="سند دستی" subtitle="فقط حساب‌های غیرکنترلی؛ مبالغ به "|add:unit_label dark_bg=section.dark status="draft" %}
 

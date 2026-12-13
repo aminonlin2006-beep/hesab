@@ -20,7 +20,7 @@ class PayrollConfig(AppConfig):
                         "color": "#4F46E5",
                         "tint": "#E0E7FF",
                         "dark": "#4338CA",
-                        "icon": "users",
+                        "icon": "wallet",
                         "items": [
                             {"label": "لیست حقوق ماهانه", "url_name": "payroll:run_list", "query": "", "perm": "manage_settings", "icon": "list"},
                             {"label": "کارمندان", "url_name": "payroll:employee_list", "query": "", "perm": "manage_settings", "icon": "users"},

@@ -222,6 +222,13 @@ _WHEN = {
 }
 
 
+def _allowed(entry: dict[str, Any], user_permissions: Any) -> bool:
+    """An entry is shown when the user holds its "perm" or any of its optional "perm_any"."""
+    if entry["perm"] in user_permissions:
+        return True
+    return any(p in user_permissions for p in entry.get("perm_any", ()))
+
+
 def _visible(entry: dict[str, Any], business: Any) -> bool:
     if business is None:
         return True
@@ -243,7 +250,13 @@ def assembled_sections(business: Any = None) -> list[dict[str, Any]]:
         for sec in spec.nav_sections:
             if sec["id"] not in by_id:
                 new = {**sec, "items": list(sec.get("items", [])), "module": spec.id}
-                sections.append(new)
+                # A module section may ask to sit right after a core
+                # section ("after": "people"); otherwise it goes last.
+                anchor = by_id.get(sec.get("after", ""))
+                if anchor is not None:
+                    sections.insert(sections.index(anchor) + 1, new)
+                else:
+                    sections.append(new)
                 by_id[new["id"]] = new
         for item in spec.nav_items:
             target = module_section(business, spec.id, item.get("section", spec.id))
@@ -295,7 +308,7 @@ def build_navigation_context(
             locked_items = [
                 {**item, "url": settings_url, "locked": True}
                 for item in sec["items"]
-                if item["perm"] in user_permissions
+                if _allowed(item, user_permissions)
             ]
             if locked_items:
                 sections.append(
@@ -311,12 +324,12 @@ def build_navigation_context(
             continue
         visible_items: list[dict[str, Any]] = []
         for item in sec["items"]:
-            if item["perm"] in user_permissions and item.get("advanced") and business is not None and getattr(business, "simple_mode", False):
+            if _allowed(item, user_permissions) and item.get("advanced") and business is not None and getattr(business, "simple_mode", False):
                 # Phase 5: advanced write actions stay visible greyed/locked
                 # (clicking explains via Settings) instead of vanishing;
                 # read-only ledger pages are not advanced and open normally.
                 visible_items.append({**item, "url": settings_url, "locked": True, "lock_note": lock_note})
-            elif item["perm"] in user_permissions and _visible(item, business):
+            elif _allowed(item, user_permissions) and _visible(item, business):
                 resolved = {**item, "url": _resolve_item_url(item)}
                 visible_items.append(resolved)
                 if current_view_name and item["url_name"] == current_view_name and not fallback_section_id:
@@ -335,12 +348,12 @@ def build_navigation_context(
     quick_row = [
         {**q, "url": _resolve_item_url(q)}
         for q in row_actions
-        if q["perm"] in user_permissions and _visible(q, business)
+        if _allowed(q, user_permissions) and _visible(q, business)
     ]
     quick_sheet = [
         {**q, "url": _resolve_item_url(q)}
         for q in sheet_actions
-        if q["perm"] in user_permissions and _visible(q, business)
+        if _allowed(q, user_permissions) and _visible(q, business)
     ]
     return {
         "nav_sections": sections,

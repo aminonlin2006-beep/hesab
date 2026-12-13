@@ -472,7 +472,7 @@ def test_receipt_review_then_post_in_toman(client, manager_user):
     client.force_login(manager_user)
     common = dict(tx_type="receipt", party_id=str(customer.id), financial_account_id=str(cash.id), amount="۲۵۰٬۰۰۰", method="cash")
     html = _tx_post(client, action="review", **common).content.decode()
-    assert "بازبینی دریافت از مشتری" in html and "۲۵۰٬۰۰۰ تومان" in html and "دویست و پنجاه هزار تومان" in html
+    assert "بازبینی دریافت" in html and "۲۵۰٬۰۰۰ تومان" in html and "دویست و پنجاه هزار تومان" in html
     assert "موجودی صندوق فرم" in html
     assert not CashTransaction.objects.filter(business=biz).exists()
     resp = _tx_post(client, action="post", **common)

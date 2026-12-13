@@ -31,7 +31,11 @@
       upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
       shield: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',
       check: 'M4 12l5 5L20 6',
-      plus: 'M12 5v14M5 12h14'
+      plus: 'M12 5v14M5 12h14',
+      wallet: 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7zM3 7l12-4v4M16 13h.01',
+      factory: 'M3 21V10l6 4V10l6 4V5h6v16H3zM7 17h2M13 17h2',
+      clipboard: 'M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12l2 2 4-4',
+      sparkle: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5zM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z'
     };
     const sectionsEl = document.getElementById('hesabb-nav-sections');
     const quickEl = document.getElementById('hesabb-quick-sheet');
