@@ -6,6 +6,8 @@ import pytest
 from django.urls import reverse
 
 from tests.test_phase5b_forms import _invoice_env, _preview
+from tests.test_phase8_production import prod_env  # noqa: F401  (fixture)
+from tests.test_phase10_payroll_complete import payroll_business  # noqa: F401  (fixture)
 
 
 @pytest.mark.django_db
@@ -115,3 +117,92 @@ def test_desktop_tiles_show_four_options_and_a_more_button(client, manager_user)
     tile = html[start:html.index('id="section-', start + 10)]
     assert tile.count('x-show="all"') >= 1
     assert "همه (" in tile
+
+
+# --------------------------------------------------------------------------- Muse review, critical findings
+
+
+@pytest.mark.django_db
+def test_production_wip_uses_1110_so_cheques_keep_1109(business, manager_user, prod_env):  # noqa: F811
+    from apps.ledger.models import Account
+    from apps.production.services import post_order
+    from apps.treasury.cheques import ensure_cheque_accounts
+    from tests.test_phase8_production import _order
+
+    post_order(order=_order(business, prod_env), actor=manager_user)
+    assert Account.objects.filter(business=business, code="1110", name="کالای در جریان ساخت").exists()
+    ensure_cheque_accounts(business)  # used to raise «حساب ۱۱۰۹ پیش‌تر برای کار دیگری ساخته شده است»
+    acc = Account.objects.get(business=business, code="1109")
+    assert acc.control_dimension_type == Account.DIM_PARTY
+
+
+@pytest.mark.django_db
+def test_wip_migration_renumbers_production_made_1109(business, manager_user):
+    import importlib
+
+    from django.apps import apps as global_apps
+
+    from apps.ledger.models import Account
+    from apps.ledger.services import create_subsidiary_account, seed_default_coa
+
+    seed_default_coa(business, manager_user)
+    create_subsidiary_account(business=business, parent_code="11", code="1109", name="کالای در جریان ساخت",
+                              normal_balance=Account.BALANCE_DEBIT, actor=manager_user)
+    mig = importlib.import_module("apps.production.migrations.0003_wip_account_1110")
+    mig.forwards(global_apps, None)
+    assert Account.objects.get(business=business, name="کالای در جریان ساخت").code == "1110"
+    assert not Account.objects.filter(business=business, code="1109").exists()
+
+
+@pytest.mark.django_db
+def test_cash_sale_same_key_different_lines_is_rejected(manager_user):
+    from django.core.exceptions import ValidationError
+
+    from apps.commerce.models import Invoice
+    from apps.commerce.services import InvoiceLineInput
+    from apps.inventory.models import Item
+    from apps.inventory.services import create_item
+    from apps.treasury.services import post_cash_sale_invoice
+    from tests.test_phase5b_forms import _cash_env
+
+    biz, customer, service, cash, _bank = _cash_env(manager_user)
+    other = create_item(business=biz, item_type=Item.TYPE_SERVICE, code="SRV-2", name="خدمت دیگر", actor=manager_user)
+    from apps.core.types import jalali_to_gregorian
+    day = jalali_to_gregorian("1405/09/12")
+    kw = dict(business=biz, effective_date=day, party=customer, financial_account=cash,
+              actor=manager_user, idempotency_key="same-key-1")
+    post_cash_sale_invoice(lines=[InvoiceLineInput(item=service, qty_milli=1000, unit_price_rial=100_000)], **kw)
+    # Exactly the same request again = the same invoice (idempotent)...
+    post_cash_sale_invoice(lines=[InvoiceLineInput(item=service, qty_milli=1000, unit_price_rial=100_000)], **kw)
+    assert Invoice.objects.filter(business=biz, invoice_type="sales", status="posted").count() == 1
+    # ...but the same key with other goods/prices must be refused, not silently mapped.
+    with pytest.raises(ValidationError):
+        post_cash_sale_invoice(lines=[InvoiceLineInput(item=other, qty_milli=1000, unit_price_rial=200_000)], **kw)
+
+
+@pytest.mark.django_db
+def test_payroll_payment_obeys_negative_balance_policy(payroll_business, manager_user):  # noqa: F811
+    import datetime
+
+    from django.core.exceptions import ValidationError
+
+    from apps.payroll.services import pay_run_obligation, run_remaining
+    from apps.treasury.models import FinancialAccount
+    from tests.test_phase10_payroll_complete import _posted_monthly
+
+    run = _posted_monthly(payroll_business, manager_user)
+    assert run_remaining(run, "net") > 0
+    blocked = FinancialAccount.objects.create(business=payroll_business, account_type=FinancialAccount.TYPE_BANK,
+                                              name="بانک خالی", negative_balance_policy=FinancialAccount.NEG_BLOCK)
+    with pytest.raises(ValidationError):
+        pay_run_obligation(run=run, actor=manager_user, kind="net", financial_account=blocked,
+                           effective_date=datetime.date(2026, 12, 22))
+    warn = FinancialAccount.objects.create(business=payroll_business, account_type=FinancialAccount.TYPE_BANK,
+                                           name="بانک با هشدار",
+                                           negative_balance_policy=FinancialAccount.NEG_ALLOW_WITH_WARNING)
+    with pytest.raises(ValidationError):
+        pay_run_obligation(run=run, actor=manager_user, kind="net", financial_account=warn,
+                           effective_date=datetime.date(2026, 12, 22))
+    pay_run_obligation(run=run, actor=manager_user, kind="net", financial_account=warn,
+                       effective_date=datetime.date(2026, 12, 22), confirm_warnings=True)
+    assert run_remaining(run, "net") == 0

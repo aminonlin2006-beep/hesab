@@ -91,7 +91,7 @@ def test_post_order_costs_and_balances(business, manager_user, prod_env):
     for ln in lines:
         d, c = by_code.get(ln.account.code, (0, 0))
         by_code[ln.account.code] = (d + ln.debit, c + ln.credit)
-    assert by_code["1109"] == (1_220_000, 1_220_000)  # WIP nets to zero
+    assert by_code["1110"] == (1_220_000, 1_220_000)  # WIP nets to zero
     assert by_code["2103"] == (0, 800_000)
     assert _balance(prod_env, prod_env["seed"]).qty_milli == 78_000
     assert _balance(prod_env, prod_env["pot"]).qty_milli == 90_000

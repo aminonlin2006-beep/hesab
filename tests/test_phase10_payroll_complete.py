@@ -121,8 +121,11 @@ def test_monthly_accrual_then_eid_run_draws_reserve(payroll_business, manager_us
 
 def test_treasury_payments_close_payables_and_reverse(payroll_business, manager_user):
     run = _posted_monthly(payroll_business, manager_user)
+    # Review 2026-12-13: payroll payments now obey the negative-balance
+    # policy; this empty account allows it with a confirmed warning.
     bank = FinancialAccount.objects.create(
-        business=payroll_business, account_type=FinancialAccount.TYPE_BANK, name="بانک اصلی"
+        business=payroll_business, account_type=FinancialAccount.TYPE_BANK, name="بانک اصلی",
+        negative_balance_policy=FinancialAccount.NEG_ALLOW_WITH_WARNING,
     )
     for kind, code in (("net", "2107"), ("insurance", "2108"), ("tax", "2109")):
         remaining = run_remaining(run, kind)
@@ -134,7 +137,8 @@ def test_treasury_payments_close_payables_and_reverse(payroll_business, manager_
             continue
         payment = pay_run_obligation(run=run, actor=manager_user, kind=kind,
                                      financial_account=bank,
-                                     effective_date=datetime.date(2026, 12, 22))
+                                     effective_date=datetime.date(2026, 12, 22),
+                                     confirm_warnings=True)
         assert payment.amount_rial == remaining
         assert run_remaining(run, kind) == 0
         assert _balance(payroll_business, code) == 0

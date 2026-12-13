@@ -194,6 +194,7 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
                 pay_run_obligation(
                     run=run, actor=request.user, kind=request.POST.get("kind") or "",
                     financial_account=account, effective_date=today_tehran(),
+                    confirm_warnings=request.POST.get("confirm_warnings") == "on",
                 )
                 messages.success(request, "پرداخت ثبت شد و ماندهٔ پرداختنی بسته شد.")
             elif action == "reverse_payment":

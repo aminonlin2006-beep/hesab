@@ -748,9 +748,18 @@ def run_remaining(run: PayrollRun, kind: str) -> int:
 
 @transaction.atomic
 def pay_run_obligation(*, run: PayrollRun, actor: User, kind: str, financial_account,
-                       effective_date: datetime.date, amount_rial: int | None = None) -> PayrollPayment:
-    """Pay net/insurance/tax from treasury, closing 2107/2108/2109."""
+                       effective_date: datetime.date, amount_rial: int | None = None,
+                       confirm_warnings: bool = False) -> PayrollPayment:
+    """Pay net/insurance/tax from treasury, closing 2107/2108/2109.
+
+    Review 2026-12-13: the same guards as any other treasury payment —
+    the member's allowed accounts, a row lock on the cash/bank account,
+    the payable re-read under that lock, and the negative-balance policy.
+    """
+    from apps.core.member_limits import check_financial_account_allowed
+    from apps.core.types import format_jalali
     from apps.treasury.models import CashMovement, FinancialAccount
+    from apps.treasury.services import check_cash_outflow_balance
 
     require_business_permission(
         actor, run.business, PERM_PAYROLL, resource_type="PayrollRun",
@@ -760,11 +769,26 @@ def pay_run_obligation(*, run: PayrollRun, actor: User, kind: str, financial_acc
         raise ValidationError("فقط لیست ثبت‌شده قابل پرداخت است.")
     if financial_account.business_id != run.business_id or not financial_account.is_active:
         raise ValidationError("حساب مالی معتبر این کسب‌وکار نیست.")
-    remaining = run_remaining(run, kind)
+    check_financial_account_allowed(actor, run.business, financial_account)
+    acquire_posting_locks(business_id=run.business_id, financial_account_ids=[financial_account.pk])
+    financial_account.refresh_from_db()
+    remaining = run_remaining(run, kind)  # read under the lock: two payments cannot both pass
     amount = remaining if amount_rial is None else amount_rial
     if amount <= 0 or amount > remaining:
         raise ValidationError("مبلغ پرداخت از ماندهٔ پرداختنی بیشتر است یا صفر است.")
-    acquire_posting_locks(business_id=run.business_id)
+    chk = check_cash_outflow_balance(
+        financial_account=financial_account, bucket=CashMovement.BUCKET_SETTLED,
+        effective_date=effective_date, outbound_amount=amount,
+    )
+    if chk["would_go_negative"]:
+        msg = (
+            f"ماندهٔ «{financial_account.name}» در تاریخ {format_jalali(chk['first_negative_date'])} منفی می‌شود "
+            f"(حداقل مانده: {chk['min_eod_before']}، مبلغ پرداخت: {amount})."
+        )
+        if financial_account.negative_balance_policy == FinancialAccount.NEG_BLOCK:
+            raise ValidationError(msg)
+        if not confirm_warnings:
+            raise ValidationError(f"{msg} برای ثبت با ماندهٔ منفی، تأیید لازم است.")
     payment = PayrollPayment.objects.create(
         run=run, kind=kind, financial_account=financial_account, amount_rial=amount,
         effective_date=effective_date, created_by=actor,
@@ -809,7 +833,8 @@ def reverse_payment(*, payment: PayrollPayment, actor: User,
     )
     if payment.status != PayrollPayment.STATUS_POSTED or payment.journal_entry_id is None:
         raise ValidationError("فقط پرداخت ثبت‌شده قابل برگشت است.")
-    acquire_posting_locks(business_id=payment.run.business_id)
+    acquire_posting_locks(business_id=payment.run.business_id,
+                          financial_account_ids=[payment.financial_account_id])
     reversal = reverse_journal_entry(
         entry=payment.journal_entry, effective_date=effective_date, reason=reason,
         actor=actor, _domain_call=True,

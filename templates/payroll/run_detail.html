@@ -90,6 +90,7 @@
       <select name="financial_account" class="min-h-[44px] rounded-field border border-line px-3">
         {% for account in financial_accounts %}<option value="{{ account.pk }}">{{ account }}</option>{% endfor %}
       </select>
+      <label class="min-h-[44px] inline-flex items-center gap-2 text-[13px] text-ink-soft"><input type="checkbox" name="confirm_warnings" class="w-5 h-5"> اگر ماندهٔ صندوق یا بانک منفی شد، با هشدار ثبت شود</label>
       <button name="action" value="pay" class="min-h-[44px] px-4 rounded-cta bg-brand-600 text-white font-bold">ثبت پرداخت کامل مانده</button>
     </form>
     {% for payment in payments %}

@@ -2057,6 +2057,18 @@ def post_cash_transaction(
     return tx
 
 
+def _cash_sale_line_key(ln: Any) -> list[Any]:
+    """Stable, hashable view of one cash-sale line (InvoiceLineInput or dict)."""
+    get = (lambda k: getattr(ln, k, None)) if isinstance(ln, InvoiceLineInput) else (lambda k: ln.get(k))
+    def _ref(v: Any) -> Any:
+        return getattr(v, "pk", v)
+    return [
+        _ref(get("item")), _ref(get("expense_account")), get("qty_milli") or 0,
+        get("unit_price_rial") or 0, get("line_discount_rial") or 0,
+        get("unit_name") or "", _ref(get("reference_line")), get("description") or "",
+    ]
+
+
 def post_cash_sale_invoice(
     *,
     business: Business,
@@ -2107,9 +2119,16 @@ def post_cash_sale_invoice(
                 "fa_id": fa.id,
                 "method": method,
                 "invoice_discount_rial": invoice_discount_rial,
-                "lines_count": len(line_list),
+                # Review 2026-12-13: the full content, not just the row count,
+                # so the same key with different goods/prices is rejected
+                # (T-11) instead of silently returning the earlier invoice.
+                "lines": [_cash_sale_line_key(ln) for ln in line_list],
+                "warehouse_id": wh.id,
+                "description": description or "",
+                "shipping": shipping or {},
             },
             sort_keys=True,
+            default=str,
         ).encode("utf-8")
     ).hexdigest()
 

@@ -47,7 +47,7 @@ from apps.production.models import (
 PERM_PRODUCTION = "manage_settings"  # manager-only until module perms join role defaults
 RULE_CODE = "P-36"
 SOURCE_TYPE = "production_order"
-WIP_ACCOUNT = "1109"
+WIP_ACCOUNT = "1110"  # 1109 is received cheques (review 2026-12-13)
 
 
 def _ensure_wip_account(business: Business, actor: User) -> None:

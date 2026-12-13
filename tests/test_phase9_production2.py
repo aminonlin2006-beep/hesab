@@ -183,7 +183,7 @@ def test_qc_wip_overhead_absorption_and_variances(business, manager_user, env2):
     assert order.qc_status == "partial"
     lines = list(entry.lines.all())
     assert sum(ln.debit for ln in lines) == sum(ln.credit for ln in lines)
-    wip = [(ln.debit, ln.credit) for ln in lines if ln.account.code == "1109"]
+    wip = [(ln.debit, ln.credit) for ln in lines if ln.account.code == "1110"]
     assert sum(d for d, _ in wip) - sum(c for _, c in wip) == order.wip_cost_rial
     # Station progress equivalent units: started 12 at 50% = 6.
     progress = record_station_progress(
