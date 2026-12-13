@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load hesabb_tags %}
-{% block title %}{% if form_values.invoice_type == "purchase" %}فاکتور خرید جدید{% else %}فاکتور فروش جدید{% endif %} — حساب{% endblock %}
+{% block title %}{% if form_values.invoice_type == "purchase" %}فاکتور خرید جدید{% elif form_values.sale_mode == "cash" %}فروش نقدی{% elif form_values.sale_mode == "pos" %}فروش با کارت‌خوان{% else %}فاکتور فروش جدید{% endif %} — حساب{% endblock %}
 {% block desktop_page_title %}{{ section.label }}{% endblock %}
 {% block mobile_header %}{% endblock %}
 
@@ -10,6 +10,8 @@
 {{ item_meta|json_script:"invoice-item-meta" }}
 <script src="{% static 'js/hesabb_forms.js' %}"></script>
 <form method="post" class="max-w-3xl mx-auto flex flex-col gap-3 pb-4" x-ref="form"
+      @keydown.ctrl.enter.prevent="submitReview()" @keydown.meta.enter.prevent="submitReview()"
+      @keydown.enter="blockEnter"
       @input.debounce.150ms="refresh()" @change.debounce.150ms="refresh()"
       x-data="hesabbInvoiceForm({
         isPurchase: {% if form_values.invoice_type == 'purchase' %}true{% else %}false{% endif %},
@@ -18,6 +20,8 @@
         walkin: { id: {{ walkin_party.id }}, name: '{{ walkin_party.name|escapejs }}' },
         saleMode: '{{ form_values.sale_mode }}',
         finAccount: '{{ form_values.financial_account_id|escapejs }}',
+        cashOnly: '{% if cash_accounts|length == 1 %}{{ cash_accounts.0.id }}{% endif %}',
+        bankOnly: '{% if bank_accounts|length == 1 %}{{ bank_accounts.0.id }}{% endif %}',
         previewUrl: '{% url "commerce:invoice_form_preview" %}',
         partyUrl: '{% url "commerce:party_search" %}',
         itemUrl: '{% url "commerce:item_search" %}',
@@ -42,7 +46,7 @@
   {% elif form_values.invoice_type == "purchase" %}
     {% include "components/page_header.html" with title="فاکتور خرید جدید" dark_bg=section.dark status="draft" back_url=list_url %}
   {% else %}
-    {% include "components/page_header.html" with title="فاکتور فروش جدید" dark_bg=section.dark status="draft" back_url=list_url %}
+    {% if form_values.sale_mode == "cash" %}{% include "components/page_header.html" with title="فروش نقدی" dark_bg=section.dark status="draft" back_url=list_url %}{% elif form_values.sale_mode == "pos" %}{% include "components/page_header.html" with title="فروش با کارت‌خوان" dark_bg=section.dark status="draft" back_url=list_url %}{% else %}{% include "components/page_header.html" with title="فاکتور فروش جدید" dark_bg=section.dark status="draft" back_url=list_url %}{% endif %}
   {% endif %}
 
   {% if error_message %}
@@ -56,7 +60,7 @@
         <input type="hidden" name="party_id" :value="party.id" value="{{ form_values.party_id }}">
         <input type="text" x-model="party.q" @input.debounce.150ms="searchParty()" @focus="focusParty($event.target)"
                @keydown.down.prevent="move(party, 1)" @keydown.up.prevent="move(party, -1)"
-               @keydown.enter.prevent="pickParty(party.results[party.active])" @keydown.escape="party.open = false"
+               @keydown.enter.prevent="enterParty()" @keydown.escape="party.open = false"
                role="combobox" :aria-expanded="party.open" aria-autocomplete="list" autocomplete="off"
                placeholder="جست‌وجوی شخص با نام یا تلفن"
                class="h-12 w-full rounded-field border-[1.5px] px-3 text-[15px] font-medium text-ink bg-surface" style="border-color: {{ section.color }}">
@@ -146,7 +150,7 @@
               <input type="hidden" name="line_item" :value="row.item">
               <input type="text" x-model="row.q" @input.debounce.150ms="searchItem(row)" @focus="focusItem(row, $event.target)"
                      @keydown.down.prevent="move(row, 1)" @keydown.up.prevent="move(row, -1)"
-                     @keydown.enter.prevent="pickItem(row, row.results[row.active])" @keydown.escape="row.open = false"
+                     @keydown.enter.prevent="enterItem(row)" @keydown.escape="row.open = false"
                      role="combobox" :aria-expanded="row.open" aria-autocomplete="list" autocomplete="off"
                      :aria-label="'کالا یا خدمت ردیف ' + fa(idx + 1)" placeholder="جست‌وجوی کالا با نام، کد یا بارکد"
                      class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[14.5px] font-bold text-ink bg-surface">
@@ -194,14 +198,14 @@
           <div class="flex flex-col gap-1 text-[12px] text-ink-soft">
             <span x-text="'تعداد' + (unitLabel(row) ? ' (' + unitLabel(row) + ')' : '')">تعداد</span>
             <span class="flex items-center justify-between gap-1 rounded-field border-[1.5px] border-[#CBD5E1] h-11 px-1">
-              <button type="button" @click="step(row, -1)" aria-label="کم کردن" class="w-11 h-11 rounded-[9px] bg-[#F1F5F9] text-[18px] text-ink">−</button>
-              <input type="text" inputmode="decimal" name="line_qty" x-model="row.qty" aria-label="تعداد" class="w-full min-w-0 text-center text-[15px] font-bold text-ink bg-transparent border-0 focus:outline-none">
-              <button type="button" @click="step(row, 1)" aria-label="افزودن" class="w-11 h-11 rounded-[9px] text-[18px]" style="background-color: {{ section.tint }}; color: {{ section.dark }}">+</button>
+              <button type="button" tabindex="-1" @click="step(row, -1)" aria-label="کم کردن" class="w-11 h-11 rounded-[9px] bg-[#F1F5F9] text-[18px] text-ink">−</button>
+              <input type="text" inputmode="decimal" name="line_qty" x-model="row.qty" @keydown.enter.prevent="focusField(idx, 'line_price')" aria-label="تعداد" class="w-full min-w-0 text-center text-[15px] font-bold text-ink bg-transparent border-0 focus:outline-none">
+              <button type="button" tabindex="-1" @click="step(row, 1)" aria-label="افزودن" class="w-11 h-11 rounded-[9px] text-[18px]" style="background-color: {{ section.tint }}; color: {{ section.dark }}">+</button>
             </span>
           </div>
           <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
             <span x-text="'قیمت هر ' + (unitLabel(row) || 'واحد') + ' ({{ unit_label }})'">قیمت واحد ({{ unit_label }})</span>
-            <input type="text" inputmode="decimal" name="line_price" x-model="row.price" placeholder="۰"{% if form_values.invoice_type == "sales" and not can_change_price %} :readonly="!!row.item && !row.unit" title="قیمت فروش کالا را فقط مدیر تغییر می‌دهد"{% endif %} class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] font-medium text-ink bg-surface read-only:bg-bg">
+            <input type="text" inputmode="decimal" name="line_price" x-model="row.price" @keydown.enter.prevent="nextRow(idx)" placeholder="۰"{% if form_values.invoice_type == "sales" and not can_change_price %} :readonly="!!row.item && !row.unit" title="قیمت فروش کالا را فقط مدیر تغییر می‌دهد"{% endif %} class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] font-medium text-ink bg-surface read-only:bg-bg">
           </label>
         </div>
         <div class="bg-[#F8FAFC] rounded-[10px] px-2.5 py-1.5 flex flex-col gap-2">

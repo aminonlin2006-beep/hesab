@@ -26,6 +26,13 @@
     {% include "components/page_header.html" with title="بازبینی فاکتور خرید" subtitle="هنوز چیزی ثبت نشده است" dark_bg=section.dark status="draft" status_label="پیش از ثبت" %}
   {% endif %}
 
+  {% if preflight.blocking_errors %}
+    <section role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#991B1B]">
+      <div class="font-bold mb-1">پیش از ثبت باید این موارد رفع شوند:</div>
+      <ul class="list-disc pr-5 flex flex-col gap-1">{% for err in preflight.blocking_errors %}<li>{{ err }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+
   {% include "components/print_button.html" %}
 
   <section class="bg-surface rounded-card p-3.5 grid grid-cols-2 gap-3 text-[13.5px]">
@@ -107,13 +114,6 @@
     </div>
     {% endif %}
   </section>
-
-  {% if preflight.blocking_errors %}
-    <section role="alert" class="rounded-card border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#991B1B]">
-      <div class="font-bold mb-1">پیش از ثبت باید این موارد رفع شوند:</div>
-      <ul class="list-disc pr-5 flex flex-col gap-1">{% for err in preflight.blocking_errors %}<li>{{ err }}</li>{% endfor %}</ul>
-    </section>
-  {% endif %}
 
   {% if preflight.warnings %}
     <section class="rounded-card border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-[13.5px] text-[#92400E] flex flex-col gap-2">

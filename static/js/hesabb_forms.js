@@ -740,8 +740,14 @@
       party: { id: cfg.party ? String(cfg.party.id) : '', q: cfg.party ? cfg.party.name : '', results: [], open: false, up: false, active: -1, searching: false, total: 0, hasMore: false, remainingResults: 0 },
       saleMode: cfg.saleMode || 'credit',
       finAccount: cfg.finAccount ? String(cfg.finAccount) : '',
+      onlyAccount() {
+        // A single active cash box / bank account is chosen for the user.
+        if (this.saleMode === 'cash') return cfg.cashOnly ? String(cfg.cashOnly) : '';
+        if (this.saleMode === 'pos') return cfg.bankOnly ? String(cfg.bankOnly) : '';
+        return '';
+      },
       modeChanged() {
-        this.finAccount = '';
+        this.finAccount = this.onlyAccount();
         if (this.saleMode !== 'credit' && !this.party.id && cfg.walkin) { this.pickParty(cfg.walkin); }
       },
       preview: { lines: [], totals: null, party_balance: '', errors: [] },
@@ -749,7 +755,10 @@
       searchSeq: 0,
       loading: false,
       saving: false,
-      init() { var self = this; this.$nextTick(function () { self.refresh(); self.rows.forEach(function (r) { if (r.item) self.fetchLastPrice(r); }); }); },
+      init() { var self = this; if (!this.finAccount) this.finAccount = this.onlyAccount();
+        if (!this.party.id && window.matchMedia && window.matchMedia('(min-width: 1024px)').matches) {
+          this.$nextTick(function () { var el = self.$refs.form && self.$refs.form.querySelector('input[placeholder="جست‌وجوی شخص با نام یا تلفن"]'); if (el) el.focus(); });
+        } this.$nextTick(function () { self.refresh(); self.rows.forEach(function (r) { if (r.item) self.fetchLastPrice(r); }); }); },
       async fetchLastPrice(row) {
         if (!cfg.lastPriceUrl || !row || !row.item) { if (row) row.lastPrice = null; return; }
         try {
@@ -857,6 +866,46 @@
         var self = this; this.$nextTick(function () { self.refresh(); });
       },
       addRow() { this.rows.push(blankRow()); var self = this; this.$nextTick(function () { self.refresh(); }); },
+      // ---- keyboard flow (review 2026-12-13): party -> item -> qty -> price -> next row
+      focusField(idx, name) {
+        var form = this.$refs.form; if (!form) return;
+        var els = form.querySelectorAll('[name="' + name + '"]');
+        if (els[idx]) { els[idx].focus(); if (els[idx].select) els[idx].select(); }
+      },
+      goItem(idx) {
+        var form = this.$refs.form; if (!form) return;
+        var els = form.querySelectorAll('input[role="combobox"][aria-label^="کالا یا خدمت ردیف"]');
+        if (els[idx]) els[idx].focus();
+      },
+      enterParty() {
+        var p = this.party.results[this.party.active] || (this.party.results.length ? this.party.results[0] : null);
+        if (p) { this.pickParty(p); var self = this; this.$nextTick(function () { self.goItem(0); }); return; }
+        if (this.canQuickParty()) this.quickParty();
+      },
+      enterItem(row) {
+        var it = row.results[row.active] || ((row.results || []).length ? row.results[0] : null);
+        var idx = this.rows.indexOf(row), self = this;
+        if (it) { this.pickItem(row, it); this.$nextTick(function () { self.focusField(idx, 'line_qty'); }); return; }
+        if (this.canQuickItem(row)) this.quickItem(row);
+      },
+      nextRow(idx) {
+        var self = this;
+        if (idx === this.rows.length - 1) {
+          if (!this.rows[idx].item) return;
+          this.addRow();
+        }
+        this.$nextTick(function () { self.goItem(idx + 1); });
+      },
+      blockEnter(e) {
+        // A bare Enter in a text box must never submit the form (the first
+        // submit button there is «پیش‌فاکتور»); fields that use Enter handle it.
+        if (e && e.target && e.target.tagName === 'INPUT' && !e.ctrlKey && !e.metaKey) e.preventDefault();
+      },
+      submitReview() {
+        var form = this.$refs.form; if (!form) return;
+        var btn = form.querySelector('button[type="submit"][value="review"]');
+        if (btn) btn.click(); else form.requestSubmit ? form.requestSubmit() : form.submit();
+      },
       removeRow(i) {
         if (this.rows.length > 1) this.rows.splice(i, 1); else this.rows[0] = blankRow();
         var self = this; this.$nextTick(function () { self.refresh(); });

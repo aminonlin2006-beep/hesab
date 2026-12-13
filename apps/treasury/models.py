@@ -306,8 +306,8 @@ class CashTransaction(models.Model):
     TX_FREE_CASH_ENTRY = "free_cash_entry"
     TX_OTHER_INCOME = "other_income"
     TX_TYPE_CHOICES = [
-        (TX_RECEIPT, "دریافت از مشتری"),
-        (TX_PAYMENT, "پرداخت به تأمین‌کننده"),
+        (TX_RECEIPT, "دریافت"),
+        (TX_PAYMENT, "پرداخت"),
         (TX_EXPENSE_CASH, "هزینه نقدی/بانکی"),
         (TX_EXPENSE_ACCRUED, "هزینه پرداخت‌نشده"),
         (TX_TRANSFER, "انتقال وجه"),

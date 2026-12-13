@@ -160,3 +160,36 @@ a:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+
+/* --- Review 2026-12-13 ---------------------------------------------------
+ * Form and review pages (they carry the sticky action bar) on phones: the
+ * bottom nav, the action bar, the search box and the dark header together
+ * took about half of the screen and almost all of it with the keyboard up.
+ * Hide the bottom nav and the search box there and let the action bar sit
+ * at the very bottom; the page header keeps its back button. Older
+ * browsers without :has() simply keep the previous layout. */
+@media (max-width: 1023px) {
+  body:has(.sticky.bottom-\[76px\]) nav[aria-label="منوی اصلی"],
+  body:has(.sticky.bottom-\[76px\]) .hesabb-msearch {
+    display: none;
+  }
+  body:has(.sticky.bottom-\[76px\]) .sticky.bottom-\[76px\] {
+    bottom: 0;
+  }
+  body:has(.sticky.bottom-\[76px\]) .pb-\[88px\] {
+    padding-bottom: 12px;
+  }
+  html:has(.sticky.bottom-\[76px\]) {
+    scroll-padding-bottom: 96px;
+  }
+}
+
+/* Desktop: every inner page has its own coloured page header with the
+ * real title, so the grey top-bar title only repeated it (e.g. «فروش»
+ * above «فاکتور فروش جدید»). Keep the bar (search, + button) and hide the
+ * duplicate text; the dashboard has no page header and keeps «پیشخوان». */
+@media (min-width: 1024px) {
+  body:has(.hesabb-page-header) .hesabb-dtitle {
+    visibility: hidden;
+  }
+}

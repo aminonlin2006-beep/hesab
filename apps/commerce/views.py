@@ -203,10 +203,9 @@ def party_list_view(request: HttpRequest) -> HttpResponse:
         if can_edit and not party.is_system:
             links.append(("ویرایش", f"{base}?edit={party.id}" + (f"&balance={bal_filter}" if bal_filter else "")))
         phone = fa_number(party.phone) if party.phone else ""
-        _roles = " و ".join(
-            label for flag, label in ((party.is_customer, "مشتری"), (party.is_vendor, "تأمین‌کننده")) if flag
-        )
-        meta = " · ".join(part for part in (_roles, phone) if part)
+        # One "person", no customer/vendor role on screen (owner decision);
+        # is_customer/is_vendor stay internal for reports and the trail.
+        meta = phone
         records.append(
             {
                 "title": party.name + (" (سیستمی)" if party.is_system else ""),

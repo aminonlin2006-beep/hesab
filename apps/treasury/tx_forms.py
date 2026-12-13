@@ -34,8 +34,8 @@ T = CashTransaction
 
 # One form per menu item; a group with two types shows a two-way switch.
 GROUPS: dict[str, dict] = {
-    "receipt": {"title": "دریافت از مشتری", "types": [(T.TX_RECEIPT, "دریافت")], "section": "treasury"},
-    "payment": {"title": "پرداخت به تأمین‌کننده", "types": [(T.TX_PAYMENT, "پرداخت")], "section": "treasury"},
+    "receipt": {"title": "دریافت", "types": [(T.TX_RECEIPT, "دریافت")], "section": "treasury"},
+    "payment": {"title": "پرداخت", "types": [(T.TX_PAYMENT, "پرداخت")], "section": "treasury"},
     "expense": {
         "title": "ثبت هزینه",
         "types": [(T.TX_EXPENSE_CASH, "پرداخت‌شده"), (T.TX_EXPENSE_ACCRUED, "پرداخت‌نشده")],

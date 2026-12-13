@@ -150,7 +150,7 @@ def test_settle_receipt_in_toman_and_invoice_shows_it(client, manager_user):
     alloc = Allocation.objects.get(business=biz, source_id=tx.id)
     assert alloc.amount_rial == 1_500_000
     detail = client.get(reverse("commerce:invoice_detail", args=[inv.id])).content.decode()
-    assert "دریافت‌ها" in detail and "دریافت از مشتری" in detail and "۳۵۰٬۰۰۰ تومان" in detail
+    assert "دریافت‌ها" in detail and "دریافت" in detail and "۳۵۰٬۰۰۰ تومان" in detail
     assert "حذف فاکتور" in detail and "پانصد هزار تومان" in detail
     assert "تسویه با مبلغ برگشت" not in detail  # only on return invoices
 

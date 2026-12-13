@@ -20,7 +20,7 @@ class ProductionConfig(AppConfig):
                         "color": "#4F46E5",
                         "tint": "#E0E7FF",
                         "dark": "#4338CA",
-                        "icon": "box",
+                        "icon": "factory",
                         "items": [
                             {"label": "کارت‌های تولید", "url_name": "production:order_list", "query": "", "perm": "manage_settings", "icon": "list"},
                             {"label": "کارت تولید جدید", "url_name": "production:order_create", "query": "", "perm": "manage_settings", "icon": "doc"},
