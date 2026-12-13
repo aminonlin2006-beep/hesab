@@ -11,7 +11,7 @@ from typing import Any, Iterable
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.commerce.models import Invoice, OpeningPartyBalance, Party
@@ -791,6 +791,7 @@ def reverse_opening_balance(
     reason: str,
     actor: User,
     ip_address: str | None = None,
+    confirm_warnings: bool = False,
 ) -> OpeningBatch:
     """Atomically reverse a posted P-18 OpeningBatch and its Cash/Stock/Party subledgers."""
     business = batch.business
@@ -851,6 +852,43 @@ def reverse_opening_balance(
                 "line_no", "id"
             )
         )
+
+        # Review 2026-12-13: an opening party balance that is still settled
+        # against invoices cannot vanish underneath those settlements.
+        opb_ids = list(
+            OpeningPartyBalance.objects.filter(
+                business=business, opening_batch_id=locked_batch.id,
+                status=OpeningPartyBalance.STATUS_POSTED,
+            ).values_list("id", flat=True)
+        )
+        if opb_ids and Allocation.objects.filter(
+            Q(target_type=Allocation.TARGET_OPENING_BALANCE, target_id__in=opb_ids)
+            | Q(source_type=Allocation.SOURCE_OPENING_BALANCE_CREDIT, source_id__in=opb_ids),
+            business=business, status=Allocation.STATUS_ACTIVE,
+        ).exists():
+            raise ValidationError(
+                "ماندهٔ اول دورهٔ بعضی اشخاص هنوز با دریافت، پرداخت یا فاکتور تسویه شده است؛ "
+                "اول آن تسویه‌ها را آزاد کنید."
+            )
+        # ...and taking the opening cash back out obeys the same negative
+        # balance policy as any other outflow.
+        out_by_fa: dict[int, tuple[FinancialAccount, int]] = {}
+        for line in lines:
+            if line.line_kind == OpeningBatchLine.KIND_CASH_BANK and line.financial_account is not None:
+                fa_obj, amt = out_by_fa.get(line.financial_account_id, (line.financial_account, 0))
+                out_by_fa[line.financial_account_id] = (fa_obj, amt + line.amount_rial)
+        for fa_obj, amt in out_by_fa.values():
+            chk = check_cash_outflow_balance(
+                financial_account=fa_obj, bucket=CashMovement.BUCKET_SETTLED,
+                effective_date=effective_date, outbound_amount=amt,
+            )
+            if chk["would_go_negative"]:
+                msg = (
+                    f"با برگرداندن اطلاعات اول دوره، ماندهٔ «{fa_obj.name}» در تاریخ "
+                    f"{format_jalali(chk['first_negative_date'])} منفی می‌شود."
+                )
+                if fa_obj.negative_balance_policy == FinancialAccount.NEG_BLOCK or not confirm_warnings:
+                    raise ValidationError(msg)
 
         inv_by_wh: dict[int, tuple[Warehouse, list[Item]]] = {}
         for line in lines:
@@ -1300,6 +1338,8 @@ def post_cash_transaction(
     try:
         # Batch 5-B: a member limited to some boxes / bank accounts can only pay or receive with them.
         check_financial_account_allowed(actor, business, fa)
+        if dest_fa is not None:  # review 2026-12-13: the transfer destination too
+            check_financial_account_allowed(actor, business, dest_fa)
         if business.lock_date is not None and effective_date <= business.lock_date:
             raise ValidationError("تاریخ تراکنش در بازه قفل‌شده قرار دارد.")
 
@@ -2168,6 +2208,12 @@ def post_cash_sale_invoice(
             actor=actor,
             ip_address=ip_address,
         )
+        if inv.net_total_rial <= 0:
+            # Review 2026-12-13: a zero receipt cannot exist; say why instead
+            # of failing deep inside the receipt.
+            raise ValidationError(
+                "مبلغ این فاکتور صفر است و دریافتی ندارد؛ آن را به‌صورت «نسیه» ثبت کنید."
+            )
         receipt = post_cash_transaction(
             business=business,
             tx_type=CashTransaction.TX_RECEIPT,
@@ -2477,6 +2523,9 @@ def post_party_adjustment(
             raise ValidationError("حساب مقابل فعال و قابل ثبت یافت نشد.")
         if contra.code in CONTROL_ACCOUNT_CODES or contra.code == "3104":
             raise ValidationError("حساب مقابل سند تعدیل نمی‌تواند حساب کنترلی یا ۳۱٠۴ باشد.")
+        if contra.control_dimension_type != Account.DIM_NONE:
+            # e.g. 1109/2106 (cheques, person detail): they would lose their detail.
+            raise ValidationError("حساب مقابل سند تعدیل نمی‌تواند حسابی باشد که تفصیلی دارد (مثل اسناد دریافتنی یا پرداختنی).")
 
         if business.lock_date is not None and effective_date <= business.lock_date:
             raise ValidationError("تاریخ سند تعدیل در بازه قفل‌شده قرار دارد.")

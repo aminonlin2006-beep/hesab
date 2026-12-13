@@ -59,7 +59,26 @@ def _percent(amount: int, percent: int) -> int:
     return _round(Decimal(amount) * percent / 100)
 
 
-def get_or_create_parameter(business: Business, year: int) -> PayrollParameter:
+DEFAULTS_YEAR = 1405  # the model defaults and DEFAULT_TAX_BRACKETS are the verified 1405 figures
+
+
+def get_or_create_parameter(business: Business, year: int, *, allow_defaults: bool = False) -> PayrollParameter:
+    """The year's statutory parameters.
+
+    Review 2026-12-13: a missing year used to be created silently with the
+    1405 wage, allowances and tax brackets. Now only 1405 is created from the
+    defaults automatically; another year must first be saved on the
+    parameters page (allow_defaults=True there: the user sees and edits it).
+    """
+    if (
+        not allow_defaults
+        and year != DEFAULTS_YEAR
+        and not PayrollParameter.objects.filter(business=business, year=year).exists()
+    ):
+        raise ValidationError(
+            f"پارامترهای حقوق سال {year} (حداقل مزد، مزایا و پلکان مالیات) هنوز ثبت نشده است؛ "
+            "اول از «پارامترهای حقوق» عددهای مصوب همان سال را ثبت کنید."
+        )
     param, _ = PayrollParameter.objects.get_or_create(
         business=business, year=year, defaults={"tax_brackets": DEFAULT_TAX_BRACKETS}
     )
@@ -67,6 +86,25 @@ def get_or_create_parameter(business: Business, year: int) -> PayrollParameter:
         param.tax_brackets = DEFAULT_TAX_BRACKETS
         param.save(update_fields=["tax_brackets"])
     return param
+
+
+def eid_excess_tax(excess: int, brackets: list) -> int:
+    """Tax on the Eid amount above its own exemption.
+
+    Review 2026-12-13: the excess was put through the full salary brackets,
+    whose first (zero-rate) band is the same 400,000,000 exemption again, so
+    Eid up to about twice the exemption paid no tax. The exemption is applied
+    once: the excess is taxed from the first non-zero band upward.
+    """
+    if excess <= 0:
+        return 0
+    zero_top = 0
+    for upper, rate in brackets:
+        if int(rate) == 0 and upper is not None:
+            zero_top = int(upper)
+        else:
+            break
+    return tax_for(zero_top + excess, brackets) - tax_for(zero_top, brackets)
 
 
 def tax_for(tax_base: int, brackets: list) -> int:
@@ -710,7 +748,7 @@ def build_eid_run(*, business: Business, actor: User, year: int,
             er_ins = _percent(insurance_base, param.employer_insurance_percent)
             unemp = _percent(insurance_base, param.unemployment_percent)
         tax_base = max(eid - param.eid_tax_exempt_rial - emp_ins, 0)
-        tax = tax_for(tax_base, param.tax_brackets or DEFAULT_TAX_BRACKETS) if employee.tax_applies else 0
+        tax = eid_excess_tax(tax_base, param.tax_brackets or DEFAULT_TAX_BRACKETS) if employee.tax_applies else 0
         slips.append(Payslip(
             run=run, employee=employee, days_worked=0, gross_rial=eid, eid_rial=eid,
             insurance_base_rial=insurance_base, employee_insurance_rial=emp_ins,

@@ -163,6 +163,9 @@ def opening_balance_view(request: HttpRequest) -> HttpResponse:
                     reason=data.get("reason", ""),
                     actor=request.user,
                     ip_address=ip_addr,
+                    # the danger confirm box above is the user's confirmation;
+                    # a «block» cash/bank account still refuses.
+                    confirm_warnings=True,
                 )
                 messages.success(request, "اطلاعات اول دوره معکوس شد.")
                 return redirect("treasury:opening_balance")

@@ -14,7 +14,7 @@ from apps.core.context_processors import get_request_business
 from apps.core.modules import module_disabled_response
 from apps.core.form_inputs import parse_form_date
 from apps.core.services import extract_client_ip, require_business_permission
-from apps.core.types import gregorian_to_jalali, today_tehran
+from apps.core.types import gregorian_to_jalali, today_tehran, loose_milli
 from apps.payroll.exports import build_dsk_export, build_tax_report_csv, dsk_problems, insured_slips
 from apps.payroll.models import (
     Employee,
@@ -120,7 +120,7 @@ def run_list_view(request: HttpRequest) -> HttpResponse:
         action = request.POST.get("action")
         try:
             employee_id = int(request.POST.get("employee") or 0)
-            amount_milli = int(float(request.POST.get("settlement_amount") or 0) * 1000)
+            amount_milli = loose_milli(request.POST.get("settlement_amount"))
             builder = build_severance_run if action == "severance" else build_leave_buyout_run
             run = builder(
                 business=business, actor=request.user,
@@ -218,8 +218,8 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
                     eid = slip.employee_id
                     attendance[eid] = {
                         "days_worked": int(request.POST.get(f"att_{eid}_days") or run.days_in_month),
-                        "overtime_hours_milli": int(float(request.POST.get(f"att_{eid}_overtime") or 0) * 1000),
-                        "night_hours_milli": int(float(request.POST.get(f"att_{eid}_night") or 0) * 1000),
+                        "overtime_hours_milli": loose_milli(request.POST.get(f"att_{eid}_overtime")),
+                        "night_hours_milli": loose_milli(request.POST.get(f"att_{eid}_night")),
                         "holiday_days": int(request.POST.get(f"att_{eid}_holiday") or 0),
                         "paid_leave_days": int(request.POST.get(f"att_{eid}_paid_leave") or 0),
                         "sick_leave_days": int(request.POST.get(f"att_{eid}_sick") or 0),
@@ -239,6 +239,8 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
                 messages.success(request, "لیست حقوق برگشت خورد.")
         except ValidationError as exc:
             messages.error(request, "; ".join(exc.messages))
+        except ValueError:
+            messages.error(request, "ساعت اضافه‌کاری یا شب‌کاری باید عدد باشد (مثلاً ۲٫۵).")
         return redirect("payroll:run_detail", run_id=run.pk)
     profile = WorkshopProfile.objects.filter(business=business).first()
     return render(
@@ -331,7 +333,24 @@ def parameter_view(request: HttpRequest) -> HttpResponse:
         year = 0
     if not year:
         year = gregorian_to_jalali(today_tehran()).year
-    param = get_or_create_parameter(business, year)
+    from apps.payroll.models import PayrollParameter
+    from apps.payroll.services import DEFAULTS_YEAR
+
+    from apps.payroll.models import DEFAULT_TAX_BRACKETS
+
+    is_new = not PayrollParameter.objects.filter(business=business, year=year).exists()
+    if is_new and year != DEFAULTS_YEAR:
+        # Not saved until the user presses «ذخیره»: an unsaved form must not
+        # quietly become that year's official figures.
+        param = PayrollParameter(business=business, year=year, tax_brackets=DEFAULT_TAX_BRACKETS)
+    else:
+        param = get_or_create_parameter(business, year, allow_defaults=True)
+    if is_new and year != DEFAULTS_YEAR and request.method != "POST":
+        messages.warning(
+            request,
+            f"عددهای این فرم، عددهای مصوب سال {DEFAULTS_YEAR} است؛ پیش از ساخت لیست حقوق سال {year} "
+            "آن‌ها را با مصوبهٔ همان سال جایگزین و ذخیره کنید.",
+        )
     form = PayrollParameterForm(request.POST or None, instance=param)
     if request.method == "POST" and form.is_valid():
         form.save()

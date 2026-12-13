@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from django.core.exceptions import ValidationError
 
 from apps.core.types import gregorian_to_jalali
+from apps.reporting.exporters import sanitize_spreadsheet_cell as _safe
 from apps.payroll.models import Employee, PayrollRun, Payslip, WorkshopProfile
 
 # (name, type, length) in exact sample-header order; decimals are all 0.
@@ -133,13 +134,23 @@ def _jalali_yyyymmdd(value: datetime.date | None) -> str:
     return f"{j.year:04d}{j.month:02d}{j.day:02d}"
 
 
+def _paid_days(slip: Payslip) -> int:
+    """Days the wage and the insurance are paid for: worked + paid leave (art. 64).
+
+    Review 2026-12-13: DSW_DD used days_worked only, so with paid leave the
+    file showed fewer days than the payslip paid and insured.
+    """
+    return slip.days_worked + slip.paid_leave_days
+
+
 def _daily_wage(slip: Payslip) -> int:
-    if slip.days_worked == 0:
+    days = _paid_days(slip)
+    if days == 0:
         return 0
     if slip.employee.wage_type == Employee.WAGE_LABOUR:
         return slip.run.parameter.min_daily_wage_rial
     # Agreed wage: daily equivalent of the prorated monthly base (unverified).
-    return round(slip.base_wage_rial / slip.days_worked)
+    return round(slip.base_wage_rial / days)
 
 
 def _seniority_daily(slip: Payslip) -> int:
@@ -153,14 +164,21 @@ def wor_record(run: PayrollRun, profile: WorkshopProfile, slip: Payslip) -> dict
     rooz = _daily_wage(slip)
     inc = _seniority_daily(slip)
     # Official formula: DSW_MAH = (DSW_ROOZ + DSW_INC) * DSW_DD.
-    mah = (rooz + inc) * slip.days_worked
+    days = _paid_days(slip)
+    mah = (rooz + inc) * days
     # MAZ composition is unverified; spouse is reported separately and the
     # official note puts it inside MASH/TOTL, so MAZ excludes it here.
     # Housing enters MAZ/MASH only through its insurable part and the
     # consumables allowance is not insurable, so both non-insurable parts
     # sit in TOTL only (like the child allowance). With default parameters
     # (insurable = paid housing, consumables = 0) this is unchanged.
-    maz = slip.housing_insurable_rial + slip.bon_rial + slip.extra_allowances_rial
+    # Review 2026-12-13: overtime, night, holiday and shift premiums are
+    # insurable (the payslip's insurance base and DSW_BIME include them), so
+    # they belong in MAZ too; before, MASH lacked them while BIME had them.
+    maz = (
+        slip.housing_insurable_rial + slip.bon_rial + slip.extra_allowances_rial
+        + slip.overtime_rial + slip.night_rial + slip.holiday_rial + slip.shift_rial
+    )
     mash = mah + maz + slip.married_rial
     totl = (
         mash
@@ -186,7 +204,7 @@ def wor_record(run: PayrollRun, profile: WorkshopProfile, slip: Payslip) -> dict
         "DSW_OCP": emp.job_title,
         "DSW_SDATE": _jalali_yyyymmdd(emp.start_date),
         "DSW_EDATE": _jalali_yyyymmdd(emp.end_date),
-        "DSW_DD": slip.days_worked,
+        "DSW_DD": days,
         "DSW_ROOZ": rooz,
         "DSW_MAH": mah,
         "DSW_MAZ": maz,
@@ -329,7 +347,7 @@ def build_tax_report_csv(run: PayrollRun) -> bytes:
     writer = csv.writer(buffer)
     writer.writerow([
         "گزارش داخلی مالیات حقوق — فایل قانونی ارسال نیست",
-        f"سال {run.year}", f"ماه {run.month}", run.business.name,
+        f"سال {run.year}", f"ماه {run.month}", _safe(run.business.name),
     ])
     writer.writerow([
         "نام و نام خانوادگی", "کد ملی", "ناخالص (ریال)", "پایهٔ مشمول (ریال)",
@@ -342,6 +360,6 @@ def build_tax_report_csv(run: PayrollRun) -> bytes:
             slip.tax_rial, slip.net_rial,
         ]
         totals = [t + v for t, v in zip(totals, row)]
-        writer.writerow([slip.employee.full_name, slip.employee.national_code, *row])
+        writer.writerow([_safe(slip.employee.full_name), _safe(slip.employee.national_code), *row])
     writer.writerow(["جمع ماه", "", *totals])
     return buffer.getvalue().encode("utf-8-sig")

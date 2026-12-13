@@ -712,11 +712,25 @@ def trial_balance_report_view(request: HttpRequest) -> HttpResponse:
     level = int(raw_level) if raw_level in {"1", "2", "3", "4"} else 3
     columns = int(raw_cols) if raw_cols in {"2", "4", "6"} else 6
 
+    # Review 2026-12-13: for a closed year the accountant can also see the
+    # balance after the closing entry (income/expense zero, profit in 3103).
+    fy_closed = bool(fy and fy.status == FiscalYear.STATUS_CLOSED)
+    include_closing = fy_closed and request.GET.get("closing") == "1"
+    closing_toggle_url = ""
+    if fy_closed:
+        q = request.GET.copy()
+        if include_closing:
+            q.pop("closing", None)
+        else:
+            q["closing"] = "1"
+        closing_toggle_url = f"{request.path}?{q.urlencode()}"
+
     report = None
     if fy and not error:
         try:
             report = trial_balance_report(
-                fiscal_year=fy, level=level, columns=columns, date_from=date_from, date_to=date_to
+                fiscal_year=fy, level=level, columns=columns, date_from=date_from, date_to=date_to,
+                include_closing=include_closing,
             )
         except ValidationError as exc:
             error = exc.message if hasattr(exc, "message") else str(exc)
@@ -736,6 +750,9 @@ def trial_balance_report_view(request: HttpRequest) -> HttpResponse:
             "columns": columns,
             "report": report,
             "error": error,
+            "fy_closed": fy_closed,
+            "include_closing": include_closing,
+            "closing_toggle_url": closing_toggle_url,
         },
     )
 

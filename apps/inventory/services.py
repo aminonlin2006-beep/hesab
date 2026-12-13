@@ -178,7 +178,7 @@ def create_item(
         default_code = "4101" if item_type == Item.TYPE_GOODS else "4102"
         rev_acc = Account.objects.filter(business=business, code=default_code).first()
     elif isinstance(revenue_account, Account):
-        rev_acc = revenue_account
+        rev_acc = revenue_account if revenue_account.business_id == business.id else None
     elif isinstance(revenue_account, int) and not isinstance(revenue_account, bool):
         rev_acc = Account.objects.filter(business=business, pk=revenue_account).first()
     elif isinstance(revenue_account, str):

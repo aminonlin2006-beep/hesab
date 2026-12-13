@@ -13,6 +13,7 @@ from apps.commerce.models import Invoice
 from apps.core.models import AuditEvent, Business, SettingChange, User
 from apps.core.permissions import PERM_LOCK_AND_CLOSE
 from apps.core.services import record_audit_event, require_business_permission
+from apps.core.types import format_jalali
 from apps.inventory.models import StockBalance, StockCount
 from apps.ledger.models import Account, FiscalYear, JournalEntry, JournalLine
 from apps.ledger.reports import trial_balance_report
@@ -106,6 +107,33 @@ def _collect_blocking_drafts(
                 "id": ob.id,
             }
         )
+
+    # Review 2026-12-13: drafts of the modules added later (payroll,
+    # production) would be stranded in a closed year too. Imported lazily:
+    # reporting must work with those modules switched off.
+    from django.apps import apps as django_apps
+
+    module_drafts = (
+        ("payroll", "PayrollRun", "لیست حقوق پیش‌نویس"),
+        ("production", "ProductionOrder", "کارت تولید پیش‌نویس"),
+    )
+    for app_label, model_name, label in module_drafts:
+        try:
+            model = django_apps.get_model(app_label, model_name)
+        except LookupError:
+            continue
+        for obj in model.objects.filter(
+            business=business, status=model.STATUS_DRAFT, effective_date__range=(start, end)
+        ).order_by("effective_date", "id"):
+            drafts.append(
+                {
+                    "app": app_label,
+                    "model": model_name,
+                    "label": f"{label} #{obj.id}",
+                    "effective_date": obj.effective_date,
+                    "id": obj.id,
+                }
+            )
 
     return drafts
 
@@ -490,6 +518,14 @@ def reopen_fiscal_year(
         )
         old_lock = locked_biz.lock_date
         new_lock = prev_closed.end_date if prev_closed is not None else None
+        # Review 2026-12-13: a lock date the manager set by hand beyond this
+        # year's end is not this year's closing lock; reopening must not
+        # silently unlock that later period too.
+        if old_lock is not None and old_lock > fy_locked.end_date:
+            raise ValidationError(
+                f"تاریخ قفل دستی ({format_jalali(old_lock)}) بعد از پایان این سال است؛ "
+                "اول در تنظیمات تاریخ قفل را تا پایان همین سال عقب ببرید و بعد سال را باز کنید."
+            )
         if old_lock != new_lock:
             locked_biz.lock_date = new_lock
             locked_biz.save(update_fields=["lock_date", "updated_at"])

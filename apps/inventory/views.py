@@ -306,22 +306,6 @@ def item_list_view(request: HttpRequest) -> HttpResponse:
     )
 
 
-@login_required
-@require_GET
-def item_kardex_view(request: HttpRequest, item_id: int) -> HttpResponse:
-    business, _ = get_request_business(request)
-    if business is None:
-        return redirect("core:business_select")
-
-    require_business_permission(
-        request.user,
-        business,
-        PERM_VIEW_REPORTS,
-        resource_type="Item",
-        resource_id=str(item_id),
-        ip_address=extract_client_ip(request),
-    )
-
 def _kardex_data(request, business, item):
     """Shared by the kardex page and its print view: warehouse selection,
     balance, movements and the rebuild check.

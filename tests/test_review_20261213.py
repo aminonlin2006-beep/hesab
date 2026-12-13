@@ -92,7 +92,7 @@ def test_invoice_form_keyboard_hooks_present(client, manager_user):
     _invoice_env(manager_user)
     client.force_login(manager_user)
     html = client.get(reverse("commerce:invoice_create"), {"type": "sales"}).content.decode()
-    assert 'enterParty()' in html and 'enterItem(row)' in html
+    assert 'enterParty($event)' in html and 'enterItem(row, $event)' in html
     assert '@keydown.enter="blockEnter"' in html
     assert 'submitReview()' in html
     assert 'tabindex="-1" @click="step(row, -1)"' in html
@@ -206,3 +206,184 @@ def test_payroll_payment_obeys_negative_balance_policy(payroll_business, manager
     pay_run_obligation(run=run, actor=manager_user, kind="net", financial_account=warn,
                        effective_date=datetime.date(2026, 12, 22), confirm_warnings=True)
     assert run_remaining(run, "net") == 0
+
+
+# --------------------------------------------------------------------------- reviews of Muse + Gemini (batch 4)
+
+
+@pytest.mark.django_db
+def test_audit_log_needs_manage_users(client, operator_user, accountant_user, manager_user):
+    for user, code in ((operator_user, 403), (accountant_user, 403), (manager_user, 200)):
+        client.force_login(user)
+        assert client.get(reverse("core:audit_list")).status_code == code, user.username
+
+
+@pytest.mark.django_db
+def test_assistant_pages_need_post_document(client, viewer_user, manager_user):
+    from apps.core.models import BusinessMembership
+
+    biz = BusinessMembership.objects.get(user=manager_user).business
+    biz.ai_assistant_enabled = True
+    biz.save(update_fields=["ai_assistant_enabled"])
+    client.force_login(viewer_user)
+    assert client.get(reverse("assistant:draft_list")).status_code == 403
+
+
+def test_loose_milli_rounds_and_reads_persian_digits():
+    from apps.core.types import loose_milli
+
+    assert loose_milli("0.29") == 290
+    assert loose_milli("۲٫۵") == 2500
+    assert loose_milli(1.005) == 1005
+    assert loose_milli("") == 0 and loose_milli(None) == 0
+    with pytest.raises(ValueError):
+        loose_milli("abc")
+
+
+def test_eid_excess_is_taxed_once_from_the_ten_percent_band():
+    from apps.payroll.models import DEFAULT_TAX_BRACKETS
+    from apps.payroll.services import eid_excess_tax
+
+    # Eid 498,766,500 (90-day cap) minus the 400,000,000 exemption = 98,766,500 taxed at 10%.
+    assert eid_excess_tax(98_766_500, DEFAULT_TAX_BRACKETS) == 9_876_650
+    assert eid_excess_tax(0, DEFAULT_TAX_BRACKETS) == 0
+    # 450M above the exemption: 400M at 10% + 50M at 15%.
+    assert eid_excess_tax(450_000_000, DEFAULT_TAX_BRACKETS) == 40_000_000 + 7_500_000
+
+
+@pytest.mark.django_db
+def test_vat_rate_is_only_defaulted_for_1405(business):
+    import datetime
+
+    from django.core.exceptions import ValidationError
+
+    from apps.commerce.services import vat_rate_percent
+
+    assert vat_rate_percent(business, datetime.date(2026, 12, 13)) == 10  # 1405
+    with pytest.raises(ValidationError):
+        vat_rate_percent(business, datetime.date(2027, 6, 1))  # 1406, no parameter
+
+
+@pytest.mark.django_db
+def test_payroll_parameters_of_another_year_are_not_made_from_1405(payroll_business):  # noqa: F811
+    from django.core.exceptions import ValidationError
+
+    from apps.payroll.services import get_or_create_parameter
+
+    assert get_or_create_parameter(payroll_business, 1405).year == 1405
+    with pytest.raises(ValidationError):
+        get_or_create_parameter(payroll_business, 1406)
+    assert get_or_create_parameter(payroll_business, 1406, allow_defaults=True).year == 1406
+
+
+@pytest.mark.django_db
+def test_payroll_tax_csv_neutralises_formulas(payroll_business, manager_user):  # noqa: F811
+    from apps.payroll.exports import build_tax_report_csv
+    from apps.payroll.models import Employee
+    from tests.test_phase10_payroll_complete import _posted_monthly
+
+    run = _posted_monthly(payroll_business, manager_user)
+    Employee.objects.filter(business=payroll_business).update(first_name="=CMD()", last_name="x")
+    text = build_tax_report_csv(run).decode("utf-8-sig")
+    assert "\\n=CMD" not in text.replace("\\r", "") and "'=CMD" in text
+
+
+@pytest.mark.django_db
+def test_dsk_counts_paid_leave_days_and_insurable_premiums(payroll_business, manager_user):  # noqa: F811
+    from apps.payroll.exports import wor_record
+    from apps.payroll.models import WorkshopProfile
+    from tests.test_phase10_payroll_complete import _posted_monthly
+
+    run = _posted_monthly(payroll_business, manager_user)
+    slip = run.payslips.get()
+    slip.days_worked, slip.paid_leave_days, slip.overtime_rial = 24, 6, 1_000_000
+    profile = WorkshopProfile(business=payroll_business, workshop_code="1234567890")
+    rec = wor_record(run, profile, slip)
+    assert rec["DSW_DD"] == 30
+    assert rec["DSW_MAZ"] >= 1_000_000
+    assert rec["DSW_MASH"] == rec["DSW_MAH"] + rec["DSW_MAZ"] + slip.married_rial
+
+
+@pytest.mark.django_db
+def test_cheque_same_key_other_amount_is_rejected(manager_user):
+    import datetime
+
+    from django.core.exceptions import ValidationError
+
+    from apps.treasury.cheques import register_cheque
+    from tests.test_phase5b_forms import _cash_env
+
+    biz, customer, _service, _cash, _bank = _cash_env(manager_user)
+    kw = dict(business=biz, kind="received", party=customer, serial="123", actor=manager_user,
+              due_date=datetime.date(2026, 12, 30), effective_date=datetime.date(2026, 12, 13),
+              idempotency_key="chq-key")
+    first = register_cheque(amount_rial=1_000_000, **kw)
+    assert register_cheque(amount_rial=1_000_000, **kw).pk == first.pk
+    with pytest.raises(ValidationError):
+        register_cheque(amount_rial=2_000_000, **kw)
+
+
+@pytest.mark.django_db
+def test_party_adjustment_refuses_a_detail_account_as_contra(manager_user):
+    import datetime
+
+    from django.core.exceptions import ValidationError
+
+    from apps.treasury.cheques import ensure_cheque_accounts
+    from apps.treasury.services import post_party_adjustment
+    from tests.test_phase5b_forms import _cash_env
+
+    biz, customer, _service, _cash, _bank = _cash_env(manager_user)
+    ensure_cheque_accounts(biz)
+    with pytest.raises(ValidationError) as exc:
+        post_party_adjustment(business=biz, party=customer, direction="increase", amount_rial=10_000,
+                              contra_account="1109", effective_date=datetime.date(2026, 12, 13),
+                              actor=manager_user, description="آزمون")
+    assert "تفصیلی" in str(exc.value)
+
+
+from tests.test_stage7_closing import s7_env  # noqa: E402,F401  (fixture)
+
+
+@pytest.mark.django_db
+def test_reopen_refuses_when_a_later_manual_lock_exists(s7_env):  # noqa: F811
+    from django.core.exceptions import ValidationError
+
+    from apps.core.types import jalali_to_gregorian
+    from apps.reporting.closing import close_fiscal_year, reopen_fiscal_year
+
+    biz, fy1, mgr = s7_env["business"], s7_env["fy1"], s7_env["manager"]
+    close_fiscal_year(business=biz, fiscal_year=fy1, actor=mgr)
+    biz.refresh_from_db()
+    biz.lock_date = jalali_to_gregorian("1405/02/31")  # the manager locked spring 1405 by hand
+    biz.save(update_fields=["lock_date"])
+    with pytest.raises(ValidationError) as exc:
+        reopen_fiscal_year(business=biz, fiscal_year=fy1, reason="اصلاح", actor=mgr)
+    assert "قفل دستی" in str(exc.value)
+    biz.refresh_from_db()
+    assert biz.lock_date == jalali_to_gregorian("1405/02/31")
+
+
+@pytest.mark.django_db
+def test_return_with_discount_sent_twice_returns_the_same_document(manager_user):
+    from apps.commerce.models import Invoice
+    from apps.commerce.services import InvoiceLineInput as L
+    from apps.commerce.services import post_invoice
+    from apps.core.types import jalali_to_gregorian
+    from tests.test_phase5b_forms import _invoice_env
+
+    biz, customer, items = _invoice_env(manager_user)
+    day = jalali_to_gregorian("1405/09/12")
+    post_invoice(business=biz, actor=manager_user, invoice_type="purchase", effective_date=day, party=customer,
+                 lines=[L(item=items[0], qty_milli=200_000, unit_price_rial=100_000)], idempotency_key="p1")
+    sale = post_invoice(business=biz, actor=manager_user, invoice_type="sales", effective_date=day, party=customer,
+                        lines=[L(item=items[0], qty_milli=120_000, unit_price_rial=200_000, line_discount_rial=100_000)],
+                        idempotency_key="s1")
+    ref = sale.lines.get()
+    kw = dict(business=biz, actor=manager_user, invoice_type="sales_return", effective_date=day, party=customer,
+              reference_invoice=sale, idempotency_key="r1",
+              lines=[L(item=items[0], qty_milli=20_000, unit_price_rial=200_000, reference_line=ref)])
+    first = post_invoice(**kw)
+    again = post_invoice(**kw)
+    assert again.pk == first.pk
+    assert Invoice.objects.filter(business=biz, invoice_type="sales_return").count() == 1

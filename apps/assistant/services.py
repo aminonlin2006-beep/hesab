@@ -36,7 +36,7 @@ from apps.commerce.services import InvoiceLineInput, create_draft_invoice
 from apps.core.modules import module_enabled
 from apps.core.permissions import PERM_POST_DOCUMENT
 from apps.core.services import require_business_permission
-from apps.core.types import today_tehran
+from apps.core.types import today_tehran, loose_milli
 from apps.inventory.models import Item
 from apps.ledger.models import Account, FiscalYear
 from apps.treasury.models import CashTransaction, FinancialAccount
@@ -182,7 +182,7 @@ class HttpGateway:
             lines = [
                 {
                     "item_name": str(line.get("item_name", "")),
-                    "qty_milli": int(round(float(line.get("qty", 0)) * 1000)),
+                    "qty_milli": loose_milli(line.get("qty", 0)),
                     "unit_price_rial": int(line.get("unit_price_rial", 0)),
                 }
                 for line in parsed.get("lines", [])

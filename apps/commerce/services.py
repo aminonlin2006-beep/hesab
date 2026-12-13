@@ -58,11 +58,26 @@ from apps.ledger.services import (
 WALKIN_PARTY_NAME = "مشتری متفرقه"
 
 
+VAT_DEFAULT_YEAR, VAT_DEFAULT_RATE = 1405, 10  # owner-verified: 9% (art. 7) + 1% (budget law 1405)
+
+
 def vat_rate_percent(business: Business, effective_date: datetime.date) -> int:
-    """Yearly VAT rate parameter; 10% default is the verified 1405 rate."""
+    """Yearly VAT rate parameter.
+
+    Review 2026-12-13: the 10% default is the verified 1405 rate only; a
+    taxable line in another year without its own parameter is refused
+    instead of silently using the 1405 rate.
+    """
     year = gregorian_to_jalali(effective_date).year
     row = VatParameter.objects.filter(business=business, year=year).first()
-    return int(row.rate_percent) if row is not None else 10
+    if row is not None:
+        return int(row.rate_percent)
+    if year == VAT_DEFAULT_YEAR:
+        return VAT_DEFAULT_RATE
+    raise ValidationError(
+        f"نرخ مالیات بر ارزش افزودهٔ سال {to_persian_digits(str(year))} ثبت نشده است؛ "
+        "اول نرخ مصوب همان سال را در تنظیمات مالیات ثبت کنید."
+    )
 
 _PRE_REVERSE_VALIDATORS: list[Callable[[Invoice], None]] = []
 _POST_RETURN_HOOKS: list[Callable[[Invoice, User, str | None], None]] = []
@@ -609,7 +624,8 @@ def _compute_invoice_plan(
 
     # Phase 11 VAT: tax-exclusive prices; only «مشمول» lines are taxed and
     # only while the business switch is on. Exempt/unknown lines stay 0.
-    rate = vat_rate_percent(business, effective_date) if business.vat_enabled else 0
+    has_taxable = any(cl["tax_label_snapshot"] == Item.TAX_TAXABLE for cl in computed_lines)
+    rate = vat_rate_percent(business, effective_date) if (business.vat_enabled and has_taxable) else 0
     for cl in computed_lines:
         if rate and cl["tax_label_snapshot"] == Item.TAX_TAXABLE:
             cl["tax_rate_percent_snapshot"] = rate
@@ -790,8 +806,14 @@ def _compute_invoice_payload_hash(
     refunded_direct_cost_rial: int,
     description: str,
     computed_lines: Sequence[dict[str, Any]],
+    warehouse_id: int | None = None,
+    shipping: dict | None = None,
 ) -> str:
     payload = {
+        # Review 2026-12-13: the warehouse moves stock, so the same key with
+        # another warehouse is other content; shipping is printed on the doc.
+        "warehouse_id": warehouse_id,
+        "shipping": shipping or {},
         "business_id": business_id,
         "invoice_type": invoice_type,
         "effective_date": effective_date.isoformat(),
@@ -1052,6 +1074,20 @@ def preflight_invoice(
                         else:
                             warnings.append(msg)
 
+    # Review 2026-12-13: with VAT on, an item whose tax label is still
+    # «نامشخص» is posted without VAT exactly like an exempt one; say so.
+    if business.vat_enabled and invoice_type in (Invoice.TYPE_SALES, Invoice.TYPE_PURCHASE):
+        unknown = sorted({
+            cl["item"].name for cl in plan["computed_lines"]
+            if cl["item"] is not None and cl.get("tax_label_snapshot") == Item.TAX_UNKNOWN
+        })
+        if unknown:
+            warnings.append(
+                "برچسب مالیاتی این کالاها مشخص نیست و بدون مالیات بر ارزش افزوده ثبت می‌شوند: "
+                + "، ".join(unknown)
+                + ". اگر مشمول‌اند، اول برچسبشان را در «کالاها و خدمات» درست کنید."
+            )
+
     return {
         "can_post": len(blocking_errors) == 0,
         "requires_confirm": len(warnings) > 0,
@@ -1192,6 +1228,30 @@ def post_invoice(
 
     clean_idem = (idempotency_key or "").strip() or None
 
+    # Review 2026-12-13: a return re-sent with the same key (double click,
+    # browser back) is matched on what the user entered, before the amounts
+    # are recomputed — after the first return the cumulative discount slice
+    # and the returnable quantity have moved, so recomputing gave a false
+    # «same key, different content» or «more than remaining» error.
+    if clean_idem is not None and invoice_type in (Invoice.TYPE_SALES_RETURN, Invoice.TYPE_PURCHASE_RETURN):
+        prior = Invoice.objects.filter(business=business, idempotency_key=clean_idem).first()
+        if prior is not None and prior.status in (Invoice.STATUS_POSTED, Invoice.STATUS_REVERSED):
+            def _ref_id(v):
+                return getattr(v, "pk", v)
+            wanted = sorted(
+                (_ref_id(li.item), _ref_id(li.reference_line), int(li.qty_milli)) for li in line_inputs
+            )
+            stored = sorted(prior.lines.values_list("item_id", "reference_line_id", "qty_milli"))
+            if (
+                prior.invoice_type == invoice_type
+                and prior.party_id == party_obj.id
+                and prior.effective_date == effective_date
+                and prior.reference_invoice_id == (reference_invoice.id if reference_invoice else None)
+                and wanted == stored
+            ):
+                return prior
+            raise ValidationError("کلید یکتایی تکراری با محتوای متفاوت ارسال شده است.")
+
     try:
         if business.lock_date is not None and effective_date <= business.lock_date:
             raise ValidationError("تاریخ فاکتور در بازه قفل‌شده قرار دارد.")
@@ -1240,6 +1300,8 @@ def post_invoice(
             refunded_direct_cost_rial=refunded_direct_cost_rial,
             description=description,
             computed_lines=plan["computed_lines"],
+            warehouse_id=wh.id,
+            shipping=shipping,
         )
 
         if clean_idem is not None:

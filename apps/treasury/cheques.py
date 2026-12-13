@@ -457,6 +457,13 @@ def register_cheque(
     if clean_idem:
         done = Cheque.objects.filter(business=business, idempotency_key=clean_idem).first()
         if done is not None:
+            # Review 2026-12-13 (T-11): the same key with other content is an
+            # error, not a silent «already done».
+            party_id = party.pk if isinstance(party, Party) else party
+            if (done.kind, done.party_id, done.amount_rial, done.serial.strip(), done.due_date) != (
+                kind, party_id, amount_rial, (serial or "").strip(), due_date
+            ):
+                raise ValidationError("کلید یکتایی تکراری با محتوای متفاوت ارسال شده است.")
             return done
     try:
         if kind not in (C.KIND_RECEIVED, C.KIND_ISSUED):

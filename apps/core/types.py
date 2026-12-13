@@ -163,6 +163,33 @@ def parse_qty_milli(
     return milli
 
 
+def loose_milli(value: object) -> int:
+    """Hours/quantities typed in a form or returned as JSON -> thousandths.
+
+    Review 2026-12-13: replaces int(float(x) * 1000), which truncated
+    (0.29 -> 289) and failed on Persian digits («۲٫۵»). Accepts str (Persian
+    or ASCII digits), int, Decimal and JSON numbers; rounds half-up to three
+    decimals. Raises ValueError on anything else.
+    """
+    if value is None or value == "":
+        return 0
+    if isinstance(value, bool):
+        raise ValueError("bool is not a quantity")
+    if isinstance(value, float):
+        dec = Decimal(repr(value))
+    elif isinstance(value, (int, Decimal)):
+        dec = Decimal(value)
+    else:
+        cleaned = normalize_digits(str(value)).replace(",", "").strip()
+        try:
+            dec = Decimal(cleaned or "0")
+        except InvalidOperation as exc:
+            raise ValueError(f"Invalid number: {value!r}") from exc
+    if not dec.is_finite():
+        raise ValueError(f"Non-finite number: {value!r}")
+    return int((dec * QTY_SCALE).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
 def milli_to_decimal(qty_milli: QtyMilli) -> Decimal:
     """Convert qty_milli (BIGINT) back to exact Decimal."""
     _reject_float(qty_milli)

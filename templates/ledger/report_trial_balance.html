@@ -9,6 +9,13 @@
   {% include "components/page_header.html" with title="تراز آزمایشی" subtitle="گردش و ماندهٔ حساب‌ها" dark_bg=active_nav_section.dark %}
   {% include "reporting/_filters.html" with show_level=True %}
   {% include "reporting/_report_header.html" %}
+  {% if fy_closed %}
+    <p class="text-[13px] text-ink-soft print:text-black">
+      {% if include_closing %}این تراز <b>با سند بستن حساب‌ها</b> است: درآمد و هزینه صفر و سود یا زیان در «سود و زیان انباشته».
+      {% else %}این تراز <b>پیش از سند بستن حساب‌ها</b> است.{% endif %}
+      <a href="{{ closing_toggle_url }}" class="font-bold text-brand-600 print:hidden">{% if include_closing %}نمایش پیش از بستن{% else %}نمایش با سند بستن{% endif %}</a>
+    </p>
+  {% endif %}
 <div class="report-box flex flex-col gap-3" x-data="{ all: false }">
 
   {% if error %}

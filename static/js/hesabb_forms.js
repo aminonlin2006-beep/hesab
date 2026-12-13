@@ -757,7 +757,7 @@
       saving: false,
       init() { var self = this; if (!this.finAccount) this.finAccount = this.onlyAccount();
         if (!this.party.id && window.matchMedia && window.matchMedia('(min-width: 1024px)').matches) {
-          this.$nextTick(function () { var el = self.$refs.form && self.$refs.form.querySelector('input[placeholder="جست‌وجوی شخص با نام یا تلفن"]'); if (el) el.focus(); });
+          this.$nextTick(function () { var el = self.$refs.form && self.$refs.form.querySelector('input[placeholder="جست‌وجوی شخص با نام یا تلفن"]'); if (el) { self.quietFocus = true; el.focus(); } });
         } this.$nextTick(function () { self.refresh(); self.rows.forEach(function (r) { if (r.item) self.fetchLastPrice(r); }); }); },
       async fetchLastPrice(row) {
         if (!cfg.lastPriceUrl || !row || !row.item) { if (row) row.lastPrice = null; return; }
@@ -856,7 +856,12 @@
       },
       // CSP Alpine allows one expression per handler, so focus does
       // place()+search() through these single-call wrappers.
-      focusParty(el) { this.place(this.party, el); this.searchParty(); },
+      focusParty(el) {
+        // The automatic cursor placed on page load must not drop the list
+        // over the date and number fields before the user types anything.
+        if (this.quietFocus) { this.quietFocus = false; return; }
+        this.place(this.party, el); this.searchParty();
+      },
       focusItem(row, el) { this.place(row, el); this.searchItem(row); },
       // ---- party
       searchParty() {
@@ -893,18 +898,30 @@
         var els = form.querySelectorAll('input[role="combobox"][aria-label^="کالا یا خدمت ردیف"]');
         if (els[idx]) els[idx].focus();
       },
-      enterParty() {
+      // Ctrl/Cmd+Enter belongs to the form (continue to review), never to a
+      // field: it must not pick a list item or add an empty row first.
+      toggleDiscount(idx) {
+        // Opening «تخفیف این قلم» puts the cursor in its box, so typing goes there.
+        var row = this.rows[idx]; row.more = !row.more;
+        if (row.more) { var self = this; this.$nextTick(function () { self.focusField(idx, 'line_discount'); }); }
+      },
+      isSubmitKey(e) { return !!(e && (e.ctrlKey || e.metaKey)); },
+      qtyEnter(idx, e) { if (this.isSubmitKey(e)) return; this.focusField(idx, 'line_price'); },
+      enterParty(e) {
+        if (this.isSubmitKey(e)) return;
         var p = this.party.results[this.party.active] || (this.party.results.length ? this.party.results[0] : null);
         if (p) { this.pickParty(p); var self = this; this.$nextTick(function () { self.goItem(0); }); return; }
         if (this.canQuickParty()) this.quickParty();
       },
-      enterItem(row) {
+      enterItem(row, e) {
+        if (this.isSubmitKey(e)) return;
         var it = row.results[row.active] || ((row.results || []).length ? row.results[0] : null);
         var idx = this.rows.indexOf(row), self = this;
         if (it) { this.pickItem(row, it); this.$nextTick(function () { self.focusField(idx, 'line_qty'); }); return; }
         if (this.canQuickItem(row)) this.quickItem(row);
       },
-      nextRow(idx) {
+      nextRow(idx, e) {
+        if (this.isSubmitKey(e)) return;
         var self = this;
         if (idx === this.rows.length - 1) {
           if (!this.rows[idx].item) return;

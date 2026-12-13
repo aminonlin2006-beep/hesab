@@ -149,6 +149,18 @@ def post_stock_transfer(
     if clean_idem:
         done = StockTransfer.objects.filter(business=business, idempotency_key=clean_idem).first()
         if done is not None:
+            # Review 2026-12-13 (T-11): same key, other content -> error.
+            wanted = sorted(
+                (ln.item.pk if isinstance(ln.item, Item) else int(ln.item), int(ln.qty_milli)) for ln in lines
+            )
+            stored = sorted(done.lines.values_list("item_id", "qty_milli"))
+            if (
+                done.from_warehouse_id != getattr(from_warehouse, "pk", None)
+                or done.to_warehouse_id != getattr(to_warehouse, "pk", None)
+                or done.effective_date != effective_date
+                or wanted != stored
+            ):
+                raise ValidationError("کلید یکتایی تکراری با محتوای متفاوت ارسال شده است.")
             return done
     try:
         for wh in (from_warehouse, to_warehouse):

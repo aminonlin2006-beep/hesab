@@ -24,7 +24,7 @@ from apps.core.context_processors import (
 )
 from apps.core.forms import BusinessSettingsForm, HesabbAuthenticationForm
 from apps.core.models import AuditEvent, Business, BusinessMembership, SettingChange
-from apps.core.permissions import PERMISSION_LABELS, PERM_MANAGE_SETTINGS, PERM_VIEW_REPORTS, all_permissions
+from apps.core.permissions import PERMISSION_LABELS, PERM_MANAGE_SETTINGS, PERM_MANAGE_USERS, PERM_VIEW_REPORTS, all_permissions
 from apps.core.services import (
     extract_client_ip,
     get_dashboard_data,
@@ -539,7 +539,7 @@ def audit_list_view(request: HttpRequest) -> HttpResponse:
     require_business_permission(
         request.user,
         business,
-        PERM_VIEW_REPORTS,
+        PERM_MANAGE_USERS,
         resource_type="AuditEvent",
         ip_address=extract_client_ip(request),
         action_label="view_audit_log",

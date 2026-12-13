@@ -60,7 +60,7 @@
         <input type="hidden" name="party_id" :value="party.id" value="{{ form_values.party_id }}">
         <input type="text" x-model="party.q" @input.debounce.150ms="searchParty()" @focus="focusParty($event.target)"
                @keydown.down.prevent="move(party, 1)" @keydown.up.prevent="move(party, -1)"
-               @keydown.enter.prevent="enterParty()" @keydown.escape="party.open = false"
+               @keydown.enter.prevent="enterParty($event)" @keydown.escape="party.open = false"
                role="combobox" :aria-expanded="party.open" aria-autocomplete="list" autocomplete="off"
                placeholder="جست‌وجوی شخص با نام یا تلفن"
                class="h-12 w-full rounded-field border-[1.5px] px-3 text-[15px] font-medium text-ink bg-surface" style="border-color: {{ section.color }}">
@@ -150,7 +150,7 @@
               <input type="hidden" name="line_item" :value="row.item">
               <input type="text" x-model="row.q" @input.debounce.150ms="searchItem(row)" @focus="focusItem(row, $event.target)"
                      @keydown.down.prevent="move(row, 1)" @keydown.up.prevent="move(row, -1)"
-                     @keydown.enter.prevent="enterItem(row)" @keydown.escape="row.open = false"
+                     @keydown.enter.prevent="enterItem(row, $event)" @keydown.escape="row.open = false"
                      role="combobox" :aria-expanded="row.open" aria-autocomplete="list" autocomplete="off"
                      :aria-label="'کالا یا خدمت ردیف ' + fa(idx + 1)" placeholder="جست‌وجوی کالا با نام، کد یا بارکد"
                      class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[14.5px] font-bold text-ink bg-surface">
@@ -199,18 +199,18 @@
             <span x-text="'تعداد' + (unitLabel(row) ? ' (' + unitLabel(row) + ')' : '')">تعداد</span>
             <span class="flex items-center justify-between gap-1 rounded-field border-[1.5px] border-[#CBD5E1] h-11 px-1">
               <button type="button" tabindex="-1" @click="step(row, -1)" aria-label="کم کردن" class="w-11 h-11 rounded-[9px] bg-[#F1F5F9] text-[18px] text-ink">−</button>
-              <input type="text" inputmode="decimal" name="line_qty" x-model="row.qty" @keydown.enter.prevent="focusField(idx, 'line_price')" aria-label="تعداد" class="w-full min-w-0 text-center text-[15px] font-bold text-ink bg-transparent border-0 focus:outline-none">
+              <input type="text" inputmode="decimal" name="line_qty" x-model="row.qty" @keydown.enter.prevent="qtyEnter(idx, $event)" aria-label="تعداد" class="w-full min-w-0 text-center text-[15px] font-bold text-ink bg-transparent border-0 focus:outline-none">
               <button type="button" tabindex="-1" @click="step(row, 1)" aria-label="افزودن" class="w-11 h-11 rounded-[9px] text-[18px]" style="background-color: {{ section.tint }}; color: {{ section.dark }}">+</button>
             </span>
           </div>
           <label class="flex flex-col gap-1 text-[12px] text-ink-soft">
             <span x-text="'قیمت هر ' + (unitLabel(row) || 'واحد') + ' ({{ unit_label }})'">قیمت واحد ({{ unit_label }})</span>
-            <input type="text" inputmode="decimal" name="line_price" x-model="row.price" @keydown.enter.prevent="nextRow(idx)" placeholder="۰"{% if form_values.invoice_type == "sales" and not can_change_price %} :readonly="!!row.item && !row.unit" title="قیمت فروش کالا را فقط مدیر تغییر می‌دهد"{% endif %} class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] font-medium text-ink bg-surface read-only:bg-bg">
+            <input type="text" inputmode="decimal" name="line_price" x-model="row.price" @keydown.enter.prevent="nextRow(idx, $event)" placeholder="۰"{% if form_values.invoice_type == "sales" and not can_change_price %} :readonly="!!row.item && !row.unit" title="قیمت فروش کالا را فقط مدیر تغییر می‌دهد"{% endif %} class="h-11 w-full rounded-field border-[1.5px] border-[#CBD5E1] px-2.5 text-[15px] font-medium text-ink bg-surface read-only:bg-bg">
           </label>
         </div>
         <div class="bg-[#F8FAFC] rounded-[10px] px-2.5 py-1.5 flex flex-col gap-2">
           <div class="flex items-center justify-between gap-2">
-            <button type="button" @click="row.more = !row.more" class="min-h-[44px] text-[13px] font-bold text-brand-600" x-text="row.more ? '− بستن تخفیف' : '+ تخفیف این قلم'"></button>
+            <button type="button" @click="toggleDiscount(idx)" class="min-h-[44px] text-[13px] font-bold text-brand-600" x-text="row.more ? '− بستن تخفیف' : '+ تخفیف این قلم'"></button>
             <span class="text-[14px] font-extrabold text-ink" x-show="rowNet(row) || (preview.lines[idx] && preview.lines[idx].net)" x-text="rowNet(row) || (preview.lines[idx] ? preview.lines[idx].net : '')"></span>
           </div>
           <span class="text-[12px] font-medium text-[#B91C1C]" x-show="preview.lines[idx] && preview.lines[idx].error" x-text="preview.lines[idx] ? preview.lines[idx].error : ''"></span>

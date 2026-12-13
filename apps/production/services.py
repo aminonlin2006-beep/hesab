@@ -384,6 +384,12 @@ def post_order(*, order: ProductionOrder, actor: User) -> JournalEntry:
     qc_cost = _share(Fraction(order.qc_rejected_qty_milli))
     wip_cost = _share(wip_equivalent)
     product_cost = total_cost - waste_cost - qc_cost - wip_cost
+    if order.produced_qty_milli <= 0:
+        # Review 2026-12-13: was a division by zero.
+        raise ValidationError(
+            "مقدار تولید سالم صفر است؛ کارتی که هیچ محصول سالمی ندارد ثبت نمی‌شود. "
+            "مقدار سالم را وارد کنید یا کارت را حذف کنید."
+        )
     unit_cost = round_half_up_abs(
         Fraction(product_cost * 1000, order.produced_qty_milli)
     )

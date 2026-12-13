@@ -108,7 +108,7 @@
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>سال شمسی</span>
           <input type="text" inputmode="numeric" name="year" value="{{ vat_year }}" class="h-11 w-28 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface"></label>
         <label class="flex flex-col gap-1.5 text-[13px] font-bold text-[#334155]"><span>نرخ (درصد)</span>
-          <input type="text" inputmode="numeric" name="rate_percent" value="{{ vat_rate }}" class="h-11 w-24 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface"></label>
+          <input type="text" inputmode="numeric" name="rate_percent" value="{{ vat_rate|default_if_none:'' }}" class="h-11 w-24 rounded-field border-[1.5px] border-[#CBD5E1] px-3 text-[14px] text-ink bg-surface"></label>
         <button type="submit" class="min-h-[44px] px-5 rounded-field bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-bold">ذخیرهٔ نرخ</button>
       </form>
       <span class="block mt-2 text-[12.5px] text-ink-soft">نرخ عمومی ۱۴۰۵ ده درصد است (نه درصد قانون به‌علاوهٔ یک واحد قانون بودجهٔ ۱۴۰۵). تغییر نرخ فقط فاکتورهای تازه را عوض می‌کند.</span>

@@ -226,8 +226,9 @@ def invoice_form_preview(*, business, post, rows: list[dict[str, str]], unit: st
                 totals["words"] = amount_in_words(net_total, unit)
             # Show blocking problems (e.g. not enough stock) while typing,
             # not only on the review page.
+            row_errors = {ln.get("error") for ln in result["lines"] if ln.get("error")}
             for msg in preflight.get("blocking_errors") or []:
-                if msg not in result["errors"]:
+                if msg not in result["errors"] and msg not in row_errors and not msg.startswith("ردیف"):
                     result["errors"].append(msg)
     result["totals"] = totals
     return result

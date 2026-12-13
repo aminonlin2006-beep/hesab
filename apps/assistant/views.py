@@ -9,6 +9,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
+from apps.core.types import loose_milli
 from apps.assistant.models import AiDraft
 from apps.assistant.services import (
     AiProviderError,
@@ -22,6 +23,8 @@ from apps.assistant.services import (
 from apps.commerce.models import Party
 from apps.core.context_processors import get_request_business
 from apps.core.modules import module_disabled_response
+from apps.core.permissions import PERM_POST_DOCUMENT
+from apps.core.services import extract_client_ip, require_business_permission
 from apps.inventory.models import Item
 from apps.ledger.models import Account
 from apps.treasury.models import FinancialAccount
@@ -29,6 +32,13 @@ from apps.treasury.models import FinancialAccount
 
 def _business(request: HttpRequest):
     business, _ = get_request_business(request)
+    if business is not None:
+        # Review 2026-12-13: drafts hold source text, names and amounts; only
+        # members who may record documents see them (same as the services).
+        require_business_permission(
+            request.user, business, PERM_POST_DOCUMENT, resource_type="AiDraft",
+            ip_address=extract_client_ip(request), action_label="assistant_access",
+        )
     return business
 
 
@@ -127,7 +137,7 @@ def draft_detail_view(request: HttpRequest, draft_id: int) -> HttpResponse:
                 lines.append(
                     {
                         "item_id": request.POST.get(f"item_{index}", ""),
-                        "qty_milli": int(float(qty or 0) * 1000),
+                        "qty_milli": loose_milli(qty),
                         "unit_price_rial": int(price or 0),
                     }
                 )

@@ -140,6 +140,37 @@
       btn.hidden = true;
     });
   });
+  // Review 2026-12-13 (keyboard): on a desktop, form and review pages
+  // (they carry the sticky action bar) start with the cursor where the work
+  // is — the first field of the form, or «ثبت قطعی» on a review page —
+  // instead of on the page body 20-30 Tab presses away. Pages that already
+  // placed the cursor themselves (the invoice form) are left alone.
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      if (!window.matchMedia || !window.matchMedia('(min-width: 1024px)').matches) return;
+      var active = document.activeElement;
+      if (active && active !== document.body && active !== document.documentElement) return;
+      var main = document.getElementById('main');
+      if (!main || !main.querySelector('.sticky.bottom-\\[76px\\]')) return;
+      var visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && !el.disabled;
+      var posts = Array.from(main.querySelectorAll('button[type="submit"][value="post"]'));
+      if (posts.length) {
+        var post = posts.find(visible);
+        if (post) { post.focus(); return; }
+        // «ثبت قطعی» waits for the warnings to be ticked: start on the first one.
+        var tick = Array.from(main.querySelectorAll('form input[type="checkbox"]')).find(visible);
+        if (tick) { tick.focus(); return; }
+        var back = Array.from(main.querySelectorAll('button[type="submit"]')).find(visible);
+        if (back) back.focus();
+        return;
+      }
+      var field = Array.from(main.querySelectorAll('form input, form select, form textarea')).find((el) =>
+        visible(el) && !el.readOnly && el.type !== 'hidden' && el.type !== 'search' &&
+        el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'file' && el.getAttribute('role') !== 'search'
+      );
+      if (field) field.focus();
+    }, 120);
+  });
   if ('serviceWorker' in navigator) {
     var swUrl = (document.body && document.body.getAttribute('data-sw-url')) || '/sw.js';
     window.addEventListener('load', () => navigator.serviceWorker.register(swUrl).catch(() => {}));

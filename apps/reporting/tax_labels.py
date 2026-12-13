@@ -45,6 +45,16 @@ _LABELS = [Item.TAX_TAXABLE, Item.TAX_EXEMPT, Item.TAX_UNKNOWN]
 _LABEL_FA = dict(Item.TAX_LABEL_CHOICES)
 
 
+def _shown_vat_rate(business):
+    from apps.commerce.services import VAT_DEFAULT_RATE, VAT_DEFAULT_YEAR
+
+    year = gregorian_to_jalali(today_tehran()).year
+    stored = VatParameter.objects.filter(business=business, year=year).values_list("rate_percent", flat=True).first()
+    if stored is not None:
+        return stored
+    return VAT_DEFAULT_RATE if year == VAT_DEFAULT_YEAR else None
+
+
 def tax_label_report(
     *,
     fiscal_year: FiscalYear,
@@ -209,12 +219,9 @@ def tax_label_report_view(request: HttpRequest) -> HttpResponse:
             "report": report,
             "hidden_params": [],
             "vat_year": gregorian_to_jalali(today_tehran()).year,
-            "vat_rate": (
-                VatParameter.objects.filter(
-                    business=business, year=gregorian_to_jalali(today_tehran()).year
-                ).values_list("rate_percent", flat=True).first()
-                or 10
-            ),
+            # review 2026-12-13: show the stored rate as is (0 stays 0);
+            # only the verified 1405 default fills a missing row.
+            "vat_rate": _shown_vat_rate(business),
             "section": section("reports"),
         },
     )
