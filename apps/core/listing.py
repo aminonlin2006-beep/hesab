@@ -160,7 +160,7 @@ _AUDIT_ACTIONS = {
     "denied": "رد شد",
     "conflict": "تکراری بود",
 }
-_AUDIT_EXACT = {"login": "ورود به برنامه", "logout": "خروج از برنامه", "login_locked": "قفل ورود"}
+_AUDIT_EXACT = {"auto_settle_failed": "تسویهٔ خودکار انجام نشد", "login": "ورود به برنامه", "logout": "خروج از برنامه", "login_locked": "قفل ورود"}
 
 
 def audit_event_label(event_type: str) -> str:

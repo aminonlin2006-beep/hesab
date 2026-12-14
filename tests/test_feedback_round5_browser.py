@@ -67,13 +67,18 @@ def _start_runserver():
     env["DJANGO_SETTINGS_MODULE"] = "hesab_round5_settings"
     env["PYTHONPATH"] = "/tmp:" + env.get("PYTHONPATH", "")
     env["DJANGO_SECRET_KEY"] = "ci-only-not-secret"
-    env["DB_NAME"] = "test_hesabb_dev"
-    env["DB_USER"] = "hesabb"
-    env["DB_PASSWORD"] = "ci-pass"
-    env["DB_HOST"] = "127.0.0.1"
-    env["DB_PORT"] = "5432"
+    # Review 2026-12-14 (M-H30): the live test database of this run, not
+    # one machine's fixed names and password.
+    from django.db import connection
+
+    db = connection.settings_dict
+    env["DB_NAME"] = db["NAME"]
+    env["DB_USER"] = db.get("USER") or ""
+    env["DB_PASSWORD"] = db.get("PASSWORD") or ""
+    env["DB_HOST"] = db.get("HOST") or "127.0.0.1"
+    env["DB_PORT"] = str(db.get("PORT") or "5432")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    venv_python = os.path.expanduser("~/workspace/hesab-test-venv/bin/python")
+    venv_python = sys.executable
     proc = subprocess.Popen(
         [venv_python, os.path.join(REPO, "manage.py"), "runserver",
          "127.0.0.1:8123", "--insecure", "--noreload"],

@@ -190,20 +190,34 @@ def apply_confirmed_work_to_run(run: PayrollRun) -> int:
             setattr(slip, field, value)
         slip.save()
     # Cost snapshot: employer cost shared by exact attendance days.
+    # Review 2026-12-14 (M-H22): per employee the shares never exceed the
+    # payslip's employer cost and add up exactly (largest remainder).
+    from apps.commerce.services import allocate_proportional
+
+    by_employee: dict[int, list] = {}
     for assignment in assignments:
-        slip = slips.get(assignment.employee_id)
+        by_employee.setdefault(assignment.employee_id, []).append(assignment)
+    linked = 0
+    for employee_id, items in by_employee.items():
+        slip = slips.get(employee_id)
         if slip is None or slip.days_worked <= 0:
             continue
-        assignment.payroll_run = run
-        assignment.labor_cost_rial = int(
-            (
-                Decimal(slip.employer_cost_rial)
-                * Decimal(assignment.attendance_days_milli)
-                / Decimal(slip.days_worked * 1000)
-            ).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        weights = [a.attendance_days_milli for a in items]
+        total = min(
+            int(
+                (
+                    Decimal(slip.employer_cost_rial) * Decimal(sum(weights))
+                    / Decimal(slip.days_worked * 1000)
+                ).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            ),
+            slip.employer_cost_rial,
         )
-        assignment.save(update_fields=["payroll_run", "labor_cost_rial", "updated_at"])
-    return len(assignments)
+        for assignment, share in zip(items, allocate_proportional(total, weights)):
+            assignment.payroll_run = run
+            assignment.labor_cost_rial = share
+            assignment.save(update_fields=["payroll_run", "labor_cost_rial", "updated_at"])
+            linked += 1
+    return linked
 
 
 def labor_cost_report(business: Business, *, date_from=None, date_to=None) -> dict:

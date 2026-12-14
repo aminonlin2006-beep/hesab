@@ -312,13 +312,20 @@ def check_backdated_stock_floor(
     business: Business,
     item: Item,
     effective_date: datetime.date,
+    warehouse_id: int | None = None,
 ) -> None:
-    """Enforce D-08: reject any stock movement dated strictly before an existing movement for the same item."""
-    newer_exists = StockMovement.objects.filter(
+    """Enforce D-08: reject any stock movement dated strictly before an existing movement for the same item.
+
+    Review 2026-12-14 (M-H24): the moving average is kept per warehouse, so
+    with a warehouse given only that warehouse's movements count."""
+    newer = StockMovement.objects.filter(
         business=business,
         item=item,
         effective_date__gt=effective_date,
-    ).exists()
+    )
+    if warehouse_id is not None:
+        newer = newer.filter(warehouse_id=warehouse_id)
+    newer_exists = newer.exists()
     if newer_exists:
         raise ValidationError(
             f"تاریخ مؤثر ({effective_date}) نمی‌تواند پیش از آخرین حرکت قطعی ثبت‌شده برای کالای «{item.name}» باشد."
@@ -416,7 +423,8 @@ def record_outbound_stock(
         raise ValidationError(f"کالای «{item.name}» فقط تعداد صحیح می‌پذیرد.")
 
     check_backdated_stock_floor(
-        business=bal.business, item=item, effective_date=effective_date
+        business=bal.business, item=item, effective_date=effective_date,
+        warehouse_id=bal.warehouse_id,
     )
 
     extra_movements: list[StockMovement] = []
@@ -699,7 +707,8 @@ def record_inbound_stock(
         raise ValidationError(f"کالای «{item.name}» فقط تعداد صحیح می‌پذیرد.")
 
     check_backdated_stock_floor(
-        business=bal.business, item=item, effective_date=effective_date
+        business=bal.business, item=item, effective_date=effective_date,
+        warehouse_id=bal.warehouse_id,
     )
 
     if update_last_purchase_cost and value_rial > 0:
@@ -1319,8 +1328,14 @@ def ensure_source_is_latest_stock_movement(
         ).exists()
         if not has_src:
             continue
+        # Review 2026-12-14 (M-H24): only the warehouses this source moved.
+        src_warehouses = set(
+            StockMovement.objects.filter(
+                business=business, item=item, source_type=source_type, source_id=source_id
+            ).values_list("warehouse_id", flat=True)
+        )
         item_mvs = list(
-            StockMovement.objects.filter(business=business, item=item)
+            StockMovement.objects.filter(business=business, item=item, warehouse_id__in=src_warehouses)
             .order_by("-effective_date", "-id")
             .values("source_type", "source_id")
         )

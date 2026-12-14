@@ -460,3 +460,74 @@ def test_payment_review_says_it_becomes_a_refund(client, manager_user):
         "financial_account_id": str(cash.id), "party_id": str(customer.id), "description": "", "action": "review",
     }).content.decode()
     assert "«استرداد وجه» ثبت می‌شود" in html
+
+
+# --------------------------------------------------------------------------- batch 6 (hardening, 2026-12-14)
+
+
+@pytest.mark.django_db
+def test_control_account_detail_must_exist_in_this_business(s7_env):  # noqa: F811
+    from django.core.exceptions import ValidationError
+
+    from apps.core.types import jalali_to_gregorian
+    from apps.ledger.models import Account
+    from apps.ledger.services import JournalLineInput, post_journal_entry
+
+    biz, mgr = s7_env["business"], s7_env["manager"]
+    with pytest.raises(ValidationError) as exc:
+        post_journal_entry(
+            business=biz, effective_date=jalali_to_gregorian("1405/02/01"), description="آزمون",
+            lines=[
+                JournalLineInput("1104", debit=1000, dimension_type=Account.DIM_PARTY, dimension_id=987654),
+                JournalLineInput("4101", credit=1000),
+            ],
+            actor=mgr, source_type="test", source_id=1, rule_code="P-01", is_manual=False,
+        )
+    assert "پیدا نشد" in str(exc.value)
+
+
+@pytest.mark.django_db
+def test_closing_names_an_inactive_account_that_still_has_a_balance(s7_env):  # noqa: F811
+    from apps.core.types import jalali_to_gregorian
+    from apps.ledger.models import Account
+    from apps.ledger.services import JournalLineInput, post_journal_entry
+    from apps.reporting.closing import preview_close_fiscal_year
+
+    biz, fy1, mgr = s7_env["business"], s7_env["fy1"], s7_env["manager"]
+    acc = Account.objects.get(business=biz, code="6102")
+    post_journal_entry(
+        business=biz, effective_date=jalali_to_gregorian("1404/06/01"), description="هزینه",
+        lines=[JournalLineInput(acc.code, debit=5000), JournalLineInput("3101", credit=5000)],
+        actor=mgr,
+    )
+    Account.objects.filter(pk=acc.pk).update(is_active=False)
+    checklist = preview_close_fiscal_year(business=biz, fiscal_year=fy1, actor=mgr)
+    assert any(a["code"] == acc.code for a in checklist["inactive_with_balance"])
+    assert any("غیرفعال" in r for r in checklist["blocking_reasons"])
+
+
+@pytest.mark.django_db
+def test_backdated_floor_only_looks_at_the_same_warehouse(s7_env):  # noqa: F811
+    import datetime
+
+    from django.core.exceptions import ValidationError
+
+    from apps.inventory.models import StockMovement, Warehouse
+    from apps.inventory.services import check_backdated_stock_floor
+
+    biz = s7_env["business"]
+    mv = StockMovement.objects.filter(business=biz).order_by("-effective_date").first()
+    if mv is None:
+        pytest.skip("no stock movement in this env")
+    other = Warehouse.objects.create(business=biz, name="انبار دوم", is_active=True, is_default=False)
+    early = mv.effective_date - datetime.timedelta(days=1)
+    with pytest.raises(ValidationError):
+        check_backdated_stock_floor(business=biz, item=mv.item, effective_date=early, warehouse_id=mv.warehouse_id)
+    check_backdated_stock_floor(business=biz, item=mv.item, effective_date=early, warehouse_id=other.id)
+
+
+def test_round5_browser_test_has_no_machine_path():
+    import pathlib
+
+    src = pathlib.Path(__file__).with_name("test_feedback_round5_browser.py").read_text(encoding="utf-8")
+    assert "hesab-test-venv" not in src and "ci-pass" not in src

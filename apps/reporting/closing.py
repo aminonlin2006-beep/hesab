@@ -232,6 +232,27 @@ def preview_close_fiscal_year(
             }
         )
 
+    # Review 2026-12-14 (M-H28): closing (P-19) and the next year's opening
+    # (P-20) post on every account that still has a balance; an inactive one
+    # is refused there, so say it here with the way out.
+    inactive_with_balance: list[dict[str, Any]] = []
+    for row in (
+        JournalLine.objects.filter(
+            journal_entry__business=business,
+            journal_entry__fiscal_year=fiscal_year,
+            journal_entry__status__in=(JournalEntry.STATUS_POSTED, JournalEntry.STATUS_REVERSED),
+            account__is_active=False,
+        )
+        .values("account__code", "account__name")
+        .annotate(d=Sum("debit"), c=Sum("credit"))
+        .order_by("account__code")
+    ):
+        if int(row["d"] or 0) != int(row["c"] or 0):
+            inactive_with_balance.append(
+                {"code": row["account__code"], "name": row["account__name"],
+                 "balance": int(row["d"] or 0) - int(row["c"] or 0)}
+            )
+
     warnings: list[str] = []
     if negative_cash_accounts:
         warnings.append(
@@ -254,6 +275,12 @@ def preview_close_fiscal_year(
         blocking_reasons.append(
             f"{len(blocking_drafts)} سند/مدرک پیش‌نویس در بازه این سال مالی وجود دارد."
         )
+    if inactive_with_balance:
+        names = "، ".join(f"{a['code']} {a['name']}" for a in inactive_with_balance)
+        blocking_reasons.append(
+            f"این حساب‌ها غیرفعال‌اند ولی مانده دارند: {names}. "
+            "از «حساب‌ها» دوباره فعالشان کنید تا سند بستن و افتتاحیه روی آن‌ها ثبت شود."
+        )
     if not tb_ok:
         blocking_reasons.append("تراز آزمایشی سال مالی متوازن نیست.")
     if not reconciliation_ok:
@@ -271,6 +298,7 @@ def preview_close_fiscal_year(
         "reconciliation": reconciliation,
         "reconciliation_ok": reconciliation_ok,
         "mismatches": mismatches,
+        "inactive_with_balance": inactive_with_balance,
         "negative_cash_accounts": negative_cash_accounts,
         "negative_provisional_stock": negative_provisional_stock,
         "has_warnings": bool(warnings),

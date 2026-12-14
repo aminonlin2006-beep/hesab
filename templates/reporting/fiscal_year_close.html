@@ -104,6 +104,17 @@
   </div>
   {% endif %}
 
+  {% if checklist.inactive_with_balance %}
+  <div class="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+    <div class="mb-1 font-bold">حساب غیرفعالِ دارای مانده (اول فعالشان کنید):</div>
+    <ul class="list-disc pr-4">
+      {% for a in checklist.inactive_with_balance %}
+      <li>{{ a.code|fa_digits }} ({{ a.name }}): مانده {{ a.balance|fa_money:checklist.reconciliation.display_currency }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
   {% if not checklist.has_valid_next_fy %}
   <form method="post" class="mt-4 rounded-xl border border-teal-200 bg-teal-50 p-4">
     {% csrf_token %}

@@ -72,8 +72,27 @@ def on_document_event(sender, *, business_id, party_id, actor_id, ip_address=Non
         return
     try:
         auto_settle_party(business=business, party=party, actor=actor, ip_address=ip_address)
-    except Exception:
+    except Exception as exc:
         logger.exception("auto-settle failed for party %s", party_id)
+        # Review 2026-12-14 (M-H36): leave a trace the manager sees in the
+        # activity log instead of failing silently.
+        try:
+            from apps.core.models import AuditEvent
+            from apps.core.services import record_audit_event
+
+            record_audit_event(
+                event_type="auto_settle_failed",
+                status=AuditEvent.STATUS_REJECTED,
+                business=business,
+                actor=actor,
+                resource_type="Party",
+                resource_id=str(party_id),
+                details={"message": f"تسویهٔ خودکار «{party.name}» انجام نشد؛ آن را دستی تسویه کنید.",
+                         "error": str(exc)[:300]},
+                ip_address=ip_address,
+            )
+        except Exception:
+            logger.exception("could not record auto-settle failure")
 
 
 def connect() -> None:

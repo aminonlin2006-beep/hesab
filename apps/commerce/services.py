@@ -11,7 +11,7 @@ from typing import Any, Callable, Iterable, Sequence
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.commerce.models import Invoice, InvoiceLine, Party, ProvisionalCostSettlement, VatParameter
@@ -1049,7 +1049,8 @@ def preflight_invoice(
     for item_id, (it, req_qty) in goods_qty_by_item.items():
         try:
             check_backdated_stock_floor(
-                business=business, item=it, effective_date=effective_date
+                business=business, item=it, effective_date=effective_date,
+                warehouse_id=wh.id,
             )
         except ValidationError as exc:
             blocking_errors.append(exc.message if hasattr(exc, "message") else str(exc))
@@ -1103,6 +1104,17 @@ def preflight_invoice(
     }
 
 
+def _same_warehouse_q(business: Business, warehouse_id: int | None) -> Q:
+    """Invoices of that warehouse; old invoices without one belong to the default warehouse."""
+    if warehouse_id is None:
+        return Q()
+    q = Q(invoice__warehouse_id=warehouse_id)
+    default = Warehouse.objects.filter(business=business, is_default=True).values_list("pk", flat=True).first()
+    if default == warehouse_id:
+        q |= Q(invoice__warehouse__isnull=True)
+    return q
+
+
 def _apply_p17_to_provisional_sales_lines(
     *,
     business: Business,
@@ -1124,6 +1136,9 @@ def _apply_p17_to_provisional_sales_lines(
             is_provisional_cost=True,
             provisional_uncovered_qty_milli__gt=0,
         )
+        # Review 2026-12-14 (M-H25): stock (and its shortfall) is per
+        # warehouse, so only sales from the warehouse this stock came into.
+        .filter(_same_warehouse_q(business, source_movement.warehouse_id))
         .order_by("invoice__effective_date", "invoice__id", "id")
     )
     rem_qty = covered_qty_milli
@@ -1354,20 +1369,43 @@ def post_invoice(
             locked_fy = FiscalYear.objects.get(pk=fy.id)
             if locked_fy.status != FiscalYear.STATUS_OPEN:
                 raise ValidationError("سال مالی باز متناظر با تاریخ فاکتور یافت نشد.")
+            locked_ref = None
             if reference_invoice is not None:
                 locked_ref = Invoice.objects.get(pk=reference_invoice.id)
                 if locked_ref.status != Invoice.STATUS_POSTED:
                     raise ValidationError("فاکتور مرجع باید در وضعیت قطعی باشد.")
-                plan = _compute_invoice_plan(
-                    business=locked_biz,
-                    invoice_type=invoice_type,
-                    effective_date=effective_date,
-                    party=party_obj,
-                    lines=line_inputs,
-                    invoice_discount_rial=invoice_discount_rial,
-                    direct_cost_rial=direct_cost_rial,
-                    refunded_direct_cost_rial=refunded_direct_cost_rial,
-                    reference_invoice=locked_ref,
+            # Review 2026-12-14 (M-H26): rebuild the plan under the locks for
+            # every invoice (party/item active, accounts, tax labels and rates
+            # may have changed since the first build) and refuse if the
+            # content would now differ from what was reviewed.
+            party_obj = Party.objects.get(pk=party_obj.pk)
+            plan = _compute_invoice_plan(
+                business=locked_biz,
+                invoice_type=invoice_type,
+                effective_date=effective_date,
+                party=party_obj,
+                lines=line_inputs,
+                invoice_discount_rial=invoice_discount_rial,
+                direct_cost_rial=direct_cost_rial,
+                refunded_direct_cost_rial=refunded_direct_cost_rial,
+                reference_invoice=locked_ref,
+            )
+            if reference_invoice is None and _compute_invoice_payload_hash(
+                business_id=business.id,
+                invoice_type=invoice_type,
+                effective_date=effective_date,
+                party_id=party_obj.id,
+                reference_invoice_id=None,
+                invoice_discount_rial=invoice_discount_rial,
+                direct_cost_rial=direct_cost_rial,
+                refunded_direct_cost_rial=refunded_direct_cost_rial,
+                description=description,
+                computed_lines=plan["computed_lines"],
+                warehouse_id=wh.id,
+                shipping=shipping,
+            ) != payload_hash:
+                raise ValidationError(
+                    "در همین لحظه اطلاعات کالا یا شخص عوض شد. فاکتور را دوباره بازبینی و ثبت کنید."
                 )
 
             # Step 3a (Section 5.2): Lock StockBalance rows in ascending item_id order

@@ -466,6 +466,27 @@ def _compute_payload_hash(
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _dimension_exists(business: Business, dim_type: str, dim_id: int | None) -> bool:
+    """Review 2026-12-14 (M-H14): a control-account detail must point at a real
+    party / item / cash or bank account of the same business."""
+    if dim_id is None:
+        return False
+    if dim_type == Account.DIM_PARTY:
+        from apps.commerce.models import Party
+
+        return Party.objects.filter(business_id=business.id, pk=dim_id).exists()
+    if dim_type == Account.DIM_ITEM:
+        from apps.inventory.models import Item
+
+        return Item.objects.filter(business_id=business.id, pk=dim_id).exists()
+    if dim_type in (Account.DIM_CASH_ACCOUNT, Account.DIM_BANK_ACCOUNT):
+        from apps.treasury.models import FinancialAccount
+
+        kind = FinancialAccount.TYPE_CASH if dim_type == Account.DIM_CASH_ACCOUNT else FinancialAccount.TYPE_BANK
+        return FinancialAccount.objects.filter(business_id=business.id, pk=dim_id, account_type=kind).exists()
+    return True
+
+
 def _validate_and_resolve_entry(
     *,
     business: Business,
@@ -623,6 +644,16 @@ def _validate_and_resolve_entry(
                     business=business,
                     actor=actor,
                     message=f"ردیف {idx}: تفصیلی اجباری ({account.control_dimension_type}) برای حساب {account.code} الزامی است.",
+                    ip_address=ip_address,
+                )
+            # Review 2026-12-14 (M-H14): the detail must exist and belong to this business.
+            if not _dimension_exists(business, account.control_dimension_type, line.dimension_id):
+                _reject(
+                    event_type=event_type_on_reject,
+                    business=business,
+                    actor=actor,
+                    message=f"ردیف {idx}: تفصیلی انتخاب‌شده برای حساب {account.code} در این کسب‌وکار پیدا نشد.",
+                    details={"dimension_type": account.control_dimension_type, "dimension_id": line.dimension_id},
                     ip_address=ip_address,
                 )
 

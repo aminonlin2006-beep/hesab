@@ -360,10 +360,13 @@ def build_run(
     require_business_permission(
         actor, business, PERM_PAYROLL, resource_type="PayrollRun", action_label="build_payroll_run"
     )
+    # Review 2026-12-14 (M-H21): rebuild under a row lock so a parallel
+    # post or rebuild of the same list waits instead of racing.
     existing = (
-        PayrollRun.objects.filter(business=business, year=year, month=month,
-                                  kind=PayrollRun.KIND_MONTHLY)
+        PayrollRun.objects.select_for_update()
+        .filter(business=business, year=year, month=month, kind=PayrollRun.KIND_MONTHLY)
         .exclude(status=PayrollRun.STATUS_REVERSED)
+        .order_by("pk")
         .first()
     )
     if existing and existing.status == PayrollRun.STATUS_POSTED:
@@ -452,9 +455,12 @@ def post_run(*, run: PayrollRun, actor: User) -> JournalEntry:
         actor, run.business, PERM_PAYROLL, resource_type="PayrollRun",
         resource_id=str(run.pk), action_label="post_payroll_run",
     )
+    acquire_posting_locks(business_id=run.business_id)
+    # Review 2026-12-14 (M-H21): re-read the list under its row lock.
+    PayrollRun.objects.select_for_update().filter(pk=run.pk).first()
+    run.refresh_from_db()
     if run.status != PayrollRun.STATUS_DRAFT:
         raise ValidationError("فقط لیست پیش‌نویس قابل ثبت قطعی است.")
-    acquire_posting_locks(business_id=run.business_id)
     if not run.payslips.exists():
         raise ValidationError("لیست حقوق خالی است؛ اول کارمند فعال ثبت کنید.")
     totals = run_totals(run)
@@ -595,9 +601,9 @@ def _settlement_slip(employee, param, amount, *, tax_exempt, insurable, **fields
 
 def _build_settlement_run(*, business, actor, kind, year, month, effective_date,
                           slips_by_employee):
-    existing = (PayrollRun.objects.filter(business=business, year=year, month=month,
-                                          kind=kind)
-                .exclude(status=PayrollRun.STATUS_REVERSED).first())
+    existing = (PayrollRun.objects.select_for_update()
+                .filter(business=business, year=year, month=month, kind=kind)
+                .exclude(status=PayrollRun.STATUS_REVERSED).order_by("pk").first())
     if existing and existing.status == PayrollRun.STATUS_POSTED:
         raise ValidationError("لیست تسویهٔ این ماه ثبت قطعی شده است.")
     param = get_or_create_parameter(business, year)
@@ -695,11 +701,13 @@ def reverse_run(*, run: PayrollRun, actor: User, effective_date: datetime.date, 
         actor, run.business, PERM_PAYROLL, resource_type="PayrollRun",
         resource_id=str(run.pk), action_label="reverse_payroll_run",
     )
+    acquire_posting_locks(business_id=run.business_id)
+    PayrollRun.objects.select_for_update().filter(pk=run.pk).first()
+    run.refresh_from_db()
     if run.status != PayrollRun.STATUS_POSTED or run.journal_entry_id is None:
         raise ValidationError("فقط لیست ثبت‌شده قابل برگشت است.")
     if run.payments.filter(status=PayrollPayment.STATUS_POSTED).exists():
         raise ValidationError("اول پرداخت‌های این لیست را برگشت بزنید.")
-    acquire_posting_locks(business_id=run.business_id)
     reversal = reverse_journal_entry(
         entry=run.journal_entry,
         effective_date=effective_date,
@@ -721,9 +729,9 @@ def build_eid_run(*, business: Business, actor: User, year: int,
     require_business_permission(
         actor, business, PERM_PAYROLL, resource_type="PayrollRun", action_label="build_eid_run"
     )
-    existing = (PayrollRun.objects.filter(business=business, year=year, month=12,
-                                          kind=PayrollRun.KIND_EID)
-                .exclude(status=PayrollRun.STATUS_REVERSED).first())
+    existing = (PayrollRun.objects.select_for_update()
+                .filter(business=business, year=year, month=12, kind=PayrollRun.KIND_EID)
+                .exclude(status=PayrollRun.STATUS_REVERSED).order_by("pk").first())
     if existing and existing.status == PayrollRun.STATUS_POSTED:
         raise ValidationError("لیست عیدی این سال ثبت قطعی شده است.")
     param = get_or_create_parameter(business, year)
