@@ -1,6 +1,6 @@
-# Hesabb Codebase Map (v1 – Stages 0‑8 complete)
+# Hesabb Codebase Map (Stages 0‑8 + cheques, multi-warehouse, payroll, production, work management, assistant)
 
-> **Reading order for AI agents:** `README.md` → this file → `docs/hesabb-accounting-architecture-v4.md` → `AGENTS.md`.
+> **Reading order for AI agents:** `README.md` → `AGENTS.md` → this file → `docs/hesabb-accounting-architecture-v4.md` → `docs/REVIEW_PROTOCOL.md` (reviews).
 
 ---
 
@@ -14,7 +14,9 @@ workspace/
 ├─ CLAUDE.md                              Concise pointer: read AGENTS.md then CODEBASE_MAP.md
 ├─ README.md                              Project overview, stack, invariants, setup
 ├─ docs/
-│   └─ hesabb-accounting-architecture-v4.md   ← authoritative spec (P‑01…P‑25, T‑01…T‑25)
+│   ├─ hesabb-accounting-architecture-v4.md   ← authoritative spec (P‑01…P‑36, P‑26 retired; T‑01…T‑25)
+│   ├─ REVIEW_PROTOCOL.md                  ← how a model/agent reviews the app
+│   └─ *-decision.md                       ← payroll, production, work management, assistant, tax label, modian
 ├─ apps/
 │   ├─ core/                              ← auth, permissions, users, businesses, settings, audit
 │   │   ├─ models.py
@@ -58,11 +60,13 @@ workspace/
 │   │   ├─ services.py                      → JournalLineInput, post_journal_entry(),
 │   │       reverse_journal_entry(_domain_call), create_fiscal_year(), seed_default_coa()
 │   │   ├─ migrations/
-│   │   │   └─ 0002_postgresql_integrity_triggers.py
-│   │   │       • hesabb_reject_immutable_row() – trigger on ledger_journalline,
-│   │           inventory_stockmovement, treasury_cashmovement, ledger_journalentry
-│   │           – draft‑deletable, posted/reversed immutable,
-│   │           – GUC hesabb.migrating=on bypass
+│   │   │   ├─ 0002_postgresql_integrity_triggers.py
+│   │   │   │   • hesabb_reject_immutable_row() – trigger on ledger_journalline,
+│   │   │   │     inventory_stockmovement, treasury_cashmovement, ledger_journalentry
+│   │   │   │     – draft‑deletable, posted/reversed immutable
+│   │   │   └─ 0003_fix14_hardening_triggers.py
+│   │   │       • status documents, invoice lines, allocations; bypass only for
+│   │   │         session_user = 'hesabb_migrator' (see «PostgreSQL Triggers»)
 │   │   ├─ coa.py                           → CLOSING_ONLY_ACCOUNT_CODES, CONTROL_ACCOUNT_CODES
 │   │   ├─ urls.py                          → path("journal-entries/", …), path("journal-lines/", …),
 │   │       path("entries/<int:pk>/reverse/", …), …
@@ -160,7 +164,7 @@ static/
 
 ### ledger
 - **Models:** FiscalYear (with ExclusionConstraint non‑overlapping), Account (3‑level COA, balance debit/credit, is_postable), JournalEntry (status draft/posted/reversed, idempotency_key, source_*), JournalLine (line_no, debit/credit BIGINT).
-- **Triggers:** `apps/ledger/migrations/0002_postgresql_integrity_triggers.py` – five immutability triggers, draft‑deletable, posted/reversed immutable, GUC bypass.
+- **Triggers:** `0002` (immutability + balance) and `0003` (Fix‑14: status documents, invoice lines, allocations; bypass only for `session_user = 'hesabb_migrator'`) – see the trigger table below.
 - **Services:** JournalLineInput, post_journal_entry, reverse_journal_entry, create_fiscal_year, seed_default_coa.
 - **COA codes:** 1101‑1106, 2101 control accounts; CLOSING_ONLY_ACCOUNT_CODES set.
 - **URLs:** journal‑entries, journal‑lines, entry‑reverse.
@@ -174,7 +178,7 @@ static/
 
 ### commerce
 - **Models:** Invoice, InvoiceLine, Party.
-- **Batch 3 extension points:** `apps/core/modules.py` (register_module: menus/permissions/doc types/quick actions, per-business on/off and section merge), `apps/core/events.py` (document_posted / document_voided after commit), `apps/treasury/autosettle.py` (FIFO listener), `Business.simple_mode` / `auto_settle` / `modules`.
+- **Batch 3 extension points:** `apps/core/modules.py` (register_module: menus/permissions/doc types/quick actions, per-business on/off and section merge), `apps/core/events.py` (document_posted / document_voided after commit), `apps/treasury/autosettle.py` (FIFO listener), `Business.auto_settle` / `modules` (simple mode was removed in review batch 5).
 - **Services:** InvoiceLineInput, post_invoice, create_party, post_purchase_invoice.
 - **URLs:** invoices, invoices‑pay.
 - **Views:** invoice_form, invoice_list, invoice_pay.
@@ -191,32 +195,61 @@ static/
 - **URLs:** various report endpoints.
 - **Views:** report handlers.
 
+### Module apps (each depends on the six core apps, never the reverse; switched on per business in settings)
+- **payroll** – employees, yearly parameters (`PayrollParameter`, 1405 defaults only for 1405), monthly/Eid/severance/leave-buyout runs, payments, DSK insurance and tax exports (`exports.py`). Rule P‑35. See `docs/payroll-decision.md`, `docs/payroll-legal-exports.md`.
+- **production** – BOM, workstations, production orders, WIP on 1110. Rule P‑36. See `docs/production-decision.md`.
+- **workmgmt** – locations, work types, daily plans, confirmed attendance feeding payroll, labour cost by location/type. See `docs/work-management-decision.md`.
+- **assistant** – AI drafts that a user with `post_document` reviews and posts. See `docs/ai-assistant-decision.md`.
+
 ---
 
 ## Posting‑Rule (P‑xx) → Python Mapping
 
 | Rule | Description | Python file | Service function |
 |------|-------------|-------------|------------------|
-| P‑01 | … | … | … |
-| P‑02 | … | … | … |
-| … | … | … | … |
-| P‑24 | … | … | … |
+| P‑01 | فروش نسیهٔ کالا | `apps/commerce/services.py` | `post_invoice` |
+| P‑02 | فروش خدمت | `apps/commerce/services.py` | `post_invoice` |
+| P‑03 | فروش نقدی/کارتی (فاکتور + دریافت + تخصیص در یک تراکنش) | `apps/treasury/services.py` | `post_cash_sale_invoice` |
+| P‑04 | برگشت فروش | `apps/commerce/services.py` | `post_invoice` |
+| P‑05 | خرید نسیهٔ کالا | `apps/commerce/services.py` | `post_invoice` |
+| P‑06 | خرید خدمت/هزینه از فروشنده | `apps/commerce/services.py` | `post_invoice` |
+| P‑07 | برگشت خرید (و بستن ماندهٔ ارزش به 5101) | `apps/commerce/services.py · apps/inventory/services.py` | `post_invoice · record_outbound_stock` |
+| P‑08 … P‑14 | دریافت، پرداخت، هزینهٔ نقدی/پرداخت‌نشده، انتقال، واریز کارت‌خوان، برداشت/آوردهٔ مالک | `apps/treasury/services.py` | `post_cash_transaction` |
+| P‑15 / P‑16 | کسری / اضافی شمارش | `apps/inventory/services.py` | `post_stock_count` |
+| P‑17 | تعدیل بهای موجودی منفی (رکورد جدای `ProvisionalCostSettlement` به تفکیک انبار) | `apps/inventory/services.py · apps/commerce/services.py` | `record_inbound_stock · _apply_p17_to_provisional_sales_lines` |
+| P‑18 | افتتاحیهٔ شروع کار | `apps/treasury/services.py` | `post_opening_balance` |
+| P‑19 | بستن سال | `apps/ledger/services.py (فراخوان از apps/reporting/closing.py)` | `post_closing_entry_p19 · close_fiscal_year` |
+| P‑20 | افتتاحیهٔ سال بعد | `apps/ledger/services.py` | `post_opening_carryforward_entry_p20` |
+| P‑21 | سند دستی | `apps/ledger/services.py` | `create_draft_journal_entry · post_journal_entry (is_manual)` |
+| P‑22 / P‑23 | استرداد وجه به مشتری / از فروشنده | `apps/treasury/services.py` | `post_cash_transaction (مسیر خودکار در apps/treasury/tx_forms.py:_auto_refund_type)` |
+| P‑24 | سند وجه با حساب مقابل آزاد | `apps/treasury/services.py` | `post_cash_transaction` |
+| P‑25 | اصلاح حساب اشخاص | `apps/treasury/services.py` | `post_party_adjustment` |
+| P‑26 | تهاتر خودکار — **کنار گذاشته شد** (تصمیم مالک، Fix-28) | — | — |
+| P‑27 / P‑32 | دریافت چک مشتری / صدور چک | `apps/treasury/cheques.py` | `register_cheque` |
+| P‑28 … P‑31, P‑33, P‑34 | وصول، برگشت، عودت، خرج، برگشت خرج‌شده، پاس و برگشت چک صادره | `apps/treasury/cheques.py` | `change_cheque_status (جدول `TRANSITIONS`)` |
+| P‑35 | لیست حقوق، عیدی، سنوات و بازخرید مرخصی | `apps/payroll/services.py` | `post_run · _post_settlement_run · pay_run_obligation` |
+| P‑36 | کارت تولید (مواد، دستمزد، سربار، WIP روی 1110) | `apps/production/services.py` | `post_order` |
 
-*(Full table – 24 rules – to be populated from `docs/hesabb-accounting-architecture-v4.md`; each entry lists the exact service function that enforces the rule.)*
+The rule code is stored on each `JournalLine.rule_code` / `JournalEntry.rule_code`; `grep -rn '"P-xx"' apps` finds every use. P‑27…P‑36 are specified in `docs/hesabb-accounting-architecture-v4.md` (rules table) and in `docs/payroll-decision.md` / `docs/production-decision.md`.
 
 ---
 
-## PostgreSQL Triggers (migration `0002_postgresql_integrity_triggers.py`)
+## PostgreSQL Triggers
 
-| Table | Trigger name | Protected rows | Allowed operations |
-|-------|--------------|----------------|--------------------|
-| `ledger_journalline` | `hesabb_reject_immutable_row` | Rows attached to a posted/reversed `JournalEntry` | Draft rows deletable via `SET LOCAL hesabb.migrating = on` |
-| `inventory_stockmovement` | same function | Rows attached to a posted `StockCount` | – |
-| `treasury_cashmovement` | same function | Rows attached to a posted `CashTransaction` | – |
-| `ledger_journalentry` | same function | Posted/reversed entries | Draft deletable, posted/reversed immutable |
-| `core_auditevent` | same function (no‑op for audit) | – | – |
+| Migration | Table | Trigger | Rule |
+|-----------|-------|---------|------|
+| `ledger/0002` | `core_auditevent` | `hesabb_audit_immutable` | no UPDATE/DELETE |
+| `ledger/0002` | `inventory_stockmovement` | `hesabb_stock_movement_immutable` | no UPDATE/DELETE |
+| `ledger/0002` | `treasury_cashmovement` | `hesabb_cash_movement_immutable` | no UPDATE/DELETE |
+| `ledger/0002` | `ledger_journalline` | `hesabb_journal_line_immutable` | only lines of a draft entry may change |
+| `ledger/0002` | `ledger_journalentry` | `hesabb_journal_entry_immutable` | draft deletable; posted only → reversed |
+| `ledger/0002` | `ledger_journalline` / `ledger_journalentry` | `hesabb_journal_line_balanced`, `hesabb_journal_entry_balanced` (CONSTRAINT, deferred) | a posted entry must balance |
+| `ledger/0003` | `commerce_invoice`, `treasury_cashtransaction`, `treasury_openingbatch`, `commerce_openingpartybalance`, `treasury_partyadjustment` | `hesabb_*_immutable` (`hesabb_guard_status_doc`) | status documents: draft editable, posted only → reversed |
+| `ledger/0003` | `commerce_invoiceline` | `hesabb_invoiceline_immutable` | lines of a posted invoice are immutable |
+| `ledger/0003` | `treasury_allocation` | `hesabb_allocation_immutable` | only active → released |
+| `treasury/0007` | `treasury_chequeevent` | `hesabb_chequeevent_immutable` (`hesabb_guard_status_doc`) | same status-document rule as above |
 
-**GUC bypass:** `SET LOCAL hesabb.migrating = on` allows maintenance operations during migrations.
+**Maintenance bypass (Fix‑14, `ledger/0003`):** the old `SET LOCAL hesabb.migrating` GUC is gone. The triggers let a row through only when `session_user = 'hesabb_migrator'` (the migration role, `DB_MIGRATOR_USER` in `config/settings/postgres.py`). The app role can never bypass them.
 
 ---
 
@@ -242,9 +275,9 @@ static/
 
 ---
 
-## Test Suite Map (580 collected on `main`: 576 passed, 4 skipped, 2026-12-12; T‑01 … T‑25 + Stage/Fix/UI rounds)
+## Test Suite Map (2026-12-14: about 700 tests in 90+ `tests/test_*.py` files; run `pytest --collect-only -q | tail -1` for the exact count)
 
-The table below is the original stage map, not the full inventory: the suite has since grown to 61 `tests/test_*.py` files covering cheques, multi-warehouse, attachments, Excel/history import, simple mode and UI rounds. Prerequisites for a local run: PostgreSQL 16 with the `btree_gist` extension available and `python manage.py collectstatic --noinput` before pytest.
+The table below is the original stage map, not the full inventory: the suite has since grown to cover cheques, multi-warehouse, attachments, Excel/history import, payroll, production, work management, the assistant and the review rounds (`tests/test_review_2026*.py`). Prerequisites for a local run: PostgreSQL 16 with the `btree_gist` extension available and `python manage.py collectstatic --noinput` before pytest.
 
 | Test file | Test name | What it covers |
 |-----------|-----------|----------------|
@@ -290,7 +323,8 @@ The table below is the original stage map, not the full inventory: the suite has
 1. `README.md` – high‑level overview, stack, invariants, setup commands.  
 2. `AGENTS.md` – project‑wide rules, safe‑change policies, what must not be guessed.  
 3. `docs/CODEBASE_MAP.md` – this file – full annotated tree, app maps, trigger map, test map, runbook.  
-4. `docs/hesabb-accounting-architecture-v4.md` – the authoritative spec (P‑01 … P‑25, T‑01 … T‑25).  
+4. `docs/hesabb-accounting-architecture-v4.md` – the authoritative spec (P‑01 … P‑36, P‑26 retired; T‑01 … T‑25).  
+5. `docs/REVIEW_PROTOCOL.md` – only when reviewing.  
 
 Any future change that touches a model, migration, service, view, or URL must follow the “safe‑change” checklist in `AGENTS.md` and be reflected in `CODEBASE_MAP.md` and the spec.
 

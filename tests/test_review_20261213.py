@@ -531,3 +531,25 @@ def test_round5_browser_test_has_no_machine_path():
 
     src = pathlib.Path(__file__).with_name("test_feedback_round5_browser.py").read_text(encoding="utf-8")
     assert "hesab-test-venv" not in src and "ci-pass" not in src
+
+
+def test_project_docs_match_the_code():
+    """Review 2026-12-14 (M-H31..M-H37): docs name every posting rule the code
+    uses, the module apps, and one reading order."""
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    code_rules = set()
+    for f in (root / "apps").rglob("*.py"):
+        code_rules |= set(re.findall(r'"(P-\d\d)"', f.read_text(encoding="utf-8")))
+    spec = (root / "docs" / "hesabb-accounting-architecture-v4.md").read_text(encoding="utf-8")
+    missing = sorted(r for r in code_rules if f"| {r} |" not in spec)
+    assert not missing, missing
+    agents = (root / "AGENTS.md").read_text(encoding="utf-8")
+    cmap = (root / "docs" / "CODEBASE_MAP.md").read_text(encoding="utf-8")
+    for app in ("payroll", "production", "workmgmt", "assistant"):
+        assert app in agents and app in cmap
+    order = "`README.md` → `AGENTS.md` →"
+    assert order in agents and order in cmap
+    assert "hesabb.migrating" not in cmap.split("Maintenance bypass")[0]

@@ -53,14 +53,16 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django_htmx",
     "csp",
-    # Strictly 6 domain apps in dependency order:
+    # 6 core domain apps in dependency order:
     # core -> ledger -> inventory -> commerce -> treasury -> reporting
+    # then the module apps, which depend on them (switched on per business):
     "apps.core",
     "apps.ledger",
     "apps.inventory",
     "apps.commerce",
     "apps.treasury",
     "apps.reporting",
+    # module apps
     "apps.payroll",
     "apps.production",
     "apps.workmgmt",
