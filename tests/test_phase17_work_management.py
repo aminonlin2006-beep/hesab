@@ -200,3 +200,22 @@ def test_dashboard_shows_today_work_for_supervisor(
     resp = client.get(reverse("core:dashboard"))
     assert resp.status_code == 200
     assert "کارهای امروز" in resp.content.decode()
+
+
+def test_work_cost_shares_add_up_to_the_employer_cost(business, manager_user, supervisor, workers):
+    """Review 2026-12-14 (M-H22, Gemini G-5): per employee the shares are exact
+    (largest remainder) and never more than the payslip's employer cost."""
+    _enable(business)
+    for day in (2, 3, 5):
+        plan = _plan(business, manager_user, supervisor, workers, date=jalali_to_gregorian(f"1405/09/{day:02d}"))
+        record_completion(plan=plan, actor=supervisor, status=WorkPlan.STATUS_DONE,
+                          present_employee_ids=[workers[0].pk])
+        confirm_plan(plan=plan, actor=manager_user)
+    run = build_run(business=business, actor=manager_user, year=1405, month=9,
+                    days_in_month=30, effective_date=datetime.date(2026, 12, 21))
+    slip = run.payslips.get(employee=workers[0])
+    shares = list(WorkAssignment.objects.filter(payroll_run=run, employee=workers[0])
+                  .values_list("labor_cost_rial", flat=True))
+    assert len(shares) == 3
+    assert sum(shares) == slip.employer_cost_rial
+    assert max(shares) - min(shares) <= 1

@@ -818,6 +818,12 @@ def pay_run_obligation(*, run: PayrollRun, actor: User, kind: str, financial_acc
     check_financial_account_allowed(actor, run.business, financial_account)
     acquire_posting_locks(business_id=run.business_id, financial_account_ids=[financial_account.pk])
     financial_account.refresh_from_db()
+    # Review 2026-12-14 (Gemini G-2): same order as post_run/reverse_run —
+    # posting locks first, then the list row; re-check its status under it.
+    PayrollRun.objects.select_for_update().filter(pk=run.pk).first()
+    run.refresh_from_db()
+    if run.status != PayrollRun.STATUS_POSTED:
+        raise ValidationError("این لیست همین حالا برگشت خورد و دیگر قابل پرداخت نیست.")
     remaining = run_remaining(run, kind)  # read under the lock: two payments cannot both pass
     amount = remaining if amount_rial is None else amount_rial
     if amount <= 0 or amount > remaining:

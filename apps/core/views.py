@@ -559,7 +559,12 @@ def audit_list_view(request: HttpRequest) -> HttpResponse:
     records = [
         {
             "title": audit_event_label(ev.event_type),
-            "meta": " · ".join(x for x in (str(ev.actor) if ev.actor else "", ev.event_type) if x),
+            # Review 2026-12-14 (Gemini G-4): show the event's own Persian message when it has one.
+            "meta": " · ".join(x for x in (
+                str(ev.actor) if ev.actor else "",
+                str((ev.details or {}).get("message", ""))[:200] if isinstance(ev.details, dict) else "",
+                ev.event_type,
+            ) if x),
             "date": fa_date(ev.created_at),
             "badge": status_badge("negative", "رد شد") if ev.status == AuditEvent.STATUS_REJECTED else status_badge("posted", "انجام شد"),
             "cells": [fa_date(ev.created_at), str(ev.actor) if ev.actor else "—", audit_event_label(ev.event_type), ev.event_type],

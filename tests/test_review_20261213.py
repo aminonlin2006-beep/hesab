@@ -563,3 +563,98 @@ def test_business_menu_says_it_can_also_create(client, manager_user):
     assert "کسب‌وکارها: تغییر یا ساختن" in html
     page = client.get(reverse("core:business_select")).content.decode()
     assert 'name="action" value="create"' in page
+
+
+# --------------------------------------------------------------------------- Gemini review of batch 6 (G-1..G-5)
+
+
+@pytest.mark.django_db
+def test_resolve_item_reads_the_row_not_a_stale_object(manager_user):
+    from apps.commerce.services import _resolve_item
+    from apps.inventory.models import Item
+
+    biz, _customer, items = _invoice_env(manager_user)
+    stale = Item.objects.get(pk=items[0].pk)
+    Item.objects.filter(pk=stale.pk).update(name="نام تازه")
+    assert _resolve_item(biz, stale).name == "نام تازه"
+
+
+@pytest.mark.django_db
+def test_payroll_payment_refused_when_the_list_was_reversed_meanwhile(payroll_business, manager_user):  # noqa: F811
+    import datetime
+
+    from django.core.exceptions import ValidationError
+
+    from apps.payroll.models import PayrollRun
+    from apps.payroll.services import pay_run_obligation
+    from apps.treasury.models import FinancialAccount
+    from tests.test_phase10_payroll_complete import _posted_monthly
+
+    run = _posted_monthly(payroll_business, manager_user)
+    stale = PayrollRun.objects.get(pk=run.pk)
+    PayrollRun.objects.filter(pk=run.pk).update(status=PayrollRun.STATUS_REVERSED)
+    bank = FinancialAccount.objects.create(business=payroll_business, account_type=FinancialAccount.TYPE_BANK,
+                                           name="بانک", negative_balance_policy=FinancialAccount.NEG_ALLOW_WITH_WARNING)
+    with pytest.raises(ValidationError):
+        pay_run_obligation(run=stale, actor=manager_user, kind="net", financial_account=bank,
+                           effective_date=datetime.date(2026, 12, 22), confirm_warnings=True)
+
+
+@pytest.mark.django_db
+def test_closing_sees_details_that_cancel_out_on_an_inactive_account(s7_env):  # noqa: F811
+    from apps.core.types import jalali_to_gregorian
+    from apps.ledger.models import Account
+    from apps.ledger.services import JournalLineInput, post_journal_entry
+    from apps.reporting.closing import preview_close_fiscal_year
+
+    biz, fy1, mgr = s7_env["business"], s7_env["fy1"], s7_env["manager"]
+    a, b = s7_env["customer"], s7_env.get("vendor") or s7_env["customer"]
+    if a.pk == b.pk:
+        from apps.commerce.services import create_party
+
+        b = create_party(business=biz, name="شخص دوم", is_customer=True, actor=mgr)
+    post_journal_entry(
+        business=biz, effective_date=jalali_to_gregorian("1404/06/02"), description="جابه‌جایی",
+        lines=[
+            JournalLineInput("1107", debit=1000, dimension_type=Account.DIM_PARTY, dimension_id=a.pk),
+            JournalLineInput("1107", credit=1000, dimension_type=Account.DIM_PARTY, dimension_id=b.pk),
+        ],
+        actor=mgr, source_type="test", source_id=2, rule_code="P-24", is_manual=False,
+    )
+    Account.objects.filter(business=biz, code="1107").update(is_active=False)
+    checklist = preview_close_fiscal_year(business=biz, fiscal_year=fy1, actor=mgr)
+    assert any(x["code"] == "1107" for x in checklist["inactive_with_balance"])
+
+
+@pytest.mark.django_db
+def test_auto_settle_failure_is_logged_and_shown(client, manager_user, monkeypatch):
+    from apps.core.models import AuditEvent
+    from apps.treasury import autosettle
+
+    biz, customer, _items = _invoice_env(manager_user)
+    biz.auto_settle = True
+    biz.save(update_fields=["auto_settle"])
+
+    def boom(**kwargs):
+        raise RuntimeError("آزمایش")
+
+    monkeypatch.setattr(autosettle, "auto_settle_party", boom)
+    autosettle.on_document_event(None, business_id=biz.id, party_id=customer.id, actor_id=manager_user.id)
+    ev = AuditEvent.objects.get(business=biz, event_type="auto_settle_failed")
+    assert customer.name in ev.details["message"]
+    client.force_login(manager_user)
+    html = client.get(reverse("core:audit_list")).content.decode()
+    assert "تسویهٔ خودکار انجام نشد" in html and customer.name in html
+
+
+@pytest.mark.django_db
+def test_provisional_settlement_filter_is_per_warehouse(manager_user):
+    from apps.commerce.services import _same_warehouse_q
+    from apps.inventory.models import Warehouse
+    from apps.inventory.services import ensure_default_warehouse
+
+    biz, _customer, _items = _invoice_env(manager_user)
+    main = ensure_default_warehouse(biz)
+    other = Warehouse.objects.create(business=biz, name="انبار دوم", is_active=True, is_default=False)
+    assert "isnull" in str(_same_warehouse_q(biz, main.id))
+    assert "isnull" not in str(_same_warehouse_q(biz, other.id))

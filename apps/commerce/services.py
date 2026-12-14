@@ -386,7 +386,9 @@ def _resolve_item(business: Business, ref: Item | int | str | None) -> Item | No
     if ref is None:
         return None
     if isinstance(ref, Item):
-        return ref if ref.business_id == business.id else None
+        # Review 2026-12-14 (Gemini G-1): always read the row, so the plan
+        # rebuilt under the posting locks sees the item as it is now.
+        return Item.objects.filter(business=business, pk=ref.pk).first() if ref.pk else None
     if isinstance(ref, int) and not isinstance(ref, bool):
         return Item.objects.filter(business=business, pk=ref).first()
     if isinstance(ref, str):

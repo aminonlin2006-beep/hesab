@@ -243,15 +243,20 @@ def preview_close_fiscal_year(
             journal_entry__status__in=(JournalEntry.STATUS_POSTED, JournalEntry.STATUS_REVERSED),
             account__is_active=False,
         )
-        .values("account__code", "account__name")
+        # Review 2026-12-14 (Gemini G-3): per detail, like the P-20 opening —
+        # two details that cancel out still each need a line.
+        .values("account__code", "account__name", "dimension_type", "dimension_id")
         .annotate(d=Sum("debit"), c=Sum("credit"))
         .order_by("account__code")
     ):
-        if int(row["d"] or 0) != int(row["c"] or 0):
-            inactive_with_balance.append(
-                {"code": row["account__code"], "name": row["account__name"],
-                 "balance": int(row["d"] or 0) - int(row["c"] or 0)}
-            )
+        diff = int(row["d"] or 0) - int(row["c"] or 0)
+        if not diff:
+            continue
+        found = next((a for a in inactive_with_balance if a["code"] == row["account__code"]), None)
+        if found is None:
+            inactive_with_balance.append({"code": row["account__code"], "name": row["account__name"], "balance": diff})
+        else:
+            found["balance"] += diff
 
     warnings: list[str] = []
     if negative_cash_accounts:
