@@ -91,3 +91,7 @@ Fully idempotent – safe to run repeatedly. Creates demo business, fiscal year,
 
 *For the full authoritative specification, see `docs/hesabb-accounting-architecture-v4.md`.  
 For the AI‑agent roadmap, see `AGENTS.md`.   For the complete code‑base map, see `docs/CODEBASE_MAP.md`.*
+
+## License
+
+Hesab is licensed under the [Apache License 2.0](LICENSE).
