@@ -3,7 +3,8 @@
 Any authenticated user may create a business and becomes its manager.
 Bootstrap mirrors seed_demo_data: manager membership, default COA,
 current Jalali fiscal year, default warehouse, walk-in party and a
-cash box — so the new business is immediately usable in simple mode.
+cash box — so the new business is usable right away. Reached from
+the user menu «کسب‌وکارها: تغییر یا ساختن» (core:business_select).
 Local imports keep the app dependency graph intact (core is the base).
 """
 

@@ -553,3 +553,13 @@ def test_project_docs_match_the_code():
     order = "`README.md` → `AGENTS.md` →"
     assert order in agents and order in cmap
     assert "hesabb.migrating" not in cmap.split("Maintenance bypass")[0]
+
+
+@pytest.mark.django_db
+def test_business_menu_says_it_can_also_create(client, manager_user):
+    _invoice_env(manager_user)
+    client.force_login(manager_user)
+    html = client.get(reverse("core:dashboard"), follow=True).content.decode()
+    assert "کسب‌وکارها: تغییر یا ساختن" in html
+    page = client.get(reverse("core:business_select")).content.decode()
+    assert 'name="action" value="create"' in page
